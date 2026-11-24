@@ -37,7 +37,7 @@ Interface existente não conta como concluído.
 | A07 | Cliente desatualizado / restrição de conta | Avisar versão rejeitada, banimento temporário, restrição 463 | ✅ | ✅ `ClientOutdated`, `TemporaryBan`, `ReachoutTimelockUpdate` | Telas de estado, link para atualização do nosso app | M10 | Mensagem clara, sem crash, sem reenvio agressivo | 🟨 implementado (Fase 3); validação real na Fase 15 |
 | A08 | Sincronização inicial e offline | Carregar conversas recentes e mensagens recebidas offline | ✅ | ✅ `HistorySync`, `OfflineSync*` | Materialização em banco próprio, barra de progresso | S (sync) | 1ª sincronização usável em < 60 s com 1 000 conversas | ⬜ |
 | A09 | Vinculação por passkey | Vincular com passkey do celular | 🔎 | ◐ feature `passkey` (exige autenticador do app) | Integração Windows Hello/WebAuthn | — | Avaliar após A01/A02 | ⬜ |
-| A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | 🟨 implementado (Fase 3); validação real na Fase 15 |
+| A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | ⬜ |
 
 ## B. Lista de conversas e organização
 
