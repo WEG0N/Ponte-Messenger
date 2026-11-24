@@ -63,3 +63,47 @@ pub async fn lifecycle_contract<E: WaEngine>(engine: &E) {
         engine.state()
     );
 }
+
+/// Contrato da vinculação por número: número inválido é recusado; durante a vinculação o código vem
+/// (e também como evento `PairingCode`).
+pub async fn pair_code_contract<E: WaEngine>(engine: &E) {
+    let mut rx = engine.subscribe();
+    engine.start().await.expect("start");
+    wait_for(engine, &mut rx, Duration::from_secs(5), |e| {
+        matches!(e, DomainEvent::ConnectionChanged(ConnectionState::Pairing))
+    })
+    .await
+    .expect("motor não entrou em vinculação");
+    assert!(matches!(
+        engine.request_pair_code("123").await,
+        Err(EngineError::InvalidPhone)
+    ));
+    let code = engine
+        .request_pair_code("+55 11 99999-0000")
+        .await
+        .expect("código de vinculação");
+    assert!(!code.expose().is_empty());
+    let ev = wait_for(engine, &mut rx, Duration::from_secs(5), |e| {
+        matches!(e, DomainEvent::PairingCode { .. })
+    })
+    .await;
+    assert!(ev.is_some(), "evento PairingCode não emitido");
+    engine.stop().await.expect("stop");
+}
+
+/// Contrato da desvinculação: com o motor conectado, `logout` leva a `LoggedOut`, e o motor fica parado.
+pub async fn logout_contract<E: WaEngine>(engine: &E) {
+    let mut rx = engine.subscribe();
+    engine.start().await.expect("start");
+    wait_for(engine, &mut rx, Duration::from_secs(5), |e| {
+        matches!(
+            e,
+            DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        )
+    })
+    .await
+    .expect("motor não conectou");
+    engine.logout().await.expect("logout");
+    assert_eq!(engine.state(), ConnectionState::LoggedOut);
+    assert!(matches!(engine.stop().await, Err(EngineError::NotRunning)));
+}

@@ -68,8 +68,16 @@ pub enum ConnectionState {
     Disconnected {
         retry_in_secs: Option<u32>,
     },
-    /// Desvinculado pelo celular: os dados locais foram apagados.
+    /// Desvinculado (pelo celular ou pelo próprio app): os dados locais são apagados.
     LoggedOut,
+    /// A sessão foi aberta em outro lugar com as mesmas credenciais; este app parou de reconectar (A06).
+    Replaced,
+    /// O WhatsApp recusou esta versão do cliente; é preciso atualizar o Ponte (A07).
+    ClientOutdated,
+    /// Restrição temporária da conta imposta pelo WhatsApp (A07).
+    TemporarilyBanned {
+        retry_in_secs: Option<u32>,
+    },
 }
 
 /// Eventos que o motor emite para o restante do núcleo. Sem dados pessoais em `Debug`.
@@ -87,6 +95,12 @@ pub enum DomainEvent {
         valid_for_secs: u32,
     },
     PairingSucceeded,
+    /// Os QRs de vinculação se esgotaram sem leitura; a vinculação precisa ser reiniciada.
+    PairingQrExhausted,
+    /// O pedido de código por número falhou; `retry_in_secs` quando o servidor pediu para esperar.
+    PairingCodeFailed {
+        retry_in_secs: Option<u32>,
+    },
 }
 
 /// Segredo de vinculação (QR ou código). `Debug` não mostra o valor.

@@ -20,7 +20,14 @@ ponte-wa-adapter = { path = "crates/wa-adapter" }
 ponte-wa-engine-sim = { path = "crates/wa-engine-sim" }
 
 # Motor (ADR 0001): fonte vendorizada, commit em vendor/WHATSAPP_RUST_REV. Nunca usar versões publicadas ≤ 0.7.0 (AGPL, ADR 0007).
-# O crate `whatsapp-rust` (cliente) entra na Fase 3; nesta fase só o store.
+whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, features = [
+    "sqlite-storage",
+    "tokio-transport",
+    "tokio-runtime",
+    "ureq-client",
+    "tokio-native",
+] }
+wacore = { path = "vendor/whatsapp-rust/wacore" }
 whatsapp-rust-sqlite-storage = { path = "vendor/whatsapp-rust/storages/sqlite-storage", default-features = false }
 
 # Persistência (ADR 0003): SQLCipher via o mesmo libsqlite3-sys da biblioteca.

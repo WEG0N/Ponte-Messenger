@@ -9,6 +9,14 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appStatus: (options?: InvokeOptions) => __TAURI_INVOKE<AppStatus_Serialize>("app_status", undefined, options),
+	/**  QR atual, se houver (a janela pode ter sido recriada a partir da bandeja no meio da vinculação). */
+	currentPairingQr: (options?: InvokeOptions) => __TAURI_INVOKE<PairingQr | null>("current_pairing_qr", undefined, options),
+	/**  Vinculação por número (A02): devolve o código de 8 caracteres para digitar no celular. */
+	requestPairCode: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("request_pair_code", { phone }, options),
+	/**  Reinicia o motor: novo ciclo de QR (A01) ou "usar aqui" depois de sessão substituída (A06). */
+	restartEngine: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_engine", undefined, options),
+	/**  "Desconectar este computador": desvincula no servidor; o núcleo então apaga os dados locais. */
+	logout: (options?: InvokeOptions) => __TAURI_INVOKE<null>("logout", undefined, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
@@ -16,6 +24,10 @@ export const commands = {
 /** Events */
 export const events = {
 	connectionChangedEvent: makeEvent<ConnectionChangedEvent_Serialize, ConnectionChangedEvent_Deserialize>("connection-changed-event"),
+	pairingCodeFailedEvent: makeEvent<PairingCodeFailedEvent_Serialize, PairingCodeFailedEvent_Deserialize>("pairing-code-failed-event"),
+	pairingQrEvent: makeEvent<PairingQrEvent, PairingQrEvent>("pairing-qr-event"),
+	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
+	sessionWipedEvent: makeEvent<SessionWipedEvent, SessionWipedEvent>("session-wiped-event"),
 };
 
 /* Types */
@@ -26,6 +38,8 @@ export type AppStatus_Deserialize = {
 	engine: EngineKind,
 	connection: ConnectionState_Deserialize,
 	db_cipher_version: string,
+	/**  Nome com que este computador aparece no celular, em "Dispositivos conectados". */
+	device_name: string,
 };
 
 export type AppStatus_Serialize = {
@@ -33,6 +47,8 @@ export type AppStatus_Serialize = {
 	engine: EngineKind,
 	connection: ConnectionState_Serialize,
 	db_cipher_version: string,
+	/**  Nome com que este computador aparece no celular, em "Dispositivos conectados". */
+	device_name: string,
 };
 
 /**  Emitido sempre que o estado da conexão muda. */
@@ -55,8 +71,14 @@ export type ConnectionState_Deserialize =
 { kind: "pairing" } | { kind: "connecting" } | { kind: "connected" } | 
 /**  Sem conexão; o núcleo tenta de novo sozinho. */
 { kind: "disconnected"; retry_in_secs?: number | null } | 
-/**  Desvinculado pelo celular: os dados locais foram apagados. */
-{ kind: "logged_out" };
+/**  Desvinculado (pelo celular ou pelo próprio app): os dados locais são apagados. */
+{ kind: "logged_out" } | 
+/**  A sessão foi aberta em outro lugar com as mesmas credenciais; este app parou de reconectar (A06). */
+{ kind: "replaced" } | 
+/**  O WhatsApp recusou esta versão do cliente; é preciso atualizar o Ponte (A07). */
+{ kind: "client_outdated" } | 
+/**  Restrição temporária da conta imposta pelo WhatsApp (A07). */
+{ kind: "temporarily_banned"; retry_in_secs?: number | null };
 
 /**  Estado da conexão do núcleo com o WhatsApp, como a interface o mostra. */
 export type ConnectionState_Serialize = 
@@ -66,14 +88,50 @@ export type ConnectionState_Serialize =
 { kind: "pairing" } | { kind: "connecting" } | { kind: "connected" } | 
 /**  Sem conexão; o núcleo tenta de novo sozinho. */
 { kind: "disconnected"; retry_in_secs: number | null } | 
-/**  Desvinculado pelo celular: os dados locais foram apagados. */
-{ kind: "logged_out" };
+/**  Desvinculado (pelo celular ou pelo próprio app): os dados locais são apagados. */
+{ kind: "logged_out" } | 
+/**  A sessão foi aberta em outro lugar com as mesmas credenciais; este app parou de reconectar (A06). */
+{ kind: "replaced" } | 
+/**  O WhatsApp recusou esta versão do cliente; é preciso atualizar o Ponte (A07). */
+{ kind: "client_outdated" } | 
+/**  Restrição temporária da conta imposta pelo WhatsApp (A07). */
+{ kind: "temporarily_banned"; retry_in_secs: number | null };
 
 export type EngineKind = 
-/**  Nenhum motor (Fase 2): a vinculação real chega na Fase 3. */
+/**  Nenhum motor (`PONTE_ENGINE=none`): só para diagnóstico. */
 "none" | 
 /**  Motor simulado de desenvolvimento (`PONTE_ENGINE=sim`): não conecta ao WhatsApp. */
-"simulated";
+"simulated" | 
+/**  Motor real (whatsapp-rust). */
+"real";
+
+/**  O pedido de código por número falhou. */
+export type PairingCodeFailedEvent = PairingCodeFailedEvent_Serialize | PairingCodeFailedEvent_Deserialize;
+
+/**  O pedido de código por número falhou. */
+export type PairingCodeFailedEvent_Deserialize = {
+	retry_in_secs?: number | null,
+};
+
+/**  O pedido de código por número falhou. */
+export type PairingCodeFailedEvent_Serialize = {
+	retry_in_secs: number | null,
+};
+
+/**  QR de vinculação pronto para exibir (SVG gerado no núcleo). */
+export type PairingQr = {
+	svg: string,
+	valid_for_secs: number,
+};
+
+/**  Novo QR de vinculação (eles se renovam a cada ~20–60 s). */
+export type PairingQrEvent = PairingQr;
+
+/**  Os QRs se esgotaram sem leitura: a interface oferece "Gerar novo QR". */
+export type PairingQrExhaustedEvent = null;
+
+/**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */
+export type SessionWipedEvent = null;
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

@@ -1,5 +1,7 @@
 //! IPC tipado (tauri-specta): comandos e eventos, com bindings TypeScript gerados em
 //! `apps/desktop/src/lib/ipc/bindings.ts`. O CI regenera o arquivo e falha se ele estiver desatualizado.
+//!
+//! Comandos são assíncronos: rodam no runtime do Tokio, nunca na thread principal da janela.
 
 use ponte_core_domain::ConnectionState;
 use serde::{Deserialize, Serialize};
@@ -10,10 +12,12 @@ use crate::Core;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum EngineKind {
-    /// Nenhum motor (Fase 2): a vinculação real chega na Fase 3.
+    /// Nenhum motor (`PONTE_ENGINE=none`): só para diagnóstico.
     None,
     /// Motor simulado de desenvolvimento (`PONTE_ENGINE=sim`): não conecta ao WhatsApp.
     Simulated,
+    /// Motor real (whatsapp-rust).
+    Real,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -22,26 +26,120 @@ pub struct AppStatus {
     pub engine: EngineKind,
     pub connection: ConnectionState,
     pub db_cipher_version: String,
+    /// Nome com que este computador aparece no celular, em "Dispositivos conectados".
+    pub device_name: String,
+}
+
+/// QR de vinculação pronto para exibir (SVG gerado no núcleo).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct PairingQr {
+    pub svg: String,
+    pub valid_for_secs: u32,
 }
 
 /// Emitido sempre que o estado da conexão muda.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 pub struct ConnectionChangedEvent(pub ConnectionState);
 
-// Comandos assíncronos: rodam no runtime do Tokio, nunca na thread principal da janela.
+/// Novo QR de vinculação (eles se renovam a cada ~20–60 s).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct PairingQrEvent(pub PairingQr);
+
+/// Os QRs se esgotaram sem leitura: a interface oferece "Gerar novo QR".
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct PairingQrExhaustedEvent;
+
+/// O pedido de código por número falhou.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct PairingCodeFailedEvent {
+    pub retry_in_secs: Option<u32>,
+}
+
+/// A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct SessionWipedEvent;
+
 #[tauri::command]
 #[specta::specta]
 async fn app_status(core: State<'_, Core>) -> Result<AppStatus, String> {
-    let db = core
+    let session = core.session.read().await;
+    let db = session
         .db
         .as_ref()
         .map_err(|e| format!("banco local indisponível: {e}"))?;
     Ok(AppStatus {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         engine: core.engine_kind,
-        connection: core.connection(),
+        connection: session
+            .engine
+            .as_ref()
+            .map(|e| e.state())
+            .unwrap_or(ConnectionState::NotLinked),
         db_cipher_version: db.cipher_version().map_err(|e| e.to_string())?,
+        device_name: ponte_wa_adapter::real::DEVICE_NAME.to_owned(),
     })
+}
+
+/// QR atual, se houver (a janela pode ter sido recriada a partir da bandeja no meio da vinculação).
+#[tauri::command]
+#[specta::specta]
+async fn current_pairing_qr(core: State<'_, Core>) -> Result<Option<PairingQr>, String> {
+    Ok(core.last_qr.lock().map_err(|e| e.to_string())?.clone())
+}
+
+/// Vinculação por número (A02): devolve o código de 8 caracteres para digitar no celular.
+#[tauri::command]
+#[specta::specta]
+async fn request_pair_code(core: State<'_, Core>, phone: String) -> Result<String, String> {
+    let engine = core
+        .session
+        .read()
+        .await
+        .engine
+        .clone()
+        .ok_or("nenhum motor ativo")?;
+    let code = engine
+        .request_pair_code(&phone)
+        .await
+        .map_err(|e| e.to_string())?;
+    let c = code.expose();
+    // Exibição no formato do WhatsApp: ABCD-1234.
+    Ok(if c.len() == 8 {
+        format!("{}-{}", &c[..4], &c[4..])
+    } else {
+        c.to_owned()
+    })
+}
+
+/// Reinicia o motor: novo ciclo de QR (A01) ou "usar aqui" depois de sessão substituída (A06).
+#[tauri::command]
+#[specta::specta]
+async fn restart_engine(app: AppHandle, core: State<'_, Core>) -> Result<(), String> {
+    let engine = core
+        .session
+        .read()
+        .await
+        .engine
+        .clone()
+        .ok_or("nenhum motor ativo")?;
+    let _ = engine.stop().await;
+    crate::start_engine(&app, engine)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// "Desconectar este computador": desvincula no servidor; o núcleo então apaga os dados locais.
+#[tauri::command]
+#[specta::specta]
+async fn logout(core: State<'_, Core>) -> Result<(), String> {
+    let engine = core
+        .session
+        .read()
+        .await
+        .engine
+        .clone()
+        .ok_or("nenhum motor ativo")?;
+    engine.logout().await.map_err(|e| e.to_string())
 }
 
 /// A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra.
@@ -51,7 +149,7 @@ async fn ui_ready(app: AppHandle, core: State<'_, Core>) -> Result<(), String> {
     let ms = crate::uptime_ms();
     tracing::info!(ms, "interface pronta");
     if let Some(out) = &core.smoke_out {
-        let ok = core.db.is_ok();
+        let ok = core.session.read().await.db.is_ok();
         let _ = std::fs::write(out, format!("{{\"ui_ready_ms\":{ms},\"db_ok\":{ok}}}"));
         let handle = app.clone();
         std::thread::spawn(move || {
@@ -65,8 +163,21 @@ async fn ui_ready(app: AppHandle, core: State<'_, Core>) -> Result<(), String> {
 
 pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
-        .commands(tauri_specta::collect_commands![app_status, ui_ready])
-        .events(tauri_specta::collect_events![ConnectionChangedEvent])
+        .commands(tauri_specta::collect_commands![
+            app_status,
+            current_pairing_qr,
+            request_pair_code,
+            restart_engine,
+            logout,
+            ui_ready
+        ])
+        .events(tauri_specta::collect_events![
+            ConnectionChangedEvent,
+            PairingQrEvent,
+            PairingQrExhaustedEvent,
+            PairingCodeFailedEvent,
+            SessionWipedEvent
+        ])
 }
 
 /// Só em desenvolvimento e testes: o release não regenera os bindings.
@@ -91,13 +202,24 @@ mod tests {
         let ts = std::fs::read_to_string(path).unwrap();
         for needle in [
             "appStatus",
+            "currentPairingQr",
+            "requestPairCode",
+            "restartEngine",
+            "logout",
             "uiReady",
             "connectionChangedEvent",
-            "AppStatus",
+            "pairingQrEvent",
+            "sessionWipedEvent",
             "ConnectionState",
             "EngineKind",
         ] {
             assert!(ts.contains(needle), "bindings sem {needle}");
         }
+    }
+
+    #[test]
+    fn qr_svg_renders() {
+        let svg = crate::qr_svg("2@exemplo,abc").unwrap();
+        assert!(svg.contains("<svg") && svg.contains("</svg>"));
     }
 }

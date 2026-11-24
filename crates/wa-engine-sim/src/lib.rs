@@ -47,6 +47,16 @@ pub mod scripts {
         ]
     }
 
+    /// Conectado; depois o celular remove este dispositivo (A05).
+    pub fn logged_out_by_phone() -> Vec<Step> {
+        let mut s = linked();
+        s.extend([
+            Step::Wait(Duration::from_millis(500)),
+            Step::Emit(DomainEvent::ConnectionChanged(ConnectionState::LoggedOut)),
+        ]);
+        s
+    }
+
     /// Conecta, cai e reconecta.
     pub fn flaky_network() -> Vec<Step> {
         let mut s = linked();
@@ -137,16 +147,61 @@ impl WaEngine for SimulatedEngine {
     fn subscribe(&self) -> broadcast::Receiver<DomainEvent> {
         self.tx.subscribe()
     }
+
+    async fn request_pair_code(&self, phone: &str) -> Result<PairingSecret, EngineError> {
+        ponte_wa_adapter::normalize_phone(phone)?;
+        if !matches!(
+            self.state(),
+            ConnectionState::Pairing | ConnectionState::NotLinked
+        ) {
+            return Err(EngineError::AlreadyLinked);
+        }
+        let code = PairingSecret::new("SIMU-LADO");
+        let _ = self.tx.send(DomainEvent::PairingCode {
+            code: code.clone(),
+            valid_for_secs: 180,
+        });
+        Ok(code)
+    }
+
+    async fn logout(&self) -> Result<(), EngineError> {
+        let handle = self.task.lock().unwrap_or_else(|p| p.into_inner()).take();
+        match handle {
+            Some(h) if !h.is_finished() => {
+                h.abort();
+                Self::set_state(&self.state, ConnectionState::LoggedOut);
+                let _ = self
+                    .tx
+                    .send(DomainEvent::ConnectionChanged(ConnectionState::LoggedOut));
+                Ok(())
+            }
+            _ => Err(EngineError::NotRunning),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ponte_wa_adapter::testing::{lifecycle_contract, wait_for};
+    use ponte_wa_adapter::testing::{
+        lifecycle_contract, logout_contract, pair_code_contract, wait_for,
+    };
 
     #[tokio::test]
     async fn passes_lifecycle_contract() {
         lifecycle_contract(&SimulatedEngine::new(scripts::linked())).await;
+    }
+
+    #[tokio::test]
+    async fn passes_pair_code_contract() {
+        let mut script = scripts::pairing_then_connected();
+        script.truncate(2); // fica em vinculação: QR emitido, ninguém lê
+        pair_code_contract(&SimulatedEngine::new(script)).await;
+    }
+
+    #[tokio::test]
+    async fn passes_logout_contract() {
+        logout_contract(&SimulatedEngine::new(scripts::linked())).await;
     }
 
     #[tokio::test]

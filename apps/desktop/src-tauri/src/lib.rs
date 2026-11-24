@@ -1,44 +1,37 @@
-//! Ponte: aplicativo desktop (Fase 2, Fundação).
+//! Ponte: aplicativo desktop.
 //!
 //! O núcleo (chave mestra, banco cifrado, motor, logs) sobe antes de qualquer janela e continua vivo com o WebView
-//! destruído na bandeja (ADR 0002). A interface só lê estado via IPC tipado (tauri-specta).
+//! destruído na bandeja (ADR 0002). A interface só lê estado e pede ações via IPC tipado (tauri-specta).
 
 mod ipc;
+mod session;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use ponte_core_domain::{ConnectionState, DomainEvent};
-use ponte_security::MasterKey;
-use ponte_store::AppDb;
-use ponte_wa_adapter::WaEngine;
-use ponte_wa_engine_sim::{SimulatedEngine, scripts};
+use ponte_wa_adapter::{EngineError, WaEngine};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event as _;
 
 pub use ipc::{AppStatus, ConnectionChangedEvent, EngineKind};
+use ipc::{
+    PairingCodeFailedEvent, PairingQr, PairingQrEvent, PairingQrExhaustedEvent, SessionWipedEvent,
+};
 
 static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
 /// Estado do núcleo compartilhado com os comandos IPC.
 pub struct Core {
-    pub db: Result<AppDb, String>,
-    pub engine: Option<Arc<dyn WaEngine>>,
+    pub dir: PathBuf,
+    pub session: tokio::sync::RwLock<session::Session>,
     pub engine_kind: EngineKind,
+    pub last_qr: Mutex<Option<PairingQr>>,
     pub smoke_out: Option<PathBuf>,
     _telemetry: Mutex<Option<ponte_telemetry::TelemetryGuard>>,
-}
-
-impl Core {
-    pub fn connection(&self) -> ConnectionState {
-        self.engine
-            .as_ref()
-            .map(|e| e.state())
-            .unwrap_or(ConnectionState::NotLinked)
-    }
 }
 
 fn data_dir(app: &AppHandle) -> PathBuf {
@@ -46,24 +39,6 @@ fn data_dir(app: &AppHandle) -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| app.path().app_local_data_dir().ok())
         .unwrap_or_else(|| std::env::temp_dir().join("ponte"))
-}
-
-/// Motor da Fase 2: nenhum (a vinculação real chega na Fase 3) ou o simulado, só com `PONTE_ENGINE=sim`.
-fn select_engine() -> (Option<Arc<dyn WaEngine>>, EngineKind) {
-    match std::env::var("PONTE_ENGINE").as_deref() {
-        Ok("sim") => {
-            let script = match std::env::var("PONTE_SIM_SCRIPT").as_deref() {
-                Ok("pairing") => scripts::pairing_then_connected(),
-                Ok("flaky") => scripts::flaky_network(),
-                _ => scripts::linked(),
-            };
-            (
-                Some(Arc::new(SimulatedEngine::new(script))),
-                EngineKind::Simulated,
-            )
-        }
-        _ => (None, EngineKind::None),
-    }
 }
 
 fn boot_core(app: &AppHandle) -> Core {
@@ -75,49 +50,139 @@ fn boot_core(app: &AppHandle) -> Core {
         ms = uptime_ms(),
         "marco: núcleo iniciando"
     );
-
-    let db = MasterKey::load_or_create(&dir.join("master-key.dpapi"))
-        .map_err(|e| e.to_string())
-        .and_then(|key| AppDb::open(&dir.join("app.db"), &key).map_err(|e| e.to_string()));
-    if let Err(e) = &db {
-        tracing::error!(erro = %e, "falha ao abrir o banco local");
-    }
-    tracing::info!(ms = uptime_ms(), "marco: chave e banco prontos");
-    let (engine, engine_kind) = select_engine();
+    let engine_kind = session::engine_kind_from_env();
+    let s = session::open(&dir, engine_kind);
+    tracing::info!(ms = uptime_ms(), motor = ?engine_kind, "marco: chave e banco prontos");
     Core {
-        db,
-        engine,
+        dir,
+        session: tokio::sync::RwLock::new(s),
         engine_kind,
+        last_qr: Mutex::new(None),
         smoke_out: std::env::var_os("PONTE_SMOKE_OUT").map(PathBuf::from),
         _telemetry: Mutex::new(Some(telemetry)),
     }
 }
 
-fn start_engine(app: &AppHandle) {
-    let Some(engine) = app.state::<Core>().engine.clone() else {
-        return;
-    };
+/// SVG do QR de vinculação. O conteúdo é um segredo: nunca vai para log.
+pub(crate) fn qr_svg(payload: &str) -> Result<String, String> {
+    let code = qrcode::QrCode::new(payload.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(code
+        .render::<qrcode::render::svg::Color<'_>>()
+        .min_dimensions(264, 264)
+        .quiet_zone(true)
+        .dark_color(qrcode::render::svg::Color("#111111"))
+        .light_color(qrcode::render::svg::Color("#ffffff"))
+        .build())
+}
+
+type EngineStart =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), EngineError>> + Send>>;
+
+/// Inicia o motor e encaminha os eventos dele para a interface.
+///
+/// Devolve um futuro em `Box` com `Send` explícito: o encaminhador chama `wipe_and_restart`, que chama esta função
+/// de novo (motor novo após desvinculação), e sem o `Box` o compilador não consegue provar `Send` no tipo recursivo.
+pub(crate) fn start_engine(app: &AppHandle, engine: Arc<dyn WaEngine>) -> EngineStart {
     let handle = app.clone();
+    Box::pin(async move { start_engine_inner(handle, engine).await })
+}
+
+async fn start_engine_inner(
+    handle: AppHandle,
+    engine: Arc<dyn WaEngine>,
+) -> Result<(), EngineError> {
+    let mut rx = engine.subscribe();
+    engine.start().await?;
     tauri::async_runtime::spawn(async move {
-        let mut rx = engine.subscribe();
-        if let Err(e) = engine.start().await {
-            tracing::error!(erro = %e, "motor não iniciou");
-            return;
-        }
         loop {
-            match rx.recv().await {
-                Ok(DomainEvent::ConnectionChanged(s)) => {
-                    tracing::info!(estado = ?s, "conexão mudou");
-                    let _ = ConnectionChangedEvent(s).emit(&handle);
-                }
-                Ok(_) => {}
+            let ev = match rx.recv().await {
+                Ok(ev) => ev,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                    tracing::warn!(perdidos = n, "eventos atrasados")
+                    tracing::warn!(perdidos = n, "eventos atrasados");
+                    continue;
                 }
                 Err(_) => break,
+            };
+            match ev {
+                DomainEvent::ConnectionChanged(s) => {
+                    tracing::info!(estado = ?s, "conexão mudou");
+                    let core = handle.state::<Core>();
+                    if !matches!(s, ConnectionState::Pairing | ConnectionState::NotLinked) {
+                        *core.last_qr.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                    }
+                    let _ = ConnectionChangedEvent(s.clone()).emit(&handle);
+                    if s == ConnectionState::LoggedOut {
+                        wipe_and_restart(&handle).await;
+                        break; // o motor novo tem o próprio encaminhador
+                    }
+                }
+                DomainEvent::PairingQr {
+                    code,
+                    valid_for_secs,
+                } => {
+                    // Só a validade vai para o log; o conteúdo do QR é segredo.
+                    tracing::info!(valid_for_secs, "QR de vinculação recebido");
+                    match qr_svg(code.expose()) {
+                        Ok(svg) => {
+                            let qr = PairingQr {
+                                svg,
+                                valid_for_secs,
+                            };
+                            *handle
+                                .state::<Core>()
+                                .last_qr
+                                .lock()
+                                .unwrap_or_else(|p| p.into_inner()) = Some(qr.clone());
+                            let _ = PairingQrEvent(qr).emit(&handle);
+                        }
+                        Err(e) => tracing::error!(erro = %e, "falha ao desenhar o QR"),
+                    }
+                }
+                DomainEvent::PairingQrExhausted => {
+                    *handle
+                        .state::<Core>()
+                        .last_qr
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner()) = None;
+                    let _ = PairingQrExhaustedEvent.emit(&handle);
+                }
+                DomainEvent::PairingCodeFailed { retry_in_secs } => {
+                    let _ = PairingCodeFailedEvent { retry_in_secs }.emit(&handle);
+                }
+                DomainEvent::PairingCode { .. } | DomainEvent::PairingSucceeded => {}
             }
         }
     });
+    Ok(())
+}
+
+/// A05: a conta foi desvinculada (pelo celular ou pelo app). Apaga chave e bancos e começa uma vinculação nova.
+async fn wipe_and_restart(app: &AppHandle) {
+    let t0 = Instant::now();
+    let core = app.state::<Core>();
+    let new_engine = {
+        let mut s = core.session.write().await;
+        if let Some(e) = s.engine.take() {
+            let _ = e.stop().await;
+        }
+        s.db = Err("sessão encerrada".into()); // fecha o pool antes de apagar os arquivos
+        match session::wipe(&core.dir) {
+            Ok(removed) => tracing::info!(arquivos = removed.len(), "dados da conta apagados"),
+            Err(e) => tracing::error!(erro = %e, "falha ao apagar dados da conta"),
+        }
+        *s = session::open(&core.dir, core.engine_kind);
+        s.engine.clone()
+    };
+    tracing::info!(
+        ms = t0.elapsed().as_millis() as u64,
+        "sessão recriada após desvinculação"
+    );
+    let _ = SessionWipedEvent.emit(app);
+    if let Some(e) = new_engine
+        && let Err(err) = start_engine(app, e).await
+    {
+        tracing::error!(erro = %err, "motor novo não iniciou");
+    }
 }
 
 pub(crate) fn open_window(app: &AppHandle) {
@@ -188,9 +253,17 @@ pub fn run() {
                 }
             })
             .build(app)?;
-
             tracing::info!(ms = uptime_ms(), "marco: bandeja pronta");
-            start_engine(app.handle());
+
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let engine = handle.state::<Core>().session.read().await.engine.clone();
+                if let Some(e) = engine
+                    && let Err(err) = start_engine(&handle, e).await
+                {
+                    tracing::error!(erro = %err, "motor não iniciou");
+                }
+            });
             if !std::env::args().any(|a| a == "--minimized") {
                 open_window(app.handle());
             }

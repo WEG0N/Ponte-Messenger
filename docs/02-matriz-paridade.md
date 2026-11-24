@@ -28,16 +28,16 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| A01 | Vincular por QR code | QR renovado automaticamente; após leitura no celular, sessão criada | ✅ | ✅ `PairingQrCode`, `PairSuccess` | Tela de QR, renovação, tratamento de `PairingQrCodesExhausted` | Core, UI | Vincula conta real em < 10 s após leitura; QR expira e renova | ⬜ |
-| A02 | Vincular por número de telefone (código) | Digitar número, exibir código de 8 caracteres | ✅ | ✅ `PairingCode*` | Formulário com DDI, contagem regressiva | A01 | Vincula sem câmera; erro claro para número inválido | ⬜ |
-| A03 | Sessão persistente | Reabrir o app sem novo QR | ✅ | ✅ (SqliteStore) | Chave de criptografia do banco via DPAPI | K12 | Reinício da máquina mantém sessão | ⬜ |
-| A04 | Reconexão inteligente | Reconectar após queda de rede/suspensão, com backoff | ✅ | ✅ `Connected/Disconnected` | Detector de rede do Windows, backoff exponencial com jitter, indicador na UI | Core | Wi-Fi desligado 5 min → reconecta < 5 s após volta, sem perda/duplicação | ⬜ |
-| A05 | Desvinculação remota | Celular remove o dispositivo → app volta ao QR e apaga dados sensíveis | ✅ | ✅ `LoggedOut` | Rotina de limpeza segura (chaves, banco, mídia opcional) | K12 | Remover no celular → app limpo em < 5 s | ⬜ |
-| A06 | Sessão substituída / conflito | Aviso quando a sessão é aberta em outro lugar | ✅ | ✅ `StreamReplaced` | Diálogo "usar aqui" | A04 | Não entra em loop de reconexão | ⬜ |
-| A07 | Cliente desatualizado / restrição de conta | Avisar versão rejeitada, banimento temporário, restrição 463 | ✅ | ✅ `ClientOutdated`, `TemporaryBan`, `ReachoutTimelockUpdate` | Telas de estado, link para atualização do nosso app | M10 | Mensagem clara, sem crash, sem reenvio agressivo | ⬜ |
+| A01 | Vincular por QR code | QR renovado automaticamente; após leitura no celular, sessão criada | ✅ | ✅ `PairingQrCode`, `PairSuccess` | Tela de QR, renovação, tratamento de `PairingQrCodesExhausted` | Core, UI | Vincula conta real em < 10 s após leitura; QR expira e renova | 🟨 implementado (Fase 3); validação real na Fase 15 |
+| A02 | Vincular por número de telefone (código) | Digitar número, exibir código de 8 caracteres | ✅ | ✅ `PairingCode*` | Formulário com DDI, contagem regressiva | A01 | Vincula sem câmera; erro claro para número inválido | 🟨 implementado (Fase 3); validação real na Fase 15 |
+| A03 | Sessão persistente | Reabrir o app sem novo QR | ✅ | ✅ (SqliteStore) | Chave de criptografia do banco via DPAPI | K12 | Reinício da máquina mantém sessão | 🟨 implementado (Fase 3); validação real na Fase 15 |
+| A04 | Reconexão inteligente | Reconectar após queda de rede/suspensão, com backoff | ✅ | ✅ `Connected/Disconnected` | Detector de rede do Windows, backoff exponencial com jitter, indicador na UI | Core | Wi-Fi desligado 5 min → reconecta < 5 s após volta, sem perda/duplicação | 🟨 implementado (Fase 3); validação real na Fase 15 |
+| A05 | Desvinculação remota | Celular remove o dispositivo → app volta ao QR e apaga dados sensíveis | ✅ | ✅ `LoggedOut` | Rotina de limpeza segura (chaves, banco, mídia opcional) | K12 | Remover no celular → app limpo em < 5 s | 🟨 implementado (Fase 3); validação real na Fase 15 |
+| A06 | Sessão substituída / conflito | Aviso quando a sessão é aberta em outro lugar | ✅ | ✅ `StreamReplaced` | Diálogo "usar aqui" | A04 | Não entra em loop de reconexão | 🟨 implementado (Fase 3); validação real na Fase 15 |
+| A07 | Cliente desatualizado / restrição de conta | Avisar versão rejeitada, banimento temporário, restrição 463 | ✅ | ✅ `ClientOutdated`, `TemporaryBan`, `ReachoutTimelockUpdate` | Telas de estado, link para atualização do nosso app | M10 | Mensagem clara, sem crash, sem reenvio agressivo | 🟨 implementado (Fase 3); validação real na Fase 15 |
 | A08 | Sincronização inicial e offline | Carregar conversas recentes e mensagens recebidas offline | ✅ | ✅ `HistorySync`, `OfflineSync*` | Materialização em banco próprio, barra de progresso | S (sync) | 1ª sincronização usável em < 60 s com 1 000 conversas | ⬜ |
 | A09 | Vinculação por passkey | Vincular com passkey do celular | 🔎 | ◐ feature `passkey` (exige autenticador do app) | Integração Windows Hello/WebAuthn | — | Avaliar após A01/A02 | ⬜ |
-| A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | ⬜ |
+| A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | 🟨 implementado (Fase 3); validação real na Fase 15 |
 
 ## B. Lista de conversas e organização
 
@@ -233,7 +233,7 @@ Interface existente não conta como concluído.
 | L09 | Áudio e vídeo | Dispositivos padrão, teste de microfone/câmera | ✅ | 🧩 | — | J05 | — | ⬜ |
 | L10 | Inicialização | Iniciar com Windows, iniciar minimizado, fechar para a bandeja | ✅ | 🧩 | — | M03 | — | ⬜ |
 | L11 | Sobre, ajuda, licenças | Versão, licenças de terceiros, aviso de não oficial | ✅ | 🧩 | Geração automática de licenças | — | — | ⬜ |
-| L12 | Sair | Desconectar e apagar dados locais | ✅ | ✅ | — | A05 | — | ⬜ |
+| L12 | Sair | Desconectar e apagar dados locais | ✅ | ✅ | — | A05 | — | 🟨 implementado (Fase 3); validação real na Fase 15 |
 
 ## M. Integração com o Windows
 

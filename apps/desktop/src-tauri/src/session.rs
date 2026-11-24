@@ -1,0 +1,138 @@
+//! Sessão local: chave mestra, `app.db` e motor. Na desvinculação, a sessão inteira é apagada e recriada
+//! (A05: "remover no celular → app limpo"). Sem dependência do Tauri, para ser testável.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use ponte_security::MasterKey;
+use ponte_store::AppDb;
+use ponte_wa_adapter::WaEngine;
+use ponte_wa_adapter::real::WhatsAppRustEngine;
+use ponte_wa_engine_sim::{SimulatedEngine, scripts};
+
+use crate::ipc::EngineKind;
+
+pub const KEY_FILE: &str = "master-key.dpapi";
+pub const APP_DB: &str = "app.db";
+pub const PROTOCOL_DB: &str = "protocol.db";
+
+pub struct Session {
+    pub db: Result<AppDb, String>,
+    pub engine: Option<Arc<dyn WaEngine>>,
+}
+
+/// Qual motor usar: real (padrão), simulado (`PONTE_ENGINE=sim`, desenvolvimento e testes) ou nenhum.
+pub fn engine_kind_from_env() -> EngineKind {
+    match std::env::var("PONTE_ENGINE").as_deref() {
+        Ok("sim") => EngineKind::Simulated,
+        Ok("none") => EngineKind::None,
+        _ => EngineKind::Real,
+    }
+}
+
+fn sim_script() -> Vec<ponte_wa_engine_sim::Step> {
+    match std::env::var("PONTE_SIM_SCRIPT").as_deref() {
+        Ok("pairing") => scripts::pairing_then_connected(),
+        Ok("flaky") => scripts::flaky_network(),
+        Ok("logout") => scripts::logged_out_by_phone(),
+        _ => scripts::linked(),
+    }
+}
+
+/// Abre (ou cria) a sessão em `dir`.
+pub fn open(dir: &Path, kind: EngineKind) -> Session {
+    let _ = std::fs::create_dir_all(dir);
+    let key = match MasterKey::load_or_create(&dir.join(KEY_FILE)) {
+        Ok(k) => Arc::new(k),
+        Err(e) => {
+            tracing::error!(erro = %e, "chave mestra indisponível");
+            return Session {
+                db: Err(e.to_string()),
+                engine: None,
+            };
+        }
+    };
+    let db = AppDb::open(&dir.join(APP_DB), &key).map_err(|e| e.to_string());
+    if let Err(e) = &db {
+        tracing::error!(erro = %e, "falha ao abrir o banco local");
+    }
+    let engine: Option<Arc<dyn WaEngine>> = match kind {
+        EngineKind::None => None,
+        EngineKind::Simulated => Some(Arc::new(SimulatedEngine::new(sim_script()))),
+        EngineKind::Real => Some(Arc::new(WhatsAppRustEngine::new(
+            dir.join(PROTOCOL_DB),
+            key.clone(),
+        ))),
+    };
+    Session { db, engine }
+}
+
+/// Apaga com segurança os dados da conta: chave mestra, bancos (com `-wal`/`-shm`) e arquivos temporários.
+/// Os logs ficam (já são redigidos). Devolve o que foi apagado.
+///
+/// No Windows um arquivo aberto não pode ser apagado, e os pools de conexão (r2d2) fecham as conexões em
+/// segundo plano alguns instantes depois de descartados. Por isso cada arquivo é tentado de novo, com espera
+/// crescente, até um prazo total de 5 s (meta do A05); se ainda falhar, o erro é devolvido.
+pub fn wipe(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut removed = vec![];
+    for base in [KEY_FILE, APP_DB, PROTOCOL_DB] {
+        for suffix in ["", "-wal", "-shm", "-journal", ".tmp"] {
+            let p = dir.join(format!("{base}{suffix}"));
+            let mut wait = std::time::Duration::from_millis(20);
+            loop {
+                match std::fs::remove_file(&p) {
+                    Ok(()) => {
+                        removed.push(p);
+                        break;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                    // 32 = ERROR_SHARING_VIOLATION, 5 = ERROR_ACCESS_DENIED (arquivo ainda aberto por um pool).
+                    Err(e)
+                        if matches!(e.raw_os_error(), Some(32 | 5))
+                            && std::time::Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(wait);
+                        wait = (wait * 2).min(std::time::Duration::from_millis(400));
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+    }
+    Ok(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wipe_removes_key_and_databases_but_keeps_logs() {
+        let dir = std::env::temp_dir().join(format!("ponte-wipe-{}", rand_suffix()));
+        let s = open(&dir, EngineKind::None);
+        assert!(s.db.is_ok(), "{:?}", s.db.err());
+        drop(s);
+        std::fs::create_dir_all(dir.join("logs")).unwrap();
+        std::fs::write(dir.join("logs").join("ponte.log"), "x").unwrap();
+
+        let removed = wipe(&dir).unwrap();
+        assert!(removed.iter().any(|p| p.ends_with(KEY_FILE)));
+        assert!(removed.iter().any(|p| p.ends_with(APP_DB)));
+        assert!(!dir.join(KEY_FILE).exists() && !dir.join(APP_DB).exists());
+        assert!(dir.join("logs").join("ponte.log").exists());
+
+        // A sessão seguinte nasce com chave nova e banco novo.
+        let s2 = open(&dir, EngineKind::None);
+        assert!(s2.db.is_ok());
+        drop(s2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn rand_suffix() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos() as u64
+    }
+}
