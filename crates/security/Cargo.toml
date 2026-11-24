@@ -1,0 +1,20 @@
+[package]
+name = "ponte-security"
+description = "Chave mestra protegida por DPAPI e utilidades de cifra local (ADR 0003)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+rand.workspace = true
+hex.workspace = true
+zeroize.workspace = true
+windows.workspace = true
+sha2.workspace = true
+hkdf = "0.12"
+
+[lints]
+workspace = true

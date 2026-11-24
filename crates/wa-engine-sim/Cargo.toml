@@ -1,0 +1,20 @@
+[package]
+name = "ponte-wa-engine-sim"
+description = "Motor simulado do WhatsApp para testes e desenvolvimento sem conta real (ADR 0009)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ponte-core-domain.workspace = true
+ponte-wa-adapter.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+ponte-wa-adapter = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

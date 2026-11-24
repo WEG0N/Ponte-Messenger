@@ -1,0 +1,12 @@
+01:59:18.656 pid=6732 [INFO ] 🦀 voip run pid=6732
+01:59:18.657 pid=6732 [INFO ] voip loopback: mic → Opus → E2E-SRTP protect/unprotect → Opus → speaker. Ctrl+C to stop.
+01:59:18.682 pid=6732 [INFO ] 🎤 cpal input: Microphone (Fifine Microphone) @ 48000 Hz, 1 ch, F32
+01:59:18.690 pid=6732 [INFO ] 🔈 cpal output: Alto-falantes (Realtek(R) Audio) @ 48000 Hz, 2 ch, F32
+01:59:24.760 pid=6732 [INFO ] 100 frames piped through the voip stack (6s)
+01:59:30.761 pid=6732 [INFO ] 200 frames piped through the voip stack (12s)
+01:59:36.759 pid=6732 [INFO ] 300 frames piped through the voip stack (18s)
+01:59:42.759 pid=6732 [INFO ] 400 frames piped through the voip stack (24s)
+01:59:48.761 pid=6732 [INFO ] 500 frames piped through the voip stack (30s)
+01:59:54.759 pid=6732 [INFO ] 600 frames piped through the voip stack (36s)
+02:00:00.761 pid=6732 [INFO ] 700 frames piped through the voip stack (42s)
+02:00:06.761 pid=6732 [INFO ] 800 frames piped through the voip stack (48s)

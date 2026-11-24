@@ -1,0 +1,19 @@
+[package]
+name = "s4-sqlcipher"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Spike S4: whatsapp-rust SqliteStore cifrado com SQLCipher, chave protegida por DPAPI"
+
+[dependencies]
+# Sem `bundled-sqlite`: o SQLite vem do libsqlite3-sys abaixo, compilado com SQLCipher.
+whatsapp-rust-sqlite-storage = { path = "../../vendor/whatsapp-rust/storages/sqlite-storage", default-features = false }
+wacore = { path = "../../vendor/whatsapp-rust/wacore" }
+libsqlite3-sys = { version = "0.40.0", features = ["bundled-sqlcipher-vendored-openssl"] }
+diesel = { version = "2.4.0", default-features = false, features = ["sqlite"] }
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros"] }
+anyhow = "1.0"
+rand = "0.9"
+hex = "0.4"
+windows = { version = "0.62", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }

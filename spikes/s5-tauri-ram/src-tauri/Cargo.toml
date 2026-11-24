@@ -1,0 +1,29 @@
+[package]
+name = "s5-tauri-ram"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Spike S5: orçamento de RAM do Tauri 2 + WebView2 e destruição do WebView na bandeja"
+
+[workspace]
+
+[features]
+# Embute o frontend (dist/) no binário. Sem isso, `cargo build` aponta para o devUrl.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+panic = "abort"
+strip = true

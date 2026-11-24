@@ -1,0 +1,30 @@
+# Build
+/target/
+**/target/
+node_modules/
+dist/
+apps/desktop/src-tauri/gen/
+
+# Dependência vendorizada: obtida por tools/fetch-vendor.ps1 no commit de vendor/WHATSAPP_RUST_REV
+/vendor/whatsapp-rust/
+
+# Ferramentas baixadas
+/tools/strawberry-perl/
+/tools/downloads/
+
+# Dados e saídas dos protótipos
+/spikes/**/out/
+/spikes/**/data/
+/spikes/**/runs/
+/spikes/**/tmp/
+/spikes/**/acustico/
+/spikes/s3-aec-ref/
+
+# Dados locais do app em desenvolvimento
+*.db
+*.db-wal
+*.db-shm
+*.dpapi
+
+# Log bruto de build verboso (2,5 MB, só variáveis de ambiente)
+/spikes/s4-sqlcipher/logs/build-vv.log

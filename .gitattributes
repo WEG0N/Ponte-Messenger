@@ -1,0 +1,7 @@
+# ADR 0008: tudo em LF no repositório e no checkout (fixtures e hashes não podem depender do Windows).
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.ico binary
+*.wav binary
+*.f32 binary

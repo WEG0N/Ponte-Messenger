@@ -1,0 +1,20 @@
+[package]
+name = "s6-toast"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Spike S6: toasts nativos acionáveis (resposta inline, chamada) sem janela, com AUMID registrado"
+
+[dependencies]
+anyhow = "1.0"
+windows = { version = "0.62", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "Foundation_Collections",
+    "UI_Notifications",
+    "Win32_Foundation",
+    "Win32_System_Registry",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
+] }

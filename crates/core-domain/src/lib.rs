@@ -1,0 +1,151 @@
+//! Tipos de domínio do Ponte.
+//!
+//! Este crate não faz IO e não conhece a biblioteca do WhatsApp: o `wa-adapter` traduz os tipos dela para estes
+//! (camada anti-corrupção, ADR 0001). A interface recebe estes tipos via IPC.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+/// Identificador de conta, contato, grupo ou canal no formato `usuário@servidor`.
+///
+/// `Display` e `Debug` **não** mostram o valor: identificadores são dados pessoais e não podem vazar em logs.
+/// Para logar, use `ponte_telemetry::masked`.
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Jid(String);
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum JidError {
+    #[error("identificador vazio")]
+    Empty,
+    #[error("identificador sem '@servidor'")]
+    MissingServer,
+}
+
+impl Jid {
+    pub fn parse(raw: &str) -> Result<Self, JidError> {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            return Err(JidError::Empty);
+        }
+        match raw.split_once('@') {
+            Some((user, server)) if !server.is_empty() && !user.is_empty() => {
+                Ok(Self(raw.to_owned()))
+            }
+            _ => Err(JidError::MissingServer),
+        }
+    }
+
+    /// Valor completo, para uso **interno** (protocolo e banco). Nunca passe isto para logs.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    pub fn server(&self) -> &str {
+        self.0.split_once('@').map(|(_, s)| s).unwrap_or("")
+    }
+}
+
+impl fmt::Debug for Jid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Jid(<oculto>@{})", self.server())
+    }
+}
+
+/// Estado da conexão do núcleo com o WhatsApp, como a interface o mostra.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ConnectionState {
+    /// Nenhuma conta vinculada neste computador.
+    NotLinked,
+    /// Vinculação em andamento: aguardando leitura do QR ou digitação do código.
+    Pairing,
+    Connecting,
+    Connected,
+    /// Sem conexão; o núcleo tenta de novo sozinho.
+    Disconnected {
+        retry_in_secs: Option<u32>,
+    },
+    /// Desvinculado pelo celular: os dados locais foram apagados.
+    LoggedOut,
+}
+
+/// Eventos que o motor emite para o restante do núcleo. Sem dados pessoais em `Debug`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DomainEvent {
+    ConnectionChanged(ConnectionState),
+    /// Conteúdo do QR de vinculação e validade em segundos.
+    PairingQr {
+        code: PairingSecret,
+        valid_for_secs: u32,
+    },
+    /// Código de 8 caracteres para vincular por número.
+    PairingCode {
+        code: PairingSecret,
+        valid_for_secs: u32,
+    },
+    PairingSucceeded,
+}
+
+/// Segredo de vinculação (QR ou código). `Debug` não mostra o valor.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PairingSecret(String);
+
+impl PairingSecret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for PairingSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PairingSecret(<oculto>)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jid_parse_and_server() {
+        let j = Jid::parse(" 5511999990000@s.whatsapp.net ").unwrap();
+        assert_eq!(j.server(), "s.whatsapp.net");
+        assert_eq!(j.expose(), "5511999990000@s.whatsapp.net");
+        assert_eq!(Jid::parse(""), Err(JidError::Empty));
+        assert_eq!(Jid::parse("5511"), Err(JidError::MissingServer));
+        assert_eq!(Jid::parse("@g.us"), Err(JidError::MissingServer));
+    }
+
+    #[test]
+    fn debug_never_shows_personal_data() {
+        let j = Jid::parse("5511999990000@s.whatsapp.net").unwrap();
+        let s = format!("{j:?}");
+        assert!(!s.contains("5511999990000"), "{s}");
+        let p = PairingSecret::new("2@abcDEF,xyz");
+        assert!(!format!("{p:?}").contains("abcDEF"));
+        let e = DomainEvent::PairingQr {
+            code: p,
+            valid_for_secs: 60,
+        };
+        assert!(!format!("{e:?}").contains("abcDEF"));
+    }
+
+    #[test]
+    fn connection_state_serializes_for_ipc() {
+        let v = serde_json::to_string(&ConnectionState::Disconnected {
+            retry_in_secs: Some(5),
+        })
+        .unwrap();
+        assert_eq!(v, r#"{"kind":"disconnected","retry_in_secs":5}"#);
+        assert_eq!(
+            serde_json::to_string(&ConnectionState::NotLinked).unwrap(),
+            r#"{"kind":"not_linked"}"#
+        );
+    }
+}

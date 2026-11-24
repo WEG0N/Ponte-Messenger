@@ -1,0 +1,23 @@
+[package]
+name = "ponte-store"
+description = "Banco do app (app.db) cifrado com SQLCipher: abertura, validação de chave e migrações (ADR 0003)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ponte-security.workspace = true
+diesel.workspace = true
+diesel_migrations.workspace = true
+libsqlite3-sys.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rand.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,44 @@
+[package]
+name = "ponte-desktop"
+description = "Ponte: aplicativo desktop (Tauri 2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ponte_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ponte"
+path = "src/main.rs"
+
+[features]
+# Embute o frontend (dist/) no binário. Sem isso, `cargo build` aponta para o devUrl (lição do S5, ADR 0008).
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+ponte-core-domain = { workspace = true, features = ["specta"] }
+ponte-telemetry.workspace = true
+ponte-security.workspace = true
+ponte-store.workspace = true
+ponte-wa-adapter.workspace = true
+ponte-wa-engine-sim.workspace = true
+tauri.workspace = true
+tauri-plugin-single-instance.workspace = true
+specta.workspace = true
+specta-typescript.workspace = true
+tauri-specta.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

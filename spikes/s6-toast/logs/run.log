@@ -1,0 +1,10 @@
+[OK] AUMID registrado: Ponte.Spike.S6
+[..] toast de mensagem exibido — aguardando interação (até 900s)
+[EVENTO] Dismissed { tag: "msg", reason: 2 }
+[EVENTO] Activated { tag: "msg", args: "action=reply", reply: Some("oi") }
+[PASSOU] resposta inline recebida pelo processo
+[..] toast de chamada exibido — clique em Atender ou Recusar
+[EVENTO] Activated { tag: "call", args: "action=accept", reply: None }
+[PASSOU] ação da chamada recebida pelo processo
+RESULTADO S6: VIÁVEL
+exit=0

@@ -1,0 +1,36 @@
+== S4: SQLCipher + whatsapp-rust SqliteStore ==
+pasta de teste: C:\Users\<nome com acento>\Desktop\ponte\spikes\s4-sqlcipher\out
+[PASSOU] SQLite linkado é SQLCipher — cipher_version = "4.20.0 community"
+[PASSOU] Chave mestra selada com DPAPI — 262 bytes no arquivo; a chave em claro não aparece no blob
+[PASSOU] Abrir, migrar e provisionar dispositivo — device_id = 1, abertura inicial 62.3 ms
+[PASSOU] Chave recuperada do DPAPI após reinício — bytes idênticos
+[PASSOU] Reabrir com a chave certa — 1 dispositivo(s) encontrado(s), reabertura 12.6 ms
+2026-11-23 20:41:39.613: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-11-23 20:41:39.614: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-11-23 20:41:39.614: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-11-23 20:41:40.016: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-11-23 20:41:40.016: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-11-23 20:41:40.016: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-11-23 20:41:40.817: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-11-23 20:41:40.817: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-11-23 20:41:40.817: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-11-23 20:41:42.423: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-11-23 20:41:42.423: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-11-23 20:41:42.423: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-11-23 20:41:45.628: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-11-23 20:41:45.628: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-11-23 20:41:45.628: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-11-23 20:41:52.034: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-11-23 20:41:52.034: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-11-23 20:41:52.034: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-11-23 20:42:04.839: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-11-23 20:42:04.839: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-11-23 20:42:04.839: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+[PASSOU] Chave errada é recusada — erro: database connection error
+[PASSOU] Sem chave é recusado — erro: database connection error
+[PASSOU] Cabeçalho do arquivo não é 'SQLite format 3' — [89, aa, f7, ac, a6, ce, 8a, 86]
+[PASSOU] Marcador em claro ausente do arquivo — protocol.db
+[PASSOU] Controle: varredura acha o marcador sem cifra — banco de controle sem chave
+[INFO] 5000 inserts: puro 14.2 ms · SQLCipher 17.4 ms · sobrecarga +22%
+
+RESULTADO S4: VIÁVEL — todas as verificações passaram.

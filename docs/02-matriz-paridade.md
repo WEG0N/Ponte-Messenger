@@ -1,0 +1,271 @@
+# Matriz de paridade funcional — WhatsApp oficial para Windows
+
+> Versão 0.1 · 23/11/2026 · Fase 1 (análise) — nenhuma linha está implementada.
+> Documento vivo: o status de cada linha é atualizado a cada entrega.
+
+## Como ler esta matriz
+
+**Premissa importante sobre a referência.** Desde a versão beta 2.2569 (jul/2025) o WhatsApp para Windows
+deixou de ser um app nativo UWP/WinUI e passou a ser um *wrapper* WebView2 do WhatsApp Web. Na prática,
+a referência funcional atual do "app Windows" é muito próxima do WhatsApp Web, acrescida de integração com o
+sistema (notificações, bandeja, inicialização, bloqueio do app). Por isso, várias linhas estão marcadas
+🔎 — precisam ser confirmadas **manualmente**, na versão instalada do app oficial, durante a Fase 1
+(roteiro de verificação no fim deste documento). Não presumimos que algo disponível no celular, no WhatsApp
+Web ou na biblioteca esteja automaticamente no app Windows.
+
+| Coluna | Legenda |
+|---|---|
+| **Oficial Win** | ✅ disponível · ⚠️ disponível com limitação · 📱 só no celular (o desktop é dispositivo vinculado) · 🔎 verificar na versão atual |
+| **whatsapp-rust** (v0.7.0) | ✅ documentado · ◐ parcial/indireto · ❌ não encontrado · 🧩 responsabilidade do app (a lib não faz por design) · ? não confirmado |
+| **Status** | ⬜ não iniciado · 🟨 em andamento · 🟩 concluído e validado em conta real · 🟥 bloqueado (limitação documentada) |
+
+"Concluído" (🟩) exige: teste automatizado + validação na conta de homologação + critério de aceitação cumprido.
+Interface existente não conta como concluído.
+
+---
+
+## A. Conexão, vinculação e sessão
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| A01 | Vincular por QR code | QR renovado automaticamente; após leitura no celular, sessão criada | ✅ | ✅ `PairingQrCode`, `PairSuccess` | Tela de QR, renovação, tratamento de `PairingQrCodesExhausted` | Core, UI | Vincula conta real em < 10 s após leitura; QR expira e renova | ⬜ |
+| A02 | Vincular por número de telefone (código) | Digitar número, exibir código de 8 caracteres | ✅ | ✅ `PairingCode*` | Formulário com DDI, contagem regressiva | A01 | Vincula sem câmera; erro claro para número inválido | ⬜ |
+| A03 | Sessão persistente | Reabrir o app sem novo QR | ✅ | ✅ (SqliteStore) | Chave de criptografia do banco via DPAPI | K12 | Reinício da máquina mantém sessão | ⬜ |
+| A04 | Reconexão inteligente | Reconectar após queda de rede/suspensão, com backoff | ✅ | ✅ `Connected/Disconnected` | Detector de rede do Windows, backoff exponencial com jitter, indicador na UI | Core | Wi-Fi desligado 5 min → reconecta < 5 s após volta, sem perda/duplicação | ⬜ |
+| A05 | Desvinculação remota | Celular remove o dispositivo → app volta ao QR e apaga dados sensíveis | ✅ | ✅ `LoggedOut` | Rotina de limpeza segura (chaves, banco, mídia opcional) | K12 | Remover no celular → app limpo em < 5 s | ⬜ |
+| A06 | Sessão substituída / conflito | Aviso quando a sessão é aberta em outro lugar | ✅ | ✅ `StreamReplaced` | Diálogo "usar aqui" | A04 | Não entra em loop de reconexão | ⬜ |
+| A07 | Cliente desatualizado / restrição de conta | Avisar versão rejeitada, banimento temporário, restrição 463 | ✅ | ✅ `ClientOutdated`, `TemporaryBan`, `ReachoutTimelockUpdate` | Telas de estado, link para atualização do nosso app | M10 | Mensagem clara, sem crash, sem reenvio agressivo | ⬜ |
+| A08 | Sincronização inicial e offline | Carregar conversas recentes e mensagens recebidas offline | ✅ | ✅ `HistorySync`, `OfflineSync*` | Materialização em banco próprio, barra de progresso | S (sync) | 1ª sincronização usável em < 60 s com 1 000 conversas | ⬜ |
+| A09 | Vinculação por passkey | Vincular com passkey do celular | 🔎 | ◐ feature `passkey` (exige autenticador do app) | Integração Windows Hello/WebAuthn | — | Avaliar após A01/A02 | ⬜ |
+| A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | ⬜ |
+
+## B. Lista de conversas e organização
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| B01 | Lista de conversas | Ordenada por atividade; prévia, horário, ícone de recibo, contador de não lidas, digitando | ✅ | 🧩 (eventos brutos; chat-store não incluso) | Materializador de conversas, lista virtualizada | S, store | 5 000 conversas rolam a 60 fps; atualização < 100 ms após evento | ⬜ |
+| B02 | Fixar conversa | Até 3 fixadas no topo, sincronizado | ✅ | ✅ `PinUpdate` + ação | — | B01 | Fixar no app reflete no celular e vice-versa | ⬜ |
+| B03 | Arquivar | Arquivar/desarquivar; opção "manter arquivadas" | ✅ | ✅ `ArchiveUpdate`, `UnarchiveChatsSettingUpdate` | Tela "Arquivadas" | B01 | Sincroniza nos dois sentidos | ⬜ |
+| B04 | Silenciar conversa | 8 h / 1 semana / sempre | ✅ | ✅ `MuteUpdate` | Supressão de notificação/badge | M01 | Conversa silenciada não notifica; expira no prazo | ⬜ |
+| B05 | Marcar como lida/não lida | Manualmente e ao abrir | ✅ | ✅ `MarkChatAsReadUpdate` | Respeitar confirmação de leitura (K04) | C13 | Estado igual em todos os dispositivos | ⬜ |
+| B06 | Apagar / limpar conversa | Apagar conversa ou só mensagens (manter favoritas opcional) | ✅ | ✅ `DeleteChatUpdate`, `ClearChatUpdate` | Limpeza de mídia associada | D16 | Sincroniza; mídia removida do disco | ⬜ |
+| B07 | Filtros | Tudo · Não lidas · Favoritos · Grupos | ✅ | 🧩 (dados locais) | Consultas indexadas | B01, B09 | Troca de filtro < 50 ms | ⬜ |
+| B08 | Listas personalizadas | Criar listas próprias de conversas | 🔎 | ? | Depende de existir sincronização no protocolo | B07 | Confirmar oficial + protocolo | ⬜ |
+| B09 | Favoritos | Contatos/grupos favoritos | ✅ | ✅ `FavoritesUpdate` | — | B07 | Sincroniza | ⬜ |
+| B10 | Conversas trancadas | Pasta de conversas trancadas com código secreto | 🔎 | ✅ `LockChatUpdate` (estado) | Desbloqueio com código secreto | K10 | Confirmar comportamento no desktop | ⬜ |
+| B11 | Rascunhos | Texto não enviado preservado por conversa | ✅ | 🧩 | Persistência local | C01 | Rascunho sobrevive a reinício | ⬜ |
+| B12 | Mensagem para si mesmo | Conversa com o próprio número | ✅ | ✅ | Destaque na lista | C01 | Envio e sync com celular | ⬜ |
+| B13 | Nova conversa | Por contato, número ou grupo | ✅ | ✅ `is_on_whatsapp` | Diálogo de nova conversa | E02 | Número sem WhatsApp → aviso | ⬜ |
+
+## C. Mensagens e interação
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| C01 | Enviar/receber texto | Tempo real, ordem correta, sem duplicação | ✅ | ✅ | Fila de saída persistente, idempotência por (chat, remetente, id) | S, store | p95 de entrega < 1 s na mesma rede; 0 duplicatas em 10 000 msgs de teste | ⬜ |
+| C02 | Formatação de texto | `*negrito*` `_itálico_` `~tachado~` ` ```mono``` `, código inline, listas, citação `>` | ✅ | 🧩 (texto puro) | Parser/renderizador e atalhos no compositor | Compositor | Render idêntico ao oficial nos casos de teste | ⬜ |
+| C03 | Responder (citar) | Responder mensagem específica; clicar pula para a original | ✅ | ✅ (contextInfo) | Navegação até a mensagem citada, carregando histórico | C33 | Citação mostra autor, prévia e mídia | ⬜ |
+| C04 | Responder em privado | A partir de grupo, responder no privado | ✅ | ✅ | Ação no menu | C03 | — | ⬜ |
+| C05 | Encaminhar | Para várias conversas; rótulo "Encaminhada"/"Encaminhada com frequência" | ✅ | ✅ | Diálogo multi-seleção, limite oficial de destinos | C01 | Encaminhamento de mídia sem novo download | ⬜ |
+| C06 | Editar mensagem | Dentro do prazo oficial (~15 min); rótulo "Editada" | ✅ | ✅ | Bloquear fora do prazo | C01 | Edição aparece no celular; recebidas atualizam no lugar | ⬜ |
+| C07 | Apagar para mim | Remove localmente e sincroniza | ✅ | ✅ | — | B06 | Sincroniza | ⬜ |
+| C08 | Apagar para todos | Dentro do prazo; admin apaga em grupo | ✅ | ✅ (revoke) | "Mensagem apagada" | F04 | Prazo e permissão respeitados | ⬜ |
+| C09 | Reações | Reagir, trocar, remover; ver quem reagiu | ✅ | ✅ | Picker rápido + completo | C30 | Reação chega antes da mensagem original → aplicada depois | ⬜ |
+| C10 | Menções | `@contato` em grupos; destaque e notificação | ✅ | ✅ | Autocompletar no compositor | F09 | Menção notifica mesmo com grupo silenciado (comportamento oficial) | ⬜ |
+| C11 | Fixar mensagem | 24 h / 7 dias / 30 dias; barra de fixadas | ✅ | ✅ | Barra no topo da conversa | C01 | Expiração correta; permissões de grupo | ⬜ |
+| C12 | Mensagens favoritas | Marcar estrela; tela de favoritas | ✅ | ✅ `StarUpdate` | Tela global e por conversa | store | Sincroniza | ⬜ |
+| C13 | Recibos | Enviado ✓, entregue ✓✓, lido (azul), reproduzido; "Dados da mensagem" com lido por em grupos | ✅ | ✅ (read/delivery/played) | Tela de dados da mensagem | K04 | Estados corretos em 1:1 e grupo | ⬜ |
+| C14 | Digitando / gravando | Indicadores enviados e recebidos | ✅ | ✅ `ChatPresence` | Debounce de envio | C01 | Some após inatividade | ⬜ |
+| C15 | Mensagens temporárias | 24 h / 7 d / 90 d por conversa; padrão global | ✅ | ✅ `DisappearingModeChanged` | Expiração local agendada | K08 | Mensagem some no prazo; mídia apagada | ⬜ |
+| C16 | Visualização única | Oficial: no desktop **não abre** (mostra aviso para abrir no celular) | ⚠️ 🔎 | ✅ (recebe) | Placeholder fiel ao oficial; nunca persistir o conteúdo | D | Conteúdo nunca gravado em disco | ⬜ |
+| C17 | Enquetes | Criar, votar, ver resultados e votantes | ✅ | ✅ (criar, votar, decifrar; quiz) | UI de enquete | C01 | Voto sincroniza com celular | ⬜ |
+| C18 | Eventos | Criar evento em grupo, confirmar presença | 🔎 | ? | Depende de suporte na lib | F | Confirmar oficial e lib | ⬜ |
+| C19 | Prévia de links | Gerar ao enviar; exibir ao receber; respeitar "desativar prévias" | ✅ | ◐ (envio de metadados) | Fetch HTTP no Rust com limites (tamanho, timeout, sem cookies) | K09 | Não faz requisição quando desativado | ⬜ |
+| C20 | Mensagens indecifráveis | "Aguardando esta mensagem" + recuperação automática | ✅ | ✅ `UndecryptableMessage` + retry | Substituir placeholder quando chegar | S | Placeholder resolvido após retry | ⬜ |
+| C21 | Mensagens de sistema | Grupo criado, membro entrou, código de segurança mudou, número mudou | ✅ | ✅ `GroupUpdate`, `IdentityChange`, `ContactNumberChanged` | Renderização na linha do tempo | F10 | Todos os tipos mapeados | ⬜ |
+| C22 | Seleção múltipla | Selecionar várias para apagar/encaminhar/favoritar/copiar | ✅ | 🧩 | Modo de seleção | C05–C12 | — | ⬜ |
+| C23 | Tradução de mensagens | Tradução no dispositivo | 🔎 | ❌ | Se existir no oficial: modelo local | — | Confirmar oficial | ⬜ |
+| C24 | Contato (vCard) | Enviar/receber contatos; "conversar"/"adicionar" | ✅ | ✅ | Seletor de contatos | E01 | vCard válido no celular | ⬜ |
+| C25 | Localização | Ver localização recebida (estática e em tempo real) | ✅ ver · 🔎 enviar | ✅ | Mapa (tiles OSM com atribuição) ou abrir no navegador | — | Ver: obrigatório; enviar: só se confirmado | ⬜ |
+| C26 | Mensagens de empresas | Botões, listas, catálogos (exibição) | ⚠️ | ◐ | Renderizadores por tipo; fallback textual | N02 | Nenhuma mensagem "em branco" | ⬜ |
+| C27 | Colar / arrastar e soltar | Colar imagem/arquivo; arrastar do Explorer | ✅ | 🧩 | Handler de drop e clipboard | D | Arquivos múltiplos com prévia | ⬜ |
+| C28 | Emojis | Picker com busca, tons de pele, recentes; substituição `:)` opcional | ✅ | 🧩 | Fonte de emoji própria (Noto/Twemoji, licença livre) | — | Bandeiras e emojis novos renderizam no Windows | ⬜ |
+| C29 | Busca na conversa | Buscar texto; navegar resultados; filtrar por data | ✅ | 🧩 | FTS5 local | store | < 100 ms em 100 000 mensagens | ⬜ |
+| C30 | Busca global | Conversas, contatos, mensagens; filtros (não lidas, fotos, links, documentos…) | ✅ | 🧩 | FTS5 + índices por tipo | C29 | Resultados agrupados, < 150 ms | ⬜ |
+| C31 | Carregar histórico antigo | Rolar para cima carrega mensagens antigas (incluindo pedido ao celular) | ✅ | ✅ (history sync on demand) | Paginação, placeholders | A08 | Rolagem contínua sem saltos | ⬜ |
+| C32 | Respostas rápidas / etiquetas (Business) | Para contas Business | ✅ (conta Business) | ✅ `QuickReplyUpdate`, `Label*` | UI condicional ao tipo de conta | N02 | Testado com conta Business | ⬜ |
+
+## D. Mídia, documentos, áudio e figurinhas
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| D01 | Imagens | Enviar/receber, legenda, qualidade HD, miniatura borrada até carregar | ✅ | ✅ upload/download | Geração de miniatura JPEG, cache, protocolo `media://` | store, security | Envio de 20 MB sem travar UI | ⬜ |
+| D02 | Álbuns | Agrupar várias fotos/vídeos | ✅ | ✅ (album send) | Grade de álbum | D01 | Álbum aparece agrupado no celular | ⬜ |
+| D03 | Vídeos | Enviar/receber; reprodução com busca (seek) sem baixar tudo | ✅ | ✅ | Transcodificação H.264/AAC (Media Foundation), range requests | D01 | Vídeo de 100 MB inicia em < 2 s após download parcial | ⬜ |
+| D04 | GIFs | Enviar/receber (MP4 com gifPlayback); busca de GIFs | ✅ | ✅ (mensagem) | Busca exige provedor externo (chave de API própria) | D03 | Busca opcional, desativável | ⬜ |
+| D05 | Documentos | Qualquer tipo até o limite oficial (2 GB); ícone, tamanho, páginas | ✅ | ✅ | Upload em streaming, verificação de hash, abrir com app padrão | security | 2 GB sem estourar RAM (< +50 MB) | ⬜ |
+| D06 | Gravar mensagem de voz | Gravar, pausar/retomar, ouvir antes, descartar; OGG/Opus | ✅ | ✅ (envio PTT) | Captura nativa (cpal/WASAPI) + encoder Opus + forma de onda | J14 | Áudio toca no celular com waveform | ⬜ |
+| D07 | Reproduzir voz | Velocidade 1×/1,5×/2×; player continua ao trocar de conversa; marcar reproduzido | ✅ | ✅ (played receipt) | Player global | D06 | Recibo "reproduzido" enviado | ⬜ |
+| D08 | Transcrição de voz | Transcrever áudio recebido no dispositivo | 🔎 | ❌ | Whisper local (whisper.cpp), modelo baixado sob demanda | D07 | Opcional; zero RAM extra quando desativado | ⬜ |
+| D09 | Vídeo-mensagem circular | Receber/reproduzir; gravar se o oficial permitir | ✅ ver · 🔎 gravar | ✅ (ptv) | Player circular | D03 | — | ⬜ |
+| D10 | Figurinhas | Receber/enviar estáticas e animadas (WebP); animadas Lottie; favoritas; recentes; pacotes | ✅ | ✅ (sticker, sticker pack) | Renderizador Lottie, conversão para WebP 512×512 | D01 | Animadas rodam sem consumo excessivo (pausar fora da tela) | ⬜ |
+| D11 | Criador de figurinhas | Criar figurinha a partir de imagem (recorte, texto) | 🔎 | 🧩 | Editor + conversão | D10, D13 | — | ⬜ |
+| D12 | Visualizador de mídia | Tela cheia, zoom, navegação, salvar, encaminhar, ir para mensagem | ✅ | 🧩 | — | D01–D03 | Navegação por teclado | ⬜ |
+| D13 | Editor antes de enviar | Cortar, girar, desenhar, texto, emoji | ✅ | 🧩 | Editor em canvas | D01 | Resultado idêntico ao preview | ⬜ |
+| D14 | Câmera do PC | Tirar foto/vídeo pela webcam | ✅ | 🧩 | Captura de câmera | J05 | — | ⬜ |
+| D15 | Mídia, links e documentos | Galeria por conversa | ✅ | 🧩 | Índices por tipo | C30 | Carrega sob demanda | ⬜ |
+| D16 | Download automático e armazenamento | Regras por tipo; mídia expirada pedida de novo ao celular | ✅ | ✅ (media reupload) | Gerenciador de armazenamento | L05 | Reupload funciona para mídia > 30 dias | ⬜ |
+
+## E. Contatos e perfis
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| E01 | Lista de contatos | Contatos sincronizados do celular | ✅ | ✅ `ContactUpdated`, `ContactUpdate` | Agenda local indexada | store | Bate com o celular | ⬜ |
+| E02 | Pesquisa de contatos | Nome, número, recado | ✅ | 🧩 | FTS | E01 | < 50 ms | ⬜ |
+| E03 | Fotos de perfil | Exibir e atualizar ao mudar | ✅ | ✅ `PictureUpdate` | Cache com expiração, lazy load | D | Não baixa foto fora da tela | ⬜ |
+| E04 | Dados do contato | Recado, número, mídia/grupos em comum, mensagens temporárias, bloquear, denunciar | ✅ | ✅ `UserAboutUpdate` | Painel lateral | E01 | — | ⬜ |
+| E05 | Bloquear/desbloquear | A partir da conversa e da lista de bloqueados | ✅ | ✅ (blocking) | — | K07 | Sincroniza | ⬜ |
+| E06 | Adicionar/editar contato pelo desktop | Salvar contato no WhatsApp | 🔎 | ? | Depende do protocolo | E01 | Confirmar | ⬜ |
+| E07 | Código de segurança | Ver número de segurança/QR para verificar criptografia | ✅ | ◐ (chaves de identidade) | Cálculo do número de segurança | security | Igual ao exibido no celular | ⬜ |
+| E08 | Nomes de usuário | Exibir/buscar por @username (em lançamento em 2026) | 🔎 | ❌ não encontrado | Acompanhar lib / contribuir upstream | — | Bloqueado até suporte na lib | ⬜ |
+| E09 | Perfil comercial | Exibir dados de empresa, verificação | ✅ | ✅ `BusinessStatusUpdate` | Painel | E04 | — | ⬜ |
+| E10 | Denunciar | Denunciar contato/grupo/mensagem | ✅ | ? | Depende do protocolo | — | Confirmar | ⬜ |
+
+## F. Grupos
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| F01 | Criar grupo | Nome, foto, participantes, mensagens temporárias | ✅ | ✅ | Assistente de criação | E01 | Grupo aparece no celular | ⬜ |
+| F02 | Editar nome, descrição, foto | Respeitando permissão "editar dados" | ✅ | ✅ | — | F05 | Sem permissão → ação desativada com motivo | ⬜ |
+| F03 | Adicionar/remover participantes | Respeitando privacidade de quem é adicionado (convite quando bloqueado) | ✅ | ✅ | Fluxo de convite quando a privacidade impede | K05 | Erros de privacidade tratados | ⬜ |
+| F04 | Administradores | Promover/rebaixar | ✅ | ✅ | — | F03 | — | ⬜ |
+| F05 | Configurações do grupo | Editar dados, enviar mensagens, adicionar membros, aprovar novos membros | ✅ | ✅ | — | F04 | Sincroniza | ⬜ |
+| F06 | Link de convite | Gerar, copiar, revogar, QR; entrar por link | ✅ | ? (não confirmado na doc lida) | — | F01 | Entrar por link funciona | ⬜ |
+| F07 | Pedidos de entrada | Aprovar/recusar | ✅ | ? | — | F05 | — | ⬜ |
+| F08 | Sair / apagar grupo | Sair, sair em silêncio (se oficial), apagar | ✅ | ✅ | — | — | — | ⬜ |
+| F09 | Participantes | Lista, busca, papéis, "online agora" | ✅ | ✅ `GroupUpdate`, presença | Lista virtualizada (até 1 024 membros) | E | Grupo de 1 000 membros abre < 300 ms | ⬜ |
+| F10 | Histórico de alterações | Mensagens de sistema de mudanças | ✅ | ✅ `GroupUpdate` | — | C21 | — | ⬜ |
+| F11 | Etiquetas de membro | Rótulos de membro no grupo | 🔎 | ? | — | F09 | Confirmar | ⬜ |
+
+## G. Comunidades
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| G01 | Ver comunidades | Aba/lista com grupos vinculados | ✅ | ✅ | Navegação dedicada | F | — | ⬜ |
+| G02 | Criar comunidade | Nome, descrição, foto | ✅ 🔎 | ✅ | — | G01 | — | ⬜ |
+| G03 | Gerenciar grupos vinculados | Vincular/desvincular/criar grupo dentro | ✅ | ✅ (subgroups) | — | G02 | — | ⬜ |
+| G04 | Avisos da comunidade | Grupo de avisos (só admins enviam) | ✅ | ✅ | — | G01 | — | ⬜ |
+| G05 | Entrar em grupos da comunidade | Pedir/entrar | ✅ | ? | — | G01 | — | ⬜ |
+| G06 | Sair / desativar comunidade | — | ✅ | ? | — | G01 | — | ⬜ |
+
+## H. Canais
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| H01 | Atualizações de canais | Lista de canais seguidos e publicações | ✅ | ✅ (newsletters, `NewsletterLiveUpdate`) | Aba "Atualizações" | store | — | ⬜ |
+| H02 | Seguir / deixar de seguir | — | ✅ | ✅ | — | H01 | Sincroniza | ⬜ |
+| H03 | Descobrir/pesquisar | Diretório por categoria/país | ✅ | ? | — | H01 | — | ⬜ |
+| H04 | Reagir e votar | Reações e enquetes em canais | ✅ | ✅ | — | C09, C17 | — | ⬜ |
+| H05 | Criar e administrar canal | Criar, publicar, admins, configurações | ✅ 🔎 | ? | — | H01 | — | ⬜ |
+| H06 | Silenciar / encaminhar / compartilhar link | — | ✅ | ? | — | H01 | — | ⬜ |
+
+## I. Status
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| I01 | Ver status | Lista recentes/vistos/silenciados | ✅ | ✅ | Aba Status | store | — | ⬜ |
+| I02 | Reproduzir | Texto, imagem, vídeo, áudio; progresso, pausa, próximo | ✅ | ✅ | Player de status | D | — | ⬜ |
+| I03 | Marcar como visto | Respeita confirmação de leitura | ✅ | ✅ | — | K04 | — | ⬜ |
+| I04 | Reagir e responder | — | ✅ | ✅ (status reactions) | — | C09 | — | ⬜ |
+| I05 | Publicar status | Texto/mídia/voz | 🔎 | ✅ | Editor de status | D | Implementar só se oficial permitir (ou como extra documentado) | ⬜ |
+| I06 | Privacidade do status | Meus contatos / exceto / somente | 🔎 | ✅ `StatusPrivacyUpdate` | — | K | — | ⬜ |
+| I07 | Quem viu meu status | — | 🔎 | ✅ (receipts) | — | I05 | — | ⬜ |
+| I08 | Silenciar status de contato | — | ✅ | ? | — | I01 | — | ⬜ |
+| I09 | Notificação de novo status | — | 🔎 | ✅ | — | M01 | — | ⬜ |
+
+## J. Chamadas
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| J01 | Chamada recebida | Toque, notificação, aceitar/recusar — mesmo minimizado na bandeja | ✅ | ✅ `IncomingCall` (sinalização no build padrão) | Toast de chamada, toque, janela de chamada | M01 | Atende em < 2 s com app na bandeja | ⬜ |
+| J02 | Voz 1:1 (originar e receber) | Áudio bidirecional E2E | ✅ | ✅ feature `voip` (MLow/Opus, SRTP, relay) | Captura/reprodução nativa + cancelamento de eco | J14 | 30 min sem queda; MOS subjetivo ≥ oficial | ⬜ |
+| J03 | Vídeo 1:1 | Vídeo bidirecional | ✅ | ◐ (app fornece/consome H.264 Annex-B) | Captura de câmera + encoder/decoder H.264 (Media Foundation) | J02 | 720p a 30 fps; CPU < 25 % em máquina de referência | ⬜ |
+| J04 | Chamada em grupo | Até 32 participantes (limite atual) | ✅ | ✅ (máx. 32; só MLow) | Grade de vídeo, indicador de quem fala | J03 | 8 participantes estável | ⬜ |
+| J05 | Controles | Mudo, câmera on/off, trocar microfone/alto-falante/câmera durante a chamada | ✅ | 🧩 (app controla fontes) | Enumeração e troca a quente de dispositivos | J02 | Troca sem derrubar chamada | ⬜ |
+| J06 | Compartilhar tela | Tela ou janela | ✅ | ◐ (só em grupo na lib; 1:1 não documentado) | Captura (Windows.Graphics.Capture) + H.264 | J03 | 1:1 → investigar/contribuir upstream | ⬜ |
+| J07 | Links de chamada / sala de espera | Criar link, aprovar quem entra | ✅ | ✅ (call links, waiting room até 128) | — | J04 | — | ⬜ |
+| J08 | Histórico de chamadas | Aba Chamadas: perdidas, recebidas, feitas; ligar de novo | ✅ | ✅ `CallLogHistory` | Persistência local | store | Sincroniza histórico | ⬜ |
+| J09 | Transferir chamada entre dispositivos | Lançado em jul/2026 | 🔎 | ? | — | J02 | Confirmar | ⬜ |
+| J10 | Reações e levantar a mão | Em chamada | ✅ | ✅ (`Reaction`, `HandRaised`) | — | J04 | — | ⬜ |
+| J11 | Voz ↔ vídeo, adicionar participante | Durante a chamada | ✅ | ◐ | — | J04 | — | ⬜ |
+| J12 | Encerrar para todos / remover participante | — | 🔎 | ❌ (não existe API na lib) | Contribuir upstream | J04 | Documentar limitação | ⬜ |
+| J13 | Qualidade e resiliência | Cancelamento de eco, supressão de ruído, reconexão de relay, silêncio detectado | ✅ | ◐ (`AudioSilent`, `RelayAllocateFailed`) | WebRTC APM (AEC3/NS/AGC) no Rust | J02 | Sem eco com alto-falante do notebook | ⬜ |
+| J14 | Silenciar chamadas desconhecidas | Privacidade | 📱 🔎 | ? | — | K | Confirmar | ⬜ |
+
+## K. Privacidade e segurança
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| K01 | Visto por último e online | Todos / contatos / exceto / ninguém | ✅ | ✅ (privacy) | — | — | Mudança aparece no celular | ⬜ |
+| K02 | Foto do perfil | Idem | ✅ | ✅ | — | — | — | ⬜ |
+| K03 | Recado | Idem | ✅ | ✅ | — | — | — | ⬜ |
+| K04 | Confirmação de leitura | Liga/desliga (afeta recibos e status) | ✅ | ✅ | — | C13 | — | ⬜ |
+| K05 | Quem pode me adicionar a grupos | — | ✅ | ✅ | — | — | — | ⬜ |
+| K06 | Contatos bloqueados | Lista, adicionar, remover | ✅ | ✅ | — | E05 | — | ⬜ |
+| K07 | Temporizador padrão | Mensagens temporárias padrão | ✅ | ✅ | — | C15 | — | ⬜ |
+| K08 | Privacidade avançada | Desativar prévias de link, proteger IP em chamadas | ✅ 🔎 | ✅ `DisableLinkPreviewsUpdate` · ? proteger IP | — | C19, J | — | ⬜ |
+| K09 | Bloqueio do app | Senha / Windows Hello ao abrir | ✅ | 🧩 | Windows Hello (UserConsentVerifier) + senha local com Argon2 | security | Conteúdo não visível antes de desbloquear | ⬜ |
+| K10 | Verificação em duas etapas, mudar número, apagar conta | Só no celular | 📱 | — | Mostrar orientação, sem botão falso | — | Documentado | ⬜ |
+| K11 | Criptografia local | Banco e mídia cifrados em repouso | — (nosso requisito) | 🧩 | SQLCipher + chave DPAPI; mídia com XChaCha20 | security | Arquivos ilegíveis fora do app | ⬜ |
+| K12 | Logs sem dados privados | — | — | 🧩 | Redação obrigatória por tipo (JIDs, texto, chaves) | telemetry | Teste automatizado procura PII nos logs | ⬜ |
+
+## L. Configurações
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| L01 | Perfil | Nome, foto (recorte), recado | ✅ | ✅ | Editor de foto | D13 | — | ⬜ |
+| L02 | Notificações | Por tipo (mensagens, grupos, chamadas, reações, status), prévia, sons | ✅ | 🧩 | — | M01 | — | ⬜ |
+| L03 | Aparência | Tema claro/escuro/sistema, papel de parede, zoom/tamanho de fonte | ✅ | 🧩 | Tokens de design | UI | — | ⬜ |
+| L04 | Conversas | Enter envia, corretor ortográfico, substituição de emoji | ✅ | 🧩 | Corretor do WebView2 | C | — | ⬜ |
+| L05 | Armazenamento | Uso por conversa/tipo, limpar, download automático | ✅ | 🧩 | — | D16 | Valores conferem com o disco | ⬜ |
+| L06 | Dispositivos conectados | Informativo (gerenciar só no celular) | ⚠️ | ✅ `DeviceListUpdate` | — | — | Sem ação falsa | ⬜ |
+| L07 | Idioma | Seguir sistema ou escolher | ✅ | 🧩 | i18n (pt-BR, en no início) | UI | Todas as strings externalizadas | ⬜ |
+| L08 | Atalhos de teclado | Mesmos atalhos do oficial + lista consultável | ✅ | 🧩 | Mapa de atalhos levantado do oficial | UI | Paridade com a lista oficial | ⬜ |
+| L09 | Áudio e vídeo | Dispositivos padrão, teste de microfone/câmera | ✅ | 🧩 | — | J05 | — | ⬜ |
+| L10 | Inicialização | Iniciar com Windows, iniciar minimizado, fechar para a bandeja | ✅ | 🧩 | — | M03 | — | ⬜ |
+| L11 | Sobre, ajuda, licenças | Versão, licenças de terceiros, aviso de não oficial | ✅ | 🧩 | Geração automática de licenças | — | — | ⬜ |
+| L12 | Sair | Desconectar e apagar dados locais | ✅ | ✅ | — | A05 | — | ⬜ |
+
+## M. Integração com o Windows
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| M01 | Notificações nativas | Toast com foto, prévia, responder inline, marcar como lida; toast de chamada com atender/recusar | ✅ | 🧩 | WinRT ToastNotification com AUMID registrado pelo instalador | M10 | Resposta inline envia mensagem sem abrir janela | ⬜ |
+| M02 | Contador na barra de tarefas | Badge de não lidas | ✅ | 🧩 | Overlay icon / badge | B01 | — | ⬜ |
+| M03 | Bandeja do sistema | Ícone com contador, menu, fechar para bandeja | ✅ | 🧩 | **Destruir o WebView ao ir para a bandeja** (economia de RAM) | perf | RAM na bandeja < 60 MB | ⬜ |
+| M04 | Atalhos globais | Ex.: mostrar/ocultar app | 🔎 | 🧩 | Plugin global-shortcut, configurável | L08 | — | ⬜ |
+| M05 | Arrastar e soltar | Do Explorer para a conversa; da conversa para o Explorer | ✅ | 🧩 | — | C27 | — | ⬜ |
+| M06 | Compartilhar do Windows | Destino do "Compartilhar" do Windows | 🔎 | 🧩 | Exige pacote MSIX (share target) | M10 | Confirmar | ⬜ |
+| M07 | Instância única | Segundo clique foca a janela existente | ✅ | 🧩 | single-instance | — | — | ⬜ |
+| M08 | Não perturbe | Respeitar o modo Foco do Windows | ✅ | 🧩 | — | M01 | — | ⬜ |
+| M09 | Atualização automática | Assinada, em segundo plano | ✅ (Store) | 🧩 | Updater assinado + canal estável/beta | Fase 14 | Assinatura inválida → recusa | ⬜ |
+
+## N. Outros recursos do ecossistema
+
+| ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
+|---|---|---|---|---|---|---|---|---|
+| N01 | Meta AI | Conversa com o assistente da Meta | 🔎 | ? | Recurso de servidor da Meta; no máximo exibir a conversa como chat comum | — | Avaliar; provável "indisponível" documentado | ⬜ |
+| N02 | Recursos de WhatsApp Business | Etiquetas, respostas rápidas, catálogo (ver) | ✅ (conta Business) | ✅ labels/quick replies · ? catálogo | UI condicional | C32 | Testado com conta Business | ⬜ |
+| N03 | Listas de transmissão | Criar/enviar | 📱 🔎 | ◐ (broadcast) | Só se o oficial permitir no desktop | — | Confirmar | ⬜ |
+| N04 | Avatares | Criação no celular; exibir figurinhas de avatar | 📱 criar · ✅ exibir | ✅ (figurinha) | — | D10 | — | ⬜ |
+| N05 | Conversas de terceiros (interoperabilidade UE) | — | 🔎 (provável só celular) | ❌ | — | — | Documentar | ⬜ |
+
+---
+
+## Roteiro de verificação manual (Fase 1)
+
+Para cada linha 🔎: abrir a versão atual do WhatsApp para Windows (instalado pela Microsoft Store),
+registrar a versão (Configurações → Ajuda), executar o fluxo e anexar captura de tela em `docs/paridade/evidencias/<ID>.png`.
+Também registrar, para a mesma versão, a **lista completa de atalhos de teclado** (Ctrl+/ no app oficial) e o **menu de anexos**,
+porque eles definem o escopo exato de L08 e do compositor.
+
+Resultado esperado da Fase 1: nenhuma linha 🔎 restante; cada uma vira ✅, ⚠️, 📱 ou "não existe".

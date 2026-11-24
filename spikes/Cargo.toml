@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = ["s2-mensagens", "s4-sqlcipher", "s6-toast"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false

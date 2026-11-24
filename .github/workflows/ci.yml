@@ -1,0 +1,78 @@
+# CI do Ponte (ADR 0008). Roda em Windows, que é a plataforma do produto.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: C:\t
+  PONTE_LOG: warn
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout em LF
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+
+      - name: Vendor whatsapp-rust no commit fixado (+ verificação de proveniência)
+        shell: pwsh
+        run: ./tools/fetch-vendor.ps1
+
+      - name: Toolchain Rust (rust-toolchain.toml)
+        shell: pwsh
+        run: rustup show active-toolchain
+
+      - name: Cache de build (inclui o OpenSSL do SQLCipher, ~30 min sem cache)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\t
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'vendor/WHATSAPP_RUST_REV', 'rust-toolchain.toml') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Licenças e avisos de segurança (cargo-deny)
+        shell: pwsh
+        run: |
+          cargo install cargo-deny --locked --version ^0.18
+          cargo deny check licenses bans sources advisories
+
+      - name: Formatação e lint
+        shell: pwsh
+        run: |
+          # Só os pacotes do Ponte: `--all` desce nas dependências de caminho (vendor) e estoura a pilha do rustfmt.
+          foreach ($p in 'ponte-core-domain','ponte-telemetry','ponte-security','ponte-store','ponte-wa-adapter','ponte-wa-engine-sim','ponte-desktop') { cargo fmt -p $p -- --check; if ($LASTEXITCODE) { exit 1 } }
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Frontend (dependências, tipos, testes)
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Testes Rust (gera bindings TypeScript)
+        shell: pwsh
+        run: cargo test --workspace
+
+      - name: Bindings TypeScript atualizados
+        shell: pwsh
+        run: git diff --exit-code -- apps/desktop/src/lib/ipc/bindings.ts
+
+      - name: Build release do app
+        working-directory: apps/desktop
+        run: npx tauri build --no-bundle
+
+      - name: Fumaça (1ª pintura, memória, banco cifrado)
+        shell: pwsh
+        run: ./tools/smoke.ps1 -Exe "$env:CARGO_TARGET_DIR\release\ponte.exe"

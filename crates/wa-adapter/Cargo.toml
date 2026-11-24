@@ -1,0 +1,28 @@
+[package]
+name = "ponte-wa-adapter"
+description = "Camada anti-corrupção sobre o whatsapp-rust: trait WaEngine e banco de protocolo cifrado (ADR 0001, ADR 0003)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Utilidades de teste de contrato, usadas pelos motores (simulado e real).
+testing = []
+
+[dependencies]
+ponte-core-domain.workspace = true
+ponte-security.workspace = true
+whatsapp-rust-sqlite-storage.workspace = true
+libsqlite3-sys.workspace = true
+diesel.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rand.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,8 @@
+   Compiling openssl-sys v0.9.118
+   Compiling libsqlite3-sys v0.40.0
+   Compiling diesel v2.4.0
+   Compiling diesel_migrations v2.4.0
+   Compiling whatsapp-rust-sqlite-storage v0.7.0 (C:\Users\<nome com acento>\Desktop\ponte\vendor\whatsapp-rust\storages\sqlite-storage)
+   Compiling s4-sqlcipher v0.1.0 (C:\Users\<nome com acento>\Desktop\ponte\spikes\s4-sqlcipher)
+    Finished `release` profile [optimized] target(s) in 44m 15s
+exit=0 seconds=2656
