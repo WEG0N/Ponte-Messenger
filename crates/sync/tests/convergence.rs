@@ -1,4 +1,4 @@
-//! Teste de propriedade (critério da Fase 4): aplicar os mesmos fatos em qualquer ordem, com repetições,
+//! Teste de propriedade (critério da Fase 4, ampliado na Fase 5): aplicar os mesmos fatos em qualquer ordem, com repetições,
 //! leva sempre ao mesmo estado visível. Carimbos num intervalo pequeno forçam empates (testa os desempates).
 //!
 //! Casos: `PONTE_PROPTEST_CASES` (padrão 1 000; o critério da fase é rodado com 10 000).
@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used)]
 
 use diesel::{Connection, SqliteConnection};
-use ponte_core_domain::chat::{MessageKind, MessageRecord, Mute, SyncFact};
+use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus, Mute, SyncFact};
 use ponte_sync::{ChatFilter, apply, contacts, list_chats, messages};
 use proptest::prelude::*;
 
@@ -65,6 +65,14 @@ fn fact() -> impl Strategy<Value = SyncFact> {
                 at_ms
             }
         ),
+        // Recibos e falhas de envio (Fase 5): podem chegar antes da própria mensagem.
+        1 => (chat(), 0u8..6, prop::sample::select(vec![
+                MessageStatus::Pending, MessageStatus::Sent, MessageStatus::Delivered,
+                MessageStatus::Read, MessageStatus::Played,
+            ]))
+            .prop_map(|(chat, id, status)| SyncFact::Status { chat, id: format!("M{id}"), status }),
+        1 => (chat(), 0u8..6, any::<bool>(), at())
+            .prop_map(|(chat, id, failed, at_ms)| SyncFact::SendFailed { chat, id: format!("M{id}"), failed, at_ms }),
         1 => (chat(), prop::sample::select(vec!["ana", "Ana!", "bia"]), at())
             .prop_map(|(jid, n, at_ms)| SyncFact::PushName { jid, name: n.to_owned(), at_ms }),
     ]

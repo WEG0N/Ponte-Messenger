@@ -3,13 +3,15 @@
 //! Serve para testes automatizados e para desenvolver a interface sem conta real. A interface sempre informa
 //! quando o motor ativo é o simulado; ele nunca é usado em build de produção sem essa indicação.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use ponte_core_domain::chat::{ChatAction, SyncFact};
+use ponte_core_domain::chat::{Activity, ChatAction, MessageStatus, SyncFact};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
-use ponte_wa_adapter::{EngineError, SyncSink, WaEngine, facts_for_action, now_ms};
+use ponte_wa_adapter::{EngineError, ReadMark, SyncSink, WaEngine, facts_for_action, now_ms};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
@@ -179,12 +181,46 @@ pub mod synthetic {
     }
 }
 
+/// Rede simulada para o envio: falhas de envio e confirmações perdidas, com sorteio determinístico.
+#[derive(Clone, Copy, Debug)]
+pub struct SimNet {
+    /// Fração (0–1) dos envios que falham como queda de rede.
+    pub send_failure: f64,
+    /// Fração (0–1) das mensagens entregues cujo ACK do servidor se perde.
+    pub ack_loss: f64,
+    /// Simula os recibos do destinatário (entregue, depois lida).
+    pub receipts: bool,
+    /// Atraso do ACK.
+    pub ack_delay: Duration,
+    pub seed: u64,
+}
+
+impl Default for SimNet {
+    fn default() -> Self {
+        Self {
+            send_failure: 0.0,
+            ack_loss: 0.0,
+            receipts: true,
+            ack_delay: Duration::from_millis(150),
+            seed: 7,
+        }
+    }
+}
+
+/// O que o "destinatário" simulado recebeu: id → quantas vezes chegou. O destinatário real descarta ids
+/// repetidos; aqui eles são contados para os testes provarem que não há perdas.
+pub type Received = Arc<Mutex<HashMap<String, u32>>>;
+
 pub struct SimulatedEngine {
     script: Vec<Step>,
     sink: Option<Arc<dyn SyncSink>>,
     tx: broadcast::Sender<DomainEvent>,
     state: Arc<Mutex<ConnectionState>>,
     task: Mutex<Option<JoinHandle<()>>>,
+    net: SimNet,
+    rng: AtomicU64,
+    ids: AtomicU64,
+    received: Received,
 }
 
 impl SimulatedEngine {
@@ -196,6 +232,46 @@ impl SimulatedEngine {
             tx,
             state: Arc::new(Mutex::new(ConnectionState::NotLinked)),
             task: Mutex::new(None),
+            net: SimNet::default(),
+            rng: AtomicU64::new(SimNet::default().seed),
+            ids: AtomicU64::new(0),
+            received: Received::default(),
+        }
+    }
+
+    /// Configura a rede simulada do envio.
+    pub fn with_net(mut self, net: SimNet) -> Self {
+        self.rng = AtomicU64::new(net.seed.max(1));
+        self.net = net;
+        self
+    }
+
+    /// Mensagens que chegaram ao destinatário simulado.
+    pub fn received(&self) -> Received {
+        self.received.clone()
+    }
+
+    /// Força o estado da conexão (testes de queda de rede).
+    pub fn force_state(&self, s: ConnectionState) {
+        Self::set_state(&self.state, s.clone());
+        let _ = self.tx.send(DomainEvent::ConnectionChanged(s));
+    }
+
+    /// Sorteio uniforme em [0, 1) (xorshift; determinístico pela semente).
+    fn roll(&self) -> f64 {
+        let mut x = self.rng.load(Ordering::Relaxed);
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.rng.store(x, Ordering::Relaxed);
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn connected(&self) -> Result<(), EngineError> {
+        if self.state() == ConnectionState::Connected {
+            Ok(())
+        } else {
+            Err(EngineError::Offline)
         }
     }
 
@@ -307,6 +383,70 @@ impl WaEngine for SimulatedEngine {
             .map_err(EngineError::Sink)?;
         let _ = self.tx.send(DomainEvent::ChatsChanged);
         Ok(())
+    }
+
+    async fn new_message_id(&self) -> Result<String, EngineError> {
+        let n = self.ids.fetch_add(1, Ordering::Relaxed);
+        Ok(format!("SIM{:012X}{n:06X}", now_ms()))
+    }
+
+    async fn send_text(&self, chat: &str, id: &str, _text: &str) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        if self.roll() < self.net.send_failure {
+            return Err(EngineError::Engine("queda de rede simulada".into()));
+        }
+        *self
+            .received
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .entry(id.to_owned())
+            .or_default() += 1;
+        if self.roll() < self.net.ack_loss {
+            return Ok(()); // chegou, mas o ACK se perdeu: a fila reenvia com o mesmo id
+        }
+        let Some(sink) = self.sink.clone() else {
+            return Ok(());
+        };
+        let (tx, net, chat, id) = (self.tx.clone(), self.net, chat.to_owned(), id.to_owned());
+        tokio::spawn(async move {
+            let mut steps = vec![MessageStatus::Sent];
+            if net.receipts {
+                steps.extend([MessageStatus::Delivered, MessageStatus::Read]);
+            }
+            for status in steps {
+                tokio::time::sleep(net.ack_delay).await;
+                let fact = SyncFact::Status {
+                    chat: chat.clone(),
+                    id: id.clone(),
+                    status,
+                };
+                let sink = sink.clone();
+                if matches!(
+                    tokio::task::spawn_blocking(move || sink.apply(vec![fact])).await,
+                    Ok(Ok(()))
+                ) {
+                    let _ = tx.send(DomainEvent::ChatsChanged);
+                }
+            }
+        });
+        Ok(())
+    }
+
+    async fn mark_read(&self, chat: &str, _messages: &[ReadMark]) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()
+    }
+
+    async fn set_activity(&self, chat: &str, _activity: Activity) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()
     }
 
     async fn logout(&self) -> Result<(), EngineError> {

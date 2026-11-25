@@ -4,12 +4,13 @@
 //! - A reconexão automática é da biblioteca; este motor só traduz os eventos.
 //! - No celular, este computador aparece como "Ponte" em "Dispositivos conectados" (identidade própria, ADR 0007).
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use ponte_core_domain::chat::{ChatAction, SyncFact};
-use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
+use ponte_core_domain::chat::{Activity, ChatAction, MessageStatus, SyncFact};
+use ponte_core_domain::{ConnectionState, DomainEvent, Jid as DomainJid, PairingSecret};
 use ponte_security::MasterKey;
 use tokio::sync::broadcast;
 use wacore::store::DevicePropsOverride;
@@ -18,9 +19,13 @@ use whatsapp_rust::prelude::{Bot, BotHandle, Client, Event, InboundMessage, Jid}
 use whatsapp_rust::types::durability_hook::InboundDurabilityHook;
 
 use crate::{
-    EngineError, SyncSink, WaEngine, convert, facts_for_action, map, normalize_phone, now_ms,
-    protocol_db,
+    EngineError, ReadMark, SyncSink, WaEngine, convert, facts_for_action, map, normalize_phone,
+    now_ms, protocol_db,
 };
+
+/// Mensagens enviadas por este motor aguardando a confirmação do servidor: id → conversa.
+/// O ACK do servidor traz só o id; a conversa vem daqui.
+type Inflight = Arc<Mutex<HashMap<String, String>>>;
 
 /// Nome do dispositivo mostrado no celular.
 pub const DEVICE_NAME: &str = "Ponte";
@@ -37,6 +42,7 @@ pub struct WhatsAppRustEngine {
     tx: broadcast::Sender<DomainEvent>,
     state: Arc<Mutex<ConnectionState>>,
     running: tokio::sync::Mutex<Option<Running>>,
+    inflight: Inflight,
 }
 
 impl WhatsAppRustEngine {
@@ -49,7 +55,26 @@ impl WhatsAppRustEngine {
             tx,
             state: Arc::new(Mutex::new(ConnectionState::NotLinked)),
             running: tokio::sync::Mutex::new(None),
+            inflight: Arc::default(),
         }
+    }
+
+    async fn client(&self) -> Result<Arc<Client>, EngineError> {
+        self.running
+            .lock()
+            .await
+            .as_ref()
+            .map(|r| r.client.clone())
+            .ok_or(EngineError::NotRunning)
+    }
+
+    /// Cliente pronto para enviar: rodando e conectado.
+    async fn online(&self) -> Result<Arc<Client>, EngineError> {
+        let client = self.client().await?;
+        if self.state() != ConnectionState::Connected {
+            return Err(EngineError::Offline);
+        }
+        Ok(client)
     }
 
     fn set(
@@ -97,6 +122,7 @@ impl WaEngine for WhatsAppRustEngine {
 
         let (state, tx) = (self.state.clone(), self.tx.clone());
         let sink = self.sink.clone();
+        let inflight = self.inflight.clone();
         let durability = Arc::new(Durability {
             sink: self.sink.clone(),
             tx: self.tx.clone(),
@@ -105,7 +131,7 @@ impl WaEngine for WhatsAppRustEngine {
             .with_backend(store)
             .with_device_props(DevicePropsOverride::new().with_os(DEVICE_NAME))
             .with_inbound_durability_hook_arc(durability)
-            .on_event(move |ev, _client| {
+            .on_event(move |ev, client| {
                 let m = map::map(&ev);
                 if let Some(s) = m.state {
                     Self::set(&state, &tx, s);
@@ -113,8 +139,8 @@ impl WaEngine for WhatsAppRustEngine {
                 if let Some(e) = m.event {
                     let _ = tx.send(e);
                 }
-                let (sink, tx) = (sink.clone(), tx.clone());
-                async move { on_sync_event(&ev, sink, tx).await }
+                let (sink, tx, inflight) = (sink.clone(), tx.clone(), inflight.clone());
+                async move { on_sync_event(&ev, &client, sink, tx, &inflight).await }
             })
             .build()
             .await
@@ -182,13 +208,7 @@ impl WaEngine for WhatsAppRustEngine {
 
     async fn chat_action(&self, chat: &str, action: ChatAction) -> Result<(), EngineError> {
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
-        let client = self
-            .running
-            .lock()
-            .await
-            .as_ref()
-            .map(|r| r.client.clone())
-            .ok_or(EngineError::NotRunning)?;
+        let client = self.client().await?;
         let ca = client.chat_actions();
         let r = match action {
             ChatAction::Pin { pinned: true } => ca.pin_chat(&jid).await,
@@ -210,6 +230,71 @@ impl WaEngine for WhatsAppRustEngine {
         apply_blocking(self.sink.clone(), facts_for_action(chat, action, now_ms())).await?;
         let _ = self.tx.send(DomainEvent::ChatsChanged);
         Ok(())
+    }
+
+    async fn new_message_id(&self) -> Result<String, EngineError> {
+        Ok(self.client().await?.generate_message_id().into_string())
+    }
+
+    async fn send_text(&self, chat: &str, id: &str, text: &str) -> Result<(), EngineError> {
+        use wacore::proto_helpers::MessageBuilderExt;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        self.inflight
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.to_owned(), chat.to_owned());
+        let req = whatsapp_rust::SendRequest::new(&jid, waproto::whatsapp::Message::text(text))
+            .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
+        match client.send(req).await {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                self.inflight
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .remove(id);
+                Err(send_error(e))
+            }
+        }
+    }
+
+    async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        // Em grupos, um recibo por autor.
+        let mut by_sender: HashMap<Option<&str>, Vec<&str>> = HashMap::new();
+        for m in messages {
+            by_sender
+                .entry(m.sender.as_deref())
+                .or_default()
+                .push(&m.id);
+        }
+        for (sender, ids) in by_sender {
+            let sender: Option<Jid> = sender.and_then(|s| s.parse().ok());
+            client
+                .mark_as_read(&jid, sender.as_ref(), &ids)
+                .await
+                .map_err(|e| EngineError::Engine(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError> {
+        use whatsapp_rust::features::ChatActivity;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let a = match activity {
+            Activity::Typing => ChatActivity::Typing,
+            Activity::Recording => ChatActivity::RecordingAudio,
+            Activity::Idle => ChatActivity::Idle,
+        };
+        client
+            .chatstate()
+            .send(&jid, a)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
     async fn logout(&self) -> Result<(), EngineError> {
@@ -237,16 +322,84 @@ async fn apply_blocking(sink: Arc<dyn SyncSink>, facts: Vec<SyncFact>) -> Result
         .map_err(EngineError::Sink)
 }
 
-/// Histórico e app-state: aplicados assim que chegam; a interface é avisada com `ChatsChanged`.
-async fn on_sync_event(ev: &Event, sink: Arc<dyn SyncSink>, tx: broadcast::Sender<DomainEvent>) {
-    let facts = match ev {
+/// Erro de envio → erro do motor: o que adianta repetir e o que não adianta.
+fn send_error(e: whatsapp_rust::SendError) -> EngineError {
+    use whatsapp_rust::SendError as E;
+    match e {
+        E::NotLoggedIn => EngineError::Offline,
+        E::InvalidRequest(m) => EngineError::Rejected(m),
+        E::MessageRef(m) => EngineError::Rejected(m.to_string()),
+        other => EngineError::Engine(other.to_string()),
+    }
+}
+
+/// Resolve os JIDs `@lid` dos fatos para o número, quando o mapeamento é conhecido (pelo histórico ou pela
+/// biblioteca): a mesma pessoa vira uma conversa só.
+async fn canonicalize(client: &Client, facts: &mut [SyncFact], known: HashMap<String, String>) {
+    let mut map = known;
+    for lid in convert::lid_jids(facts) {
+        if map.contains_key(&lid) {
+            continue;
+        }
+        let Ok(jid) = lid.parse::<Jid>() else {
+            continue;
+        };
+        if let Ok(Some(e)) = client.get_lid_pn_entry(&jid).await {
+            map.insert(lid, format!("{}@s.whatsapp.net", e.phone_number));
+        }
+    }
+    convert::rewrite_jids(facts, &map);
+}
+
+fn activity_event(u: &whatsapp_rust::types::events::ChatPresenceUpdate) -> Option<DomainEvent> {
+    use whatsapp_rust::features::ChatActivity;
+    if u.source.is_from_me {
+        return None;
+    }
+    let chat = DomainJid::parse(&convert::strip_device(&u.source.chat.to_string())).ok()?;
+    let sender = if u.source.is_group {
+        DomainJid::parse(&convert::strip_device(&u.source.sender.to_string())).ok()
+    } else {
+        None
+    };
+    let activity = match u.state {
+        ChatActivity::Typing => Activity::Typing,
+        ChatActivity::RecordingAudio => Activity::Recording,
+        _ => Activity::Idle,
+    };
+    Some(DomainEvent::Activity {
+        chat,
+        sender,
+        activity,
+    })
+}
+
+/// Histórico, app-state, recibos e confirmações do servidor: aplicados assim que chegam; a interface é avisada
+/// com `ChatsChanged`.
+async fn on_sync_event(
+    ev: &Event,
+    client: &Client,
+    sink: Arc<dyn SyncSink>,
+    tx: broadcast::Sender<DomainEvent>,
+    inflight: &Inflight,
+) {
+    let mut known = HashMap::new();
+    let mut facts = match ev {
         Event::HistorySync(h) => {
             if let Some(p) = h.progress() {
                 let _ = tx.send(DomainEvent::HistorySyncProgress { percent: p });
             }
             let h = (**h).clone();
-            match tokio::task::spawn_blocking(move || h.get().map(convert::history_facts)).await {
-                Ok(Some(f)) => f,
+            let decoded = tokio::task::spawn_blocking(move || {
+                h.get()
+                    .map(|h| (convert::history_facts(h), convert::history_lid_map(h)))
+            })
+            .await;
+            match decoded {
+                Ok(Some((f, m))) => {
+                    known = m;
+                    f
+                }
                 Ok(None) => {
                     tracing::warn!("bloco de histórico ilegível ignorado");
                     return;
@@ -257,11 +410,38 @@ async fn on_sync_event(ev: &Event, sink: Arc<dyn SyncSink>, tx: broadcast::Sende
                 }
             }
         }
+        Event::Receipt(r) => convert::receipt_facts(r),
+        Event::ServerAck(a) if a.class.as_deref() == Some("message") => {
+            let chat = inflight
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .remove(&a.id);
+            match (chat, &a.error) {
+                (Some(chat), None) => vec![SyncFact::Status {
+                    chat,
+                    id: a.id.clone(),
+                    status: MessageStatus::Sent,
+                }],
+                (Some(_), Some(code)) => {
+                    // Recusa do servidor: a fila de saída tenta de novo e, se insistir, desiste.
+                    tracing::warn!(codigo = %code, "servidor recusou uma mensagem enviada");
+                    vec![]
+                }
+                (None, _) => vec![],
+            }
+        }
+        Event::ChatPresence(u) => {
+            if let Some(e) = activity_event(u) {
+                let _ = tx.send(e);
+            }
+            return;
+        }
         other => convert::app_state_facts(other),
     };
     if facts.is_empty() {
         return;
     }
+    canonicalize(client, &mut facts, known).await;
     let n = facts.len();
     match apply_blocking(sink, facts).await {
         Ok(()) => {
@@ -283,10 +463,11 @@ struct Durability {
 impl InboundDurabilityHook for Durability {
     async fn on_messages(
         &self,
-        _client: Arc<Client>,
+        client: Arc<Client>,
         batch: &[InboundMessage],
     ) -> anyhow::Result<()> {
-        let facts: Vec<SyncFact> = batch.iter().flat_map(convert::from_inbound).collect();
+        let mut facts: Vec<SyncFact> = batch.iter().flat_map(convert::from_inbound).collect();
+        canonicalize(&client, &mut facts, HashMap::new()).await;
         apply_blocking(self.sink.clone(), facts)
             .await
             .map_err(|e| anyhow::anyhow!(e.to_string()))?;

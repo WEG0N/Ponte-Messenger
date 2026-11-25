@@ -28,12 +28,30 @@ export const commands = {
 	 *  (sincroniza com o celular) e para o banco local.
 	 */
 	chatAction: (jid: string, action: ChatAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_action", { jid, action }, options),
+	/**
+	 *  Envia um texto (C01): grava como pendente com o id definitivo e entrega à fila de saída, que envia quando
+	 *  houver conexão. Devolve o id da mensagem.
+	 */
+	sendText: (jid: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_text", { jid, text }, options),
+	/**  "Tentar de novo" numa mensagem que não foi enviada: volta para a fila com o mesmo id. */
+	retrySend: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_send", { jid, id }, options),
+	/**
+	 *  Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
+	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
+	 */
+	markChatRead: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_chat_read", { jid }, options),
+	/**  Avisa que esta conta está digitando ou parou (C14). Sem conexão, não faz nada. */
+	setActivity: (jid: string, activity: Activity, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_activity", { jid, activity }, options),
+	/**  Rascunho salvo da conversa (B11). */
+	getDraft: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_draft", { jid }, options),
+	setDraft: (jid: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_draft", { jid, text }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
 
 /** Events */
 export const events = {
+	activityEvent: makeEvent<ActivityEvent_Serialize, ActivityEvent_Deserialize>("activity-event"),
 	chatsChangedEvent: makeEvent<ChatsChangedEvent, ChatsChangedEvent>("chats-changed-event"),
 	connectionChangedEvent: makeEvent<ConnectionChangedEvent_Serialize, ConnectionChangedEvent_Deserialize>("connection-changed-event"),
 	historySyncProgressEvent: makeEvent<HistorySyncProgressEvent, HistorySyncProgressEvent>("history-sync-progress-event"),
@@ -44,6 +62,26 @@ export const events = {
 };
 
 /* Types */
+/**  O que alguém está fazendo numa conversa agora (C14). Não é gravado: só avisa a interface. */
+export type Activity = "typing" | "recording" | "idle";
+
+/**  Alguém está digitando ou gravando numa conversa (C14). Não é gravado; some sozinho na interface. */
+export type ActivityEvent = ActivityEvent_Serialize | ActivityEvent_Deserialize;
+
+/**  Alguém está digitando ou gravando numa conversa (C14). Não é gravado; some sozinho na interface. */
+export type ActivityEvent_Deserialize = {
+	chat: string,
+	sender?: string | null,
+	activity: Activity,
+};
+
+/**  Alguém está digitando ou gravando numa conversa (C14). Não é gravado; some sozinho na interface. */
+export type ActivityEvent_Serialize = {
+	chat: string,
+	sender: string | null,
+	activity: Activity,
+};
+
 export type AppStatus = AppStatus_Serialize | AppStatus_Deserialize;
 
 export type AppStatus_Deserialize = {
@@ -213,6 +251,9 @@ export type LastMessage_Deserialize = {
 	kind: MessageKind,
 	preview?: string | null,
 	ts_ms: number | null,
+	/**  Estado de entrega quando a última mensagem é desta conta. */
+	status?: MessageStatus | null,
+	failed: boolean,
 };
 
 export type LastMessage_Serialize = {
@@ -220,10 +261,29 @@ export type LastMessage_Serialize = {
 	kind: MessageKind,
 	preview: string | null,
 	ts_ms: number | null,
+	/**  Estado de entrega quando a última mensagem é desta conta. */
+	status: MessageStatus | null,
+	failed: boolean,
 };
 
 /**  Tipo de mensagem, para prévia e ícone na lista (o conteúdo completo é da Fase 5). */
 export type MessageKind = "text" | "image" | "video" | "audio" | "voice_note" | "document" | "sticker" | "location" | "contact" | "poll" | "system" | "other";
+
+/**
+ *  Estado de entrega de uma mensagem enviada por esta conta (C13). Só avança: um recibo atrasado nunca rebaixa
+ *  o estado, então a ordem de chegada dos recibos não importa.
+ */
+export type MessageStatus = 
+/**  Na fila de saída deste computador (relógio). */
+"pending" | 
+/**  Aceita pelo servidor (✓). */
+"sent" | 
+/**  Entregue no aparelho do destinatário (✓✓). */
+"delivered" | 
+/**  Lida (✓✓ azul). */
+"read" | 
+/**  Mensagem de voz ou vídeo reproduzida. */
+"played";
 
 export type MessageView = MessageView_Serialize | MessageView_Deserialize;
 
@@ -237,6 +297,10 @@ export type MessageView_Deserialize = {
 	body?: string | null,
 	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…). */
 	placeholder?: string | null,
+	/**  Estado de entrega (só nas enviadas por esta conta). */
+	status?: MessageStatus | null,
+	/**  O envio desistiu; a interface oferece "Tentar de novo". */
+	failed: boolean,
 };
 
 export type MessageView_Serialize = {
@@ -249,6 +313,10 @@ export type MessageView_Serialize = {
 	body: string | null,
 	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…). */
 	placeholder: string | null,
+	/**  Estado de entrega (só nas enviadas por esta conta). */
+	status: MessageStatus | null,
+	/**  O envio desistiu; a interface oferece "Tentar de novo". */
+	failed: boolean,
 };
 
 /**  O pedido de código por número falhou. */

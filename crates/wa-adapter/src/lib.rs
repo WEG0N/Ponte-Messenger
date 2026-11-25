@@ -11,7 +11,7 @@ pub mod real;
 pub mod testing;
 
 use async_trait::async_trait;
-use ponte_core_domain::chat::{ChatAction, SyncFact};
+use ponte_core_domain::chat::{Activity, ChatAction, SyncFact};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
 use tokio::sync::broadcast;
 
@@ -33,6 +33,12 @@ pub enum EngineError {
     InvalidChat,
     #[error("falha ao gravar no banco local: {0}")]
     Sink(String),
+    /// Sem conexão agora; tentar de novo depois não conta como tentativa.
+    #[error("sem conexão com o WhatsApp")]
+    Offline,
+    /// O WhatsApp recusou de forma definitiva (repetir não adianta).
+    #[error("o WhatsApp recusou: {0}")]
+    Rejected(String),
     #[error("falha do motor: {0}")]
     Engine(String),
 }
@@ -58,6 +64,29 @@ pub trait WaEngine: Send + Sync + 'static {
     /// Ação sobre uma conversa (fixar, arquivar, silenciar, marcar como lida, apagar, limpar), enviada ao WhatsApp
     /// para sincronizar com o celular e aplicada no banco local pelo [`SyncSink`].
     async fn chat_action(&self, chat: &str, action: ChatAction) -> Result<(), EngineError>;
+    /// Gera o id definitivo de uma mensagem nova. Ele é gravado antes do primeiro envio e reaproveitado em cada
+    /// nova tentativa, então reenviar nunca duplica (o destinatário descarta ids repetidos).
+    async fn new_message_id(&self) -> Result<String, EngineError>;
+    /// Envia um texto com o id dado (C01). `Ok` significa que a mensagem saiu para o servidor; a confirmação
+    /// chega depois como `SyncFact::Status` pelo [`SyncSink`]. Sem conexão: [`EngineError::Offline`].
+    async fn send_text(&self, chat: &str, id: &str, text: &str) -> Result<(), EngineError>;
+    /// Confirma a leitura das mensagens recebidas (C13, B05). `sender` é o autor, em grupos.
+    async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError>;
+    /// Avisa que esta conta está digitando, gravando ou parou (C14).
+    async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError>;
+}
+
+/// Mensagem recebida a confirmar como lida.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ReadMark {
+    pub id: String,
+    pub sender: Option<String>,
+}
+
+impl std::fmt::Debug for ReadMark {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ReadMark(<oculto>)")
+    }
 }
 
 /// Destino dos fatos de sincronização: grava no `app.db` (implementado pelo app sobre `ponte-sync`).

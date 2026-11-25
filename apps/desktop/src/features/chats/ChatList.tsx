@@ -3,8 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { commands, events, type ChatFilter, type ChatList as Data, type ChatSummary } from "../../lib/ipc/bindings";
 import { formatChatTime, isMuted } from "../../lib/format";
+import { plainText } from "../../lib/formatting";
+import { activityLabel, useActivity } from "../../lib/activity";
 import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
+import { StatusIcon } from "./StatusIcon";
 
 const FILTERS: { id: ChatFilter; label: string }[] = [
   { id: "all", label: "Tudo" },
@@ -15,14 +18,17 @@ const FILTERS: { id: ChatFilter; label: string }[] = [
 function preview(c: ChatSummary): string {
   const m = c.last_message;
   if (!m) return "";
-  const p = m.preview ?? "Mensagem";
-  return m.from_me ? `Você: ${p}` : p;
+  const p = m.preview ? plainText(m.preview).replace(/\s+/g, " ") : "Mensagem";
+  // Em grupos, o app oficial mostra o autor; nas diretas, o ícone de entrega já diz que é sua.
+  return m.from_me && c.kind === "group" ? `Você: ${p}` : p;
 }
 
 function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected: boolean; onOpen: () => void; onError: (e: string) => void }) {
   const [menu, setMenu] = useState(false);
   const muted = isMuted(chat.muted_until_ms);
   const badge = chat.unread > 0 ? String(chat.unread) : chat.marked_unread ? "" : null;
+  const activity = useActivity(chat.jid);
+  const last = chat.last_message;
   return (
     <div
       className={`relative flex h-[72px] cursor-pointer items-center gap-3 border-b border-border px-3 ${selected ? "bg-bg" : "hover:bg-bg"}`}
@@ -45,7 +51,14 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
           </span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm text-muted">{preview(chat)}</span>
+          {activity ? (
+            <span className="truncate text-sm text-accent">{activityLabel(activity)}</span>
+          ) : (
+            <span className="flex min-w-0 items-center gap-1 text-sm text-muted">
+              {last?.from_me && last.status && <StatusIcon status={last.status} failed={last.failed} />}
+              <span className="truncate">{preview(chat)}</span>
+            </span>
+          )}
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
             {muted && <span title="Silenciada" aria-label="silenciada">🔕</span>}
             {chat.pinned && <span title="Fixada" aria-label="fixada">📌</span>}

@@ -110,6 +110,12 @@ pub enum DomainEvent {
     HistorySyncProgress {
         percent: u32,
     },
+    /// Alguém está digitando ou gravando numa conversa (C14). `sender` em grupos.
+    Activity {
+        chat: Jid,
+        sender: Option<Jid>,
+        activity: chat::Activity,
+    },
 }
 
 /// Segredo de vinculação (QR ou código). `Debug` não mostra o valor.

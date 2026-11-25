@@ -1,0 +1,327 @@
+//! Fila de saída (C01). Sem dependência do Tauri, para ser testável com o motor simulado.
+//!
+//! - A mensagem é gravada como pendente **antes** do primeiro envio, com o id definitivo (gerado pelo motor).
+//!   Se o app cair, ela continua na fila e sai quando o app voltar.
+//! - Cada nova tentativa reaproveita o mesmo id. O destinatário descarta ids repetidos, então reenviar nunca
+//!   duplica a mensagem.
+//! - A linha sai da fila só quando o servidor confirma (`SyncFact::Status` ≥ enviada). Sem confirmação no prazo,
+//!   a mensagem é reenviada.
+//! - Sem conexão, nada conta como tentativa: a fila espera a reconexão.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ponte_core_domain::{ConnectionState, DomainEvent};
+use ponte_store::AppDb;
+use ponte_wa_adapter::{EngineError, WaEngine, now_ms};
+use tokio::sync::Notify;
+
+/// Prazo para a confirmação do servidor antes de reenviar.
+pub const ACK_WAIT_MS: i64 = 20_000;
+/// Tentativas antes de desistir e mostrar "não enviada" (com "Tentar de novo").
+pub const MAX_ATTEMPTS: i64 = 10;
+/// Intervalo máximo entre verificações da fila.
+const IDLE: Duration = Duration::from_secs(30);
+
+/// Espera entre tentativas depois de uma falha: 1 s, 2 s, 4 s… até 60 s.
+pub fn backoff_ms(attempts: i64) -> i64 {
+    1_000i64
+        .saturating_mul(1 << attempts.clamp(0, 6))
+        .min(60_000)
+}
+
+/// Laço de envio de um motor. Termina quando o motor é desvinculado ou o canal de eventos fecha.
+/// `wake` acorda o laço na hora (mensagem nova na fila); `changed` avisa a interface que algo mudou.
+pub async fn run(
+    db: AppDb,
+    engine: Arc<dyn WaEngine>,
+    wake: Arc<Notify>,
+    changed: Arc<dyn Fn() + Send + Sync>,
+) {
+    let mut rx = engine.subscribe();
+    loop {
+        if engine.state() == ConnectionState::Connected {
+            drain(&db, &engine, &changed).await;
+        }
+        let wait = match blocking(&db, ponte_sync::next_outbox_at).await {
+            Ok(Some(at)) => {
+                Duration::from_millis(u64::try_from(at - now_ms()).unwrap_or(0)).min(IDLE)
+            }
+            _ => IDLE,
+        };
+        tokio::select! {
+            () = wake.notified() => {}
+            () = tokio::time::sleep(wait) => {}
+            ev = rx.recv() => match ev {
+                Ok(DomainEvent::ConnectionChanged(ConnectionState::LoggedOut)) => break,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                _ => {} // reconexão e demais eventos: verifica a fila de novo
+            },
+        }
+    }
+}
+
+/// Envia tudo o que venceu, na ordem em que foi escrito. Para ao perder a conexão.
+async fn drain(db: &AppDb, engine: &Arc<dyn WaEngine>, changed: &Arc<dyn Fn() + Send + Sync>) {
+    loop {
+        let now = now_ms();
+        let items = match blocking(db, move |c| ponte_sync::due_outbox(c, now, 50)).await {
+            Ok(items) if !items.is_empty() => items,
+            Ok(_) => return,
+            Err(e) => {
+                tracing::error!(erro = %e, "falha ao ler a fila de saída");
+                return;
+            }
+        };
+        for it in items {
+            let attempts = it.attempts + 1;
+            let (chat, id) = (it.chat.clone(), it.id.clone());
+            let r = engine.send_text(&it.chat, &it.id, &it.body).await;
+            let now = now_ms();
+            let step = match r {
+                Ok(()) => Step::Reschedule(now + ACK_WAIT_MS),
+                Err(EngineError::Offline | EngineError::NotRunning) => return,
+                Err(EngineError::Rejected(why)) => {
+                    tracing::warn!(motivo = %why, "envio recusado; desistindo");
+                    Step::GiveUp
+                }
+                Err(e) if attempts >= MAX_ATTEMPTS => {
+                    tracing::warn!(erro = %e, tentativas = attempts, "envio falhou; desistindo");
+                    Step::GiveUp
+                }
+                Err(e) => {
+                    tracing::debug!(erro = %e, tentativas = attempts, "envio falhou; nova tentativa");
+                    Step::Reschedule(now + backoff_ms(attempts))
+                }
+            };
+            let res = match step {
+                Step::Reschedule(at) => {
+                    blocking(db, move |c| {
+                        ponte_sync::outbox_reschedule(c, &chat, &id, attempts, at)
+                    })
+                    .await
+                }
+                Step::GiveUp => {
+                    let r =
+                        blocking(db, move |c| ponte_sync::outbox_give_up(c, &chat, &id, now)).await;
+                    changed();
+                    r
+                }
+            };
+            if let Err(e) = res {
+                tracing::error!(erro = %e, "falha ao atualizar a fila de saída");
+                return;
+            }
+        }
+    }
+}
+
+enum Step {
+    Reschedule(i64),
+    GiveUp,
+}
+
+async fn blocking<T: Send + 'static>(
+    db: &AppDb,
+    f: impl FnOnce(&mut diesel::SqliteConnection) -> Result<T, ponte_sync::SyncError> + Send + 'static,
+) -> Result<T, String> {
+    let db = db.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut c = db.conn().map_err(|e| e.to_string())?;
+        f(&mut c).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::DbSink;
+    use ponte_core_domain::chat::MessageStatus;
+    use ponte_security::MasterKey;
+    use ponte_wa_engine_sim::{SimNet, SimulatedEngine, scripts};
+
+    #[test]
+    fn backoff_grows_and_caps() {
+        assert_eq!(backoff_ms(1), 2_000);
+        assert_eq!(backoff_ms(3), 8_000);
+        assert_eq!(backoff_ms(40), 60_000);
+    }
+
+    fn temp_db() -> (std::path::PathBuf, AppDb) {
+        // Contador: dois testes podem começar no mesmo milissegundo.
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "ponte-outbox-{}-{}-{n}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = AppDb::open(&dir.join("app.db"), &MasterKey::generate()).unwrap();
+        (dir, db)
+    }
+
+    /// Critério da Fase 5: 0 duplicatas e 0 perdas em 10 000 mensagens com quedas de rede forçadas.
+    /// Envios falham (5 %), ACKs se perdem (5 %) e a conexão cai e volta várias vezes durante o envio.
+    /// Volume: `PONTE_OUTBOX_MESSAGES` (padrão 2 000 na suíte normal; o critério da fase roda com 10 000).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn ten_thousand_messages_with_network_drops_no_loss_no_duplicates() {
+        let n: usize = std::env::var("PONTE_OUTBOX_MESSAGES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(2_000);
+        let (dir, db) = temp_db();
+        let engine = Arc::new(
+            SimulatedEngine::new(scripts::linked())
+                .with_sink(Arc::new(DbSink(db.clone())))
+                .with_net(SimNet {
+                    send_failure: 0.05,
+                    ack_loss: 0.05,
+                    receipts: false,
+                    ack_delay: Duration::from_millis(2),
+                    seed: 0x5EED,
+                }),
+        );
+        let received = engine.received();
+        let mut rx = engine.subscribe();
+        engine.start().await.unwrap();
+        while !matches!(
+            rx.recv().await,
+            Ok(DomainEvent::ConnectionChanged(ConnectionState::Connected))
+        ) {}
+
+        let chats = [
+            "5500900000001@s.whatsapp.net",
+            "5500900000002@s.whatsapp.net",
+            "120363000000000001@g.us",
+        ];
+        let mut ids = Vec::with_capacity(n);
+        for i in 0..n {
+            let id = engine.new_message_id().await.unwrap();
+            let chat = chats[i % chats.len()];
+            let (db2, id2) = (db.clone(), id.clone());
+            blocking(&db2, move |c| {
+                ponte_sync::enqueue_text(c, chat, &id2, &format!("mensagem {i}"), now_ms())
+            })
+            .await
+            .unwrap();
+            ids.push(id);
+        }
+
+        let wake = Arc::new(Notify::new());
+        let task = tokio::spawn(run(
+            db.clone(),
+            engine.clone() as Arc<dyn WaEngine>,
+            wake.clone(),
+            Arc::new(|| {}),
+        ));
+        wake.notify_one();
+
+        // Quedas de rede durante o envio.
+        for _ in 0..6 {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            engine.force_state(ConnectionState::Disconnected {
+                retry_in_secs: Some(1),
+            });
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            engine.force_state(ConnectionState::Connected);
+        }
+
+        // Espera até tudo confirmado (reenvios por ACK perdido têm prazo de 20 s; o teste encurta acordando a
+        // fila e reagendando o que estiver aguardando).
+        let deadline = std::time::Instant::now() + Duration::from_secs(240);
+        loop {
+            let pending = blocking(&db, |c| ponte_sync::due_outbox(c, i64::MAX, 1))
+                .await
+                .unwrap();
+            if pending.is_empty() {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "fila não esvaziou a tempo"
+            );
+            // Antecipa os reenvios que aguardam ACK (o prazo real é de 20 s).
+            blocking(&db, |c| {
+                use diesel::RunQueryDsl;
+                diesel::sql_query("UPDATE outbox SET next_at = 0").execute(c)?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+            wake.notify_one();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        task.abort();
+
+        // 0 perdas: todas chegaram ao destinatário e estão confirmadas no banco.
+        let got = received.lock().unwrap().clone();
+        let lost: Vec<_> = ids.iter().filter(|id| !got.contains_key(*id)).collect();
+        assert!(lost.is_empty(), "{} mensagens perdidas", lost.len());
+        let mut total = 0;
+        for chat in chats {
+            let mut c = db.conn().unwrap();
+            let msgs = ponte_sync::messages(&mut c, chat, None, 500).unwrap();
+            assert!(
+                msgs.iter()
+                    .all(|m| m.status >= Some(MessageStatus::Sent) && !m.failed)
+            );
+            total += count(&mut c, chat);
+        }
+        // 0 duplicatas: exatamente uma linha por mensagem no banco, e o destinatário só viu ids conhecidos
+        // (reenvios usam o mesmo id e são descartados por ele).
+        assert_eq!(total, n, "linhas no banco ≠ mensagens enviadas");
+        assert_eq!(got.len(), n);
+        let resent = got.values().filter(|&&k| k > 1).count();
+        eprintln!(
+            "{n} mensagens; {resent} reenviadas com o mesmo id (ACK perdido ou queda); 0 perdas; 0 duplicatas"
+        );
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn count(c: &mut diesel::SqliteConnection, chat: &str) -> usize {
+        use diesel::RunQueryDsl;
+        #[derive(diesel::QueryableByName)]
+        struct N {
+            #[diesel(sql_type = diesel::sql_types::BigInt)]
+            n: i64,
+        }
+        let r: N =
+            diesel::sql_query("SELECT COUNT(*) AS n FROM messages WHERE chat = ? AND from_me = 1")
+                .bind::<diesel::sql_types::Text, _>(chat)
+                .get_result(c)
+                .unwrap();
+        usize::try_from(r.n).unwrap()
+    }
+
+    #[tokio::test]
+    async fn offline_does_not_burn_attempts() {
+        let (dir, db) = temp_db();
+        let engine = Arc::new(SimulatedEngine::new(vec![]).with_sink(Arc::new(DbSink(db.clone()))));
+        engine.start().await.unwrap(); // roteiro vazio: nunca conecta
+        let id = engine.new_message_id().await.unwrap();
+        let chat = "5500900000001@s.whatsapp.net";
+        let id2 = id.clone();
+        blocking(&db, move |c| {
+            ponte_sync::enqueue_text(c, chat, &id2, "oi", 1)
+        })
+        .await
+        .unwrap();
+        drain(
+            &db,
+            &(engine.clone() as Arc<dyn WaEngine>),
+            &(Arc::new(|| {}) as Arc<dyn Fn() + Send + Sync>),
+        )
+        .await;
+        let due = blocking(&db, |c| ponte_sync::due_outbox(c, i64::MAX, 10))
+            .await
+            .unwrap();
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].attempts, 0, "sem conexão não conta como tentativa");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -4,6 +4,7 @@
 //! destruído na bandeja (ADR 0002). A interface só lê estado e pede ações via IPC tipado (tauri-specta).
 
 mod ipc;
+mod outbox;
 mod session;
 
 use std::path::PathBuf;
@@ -17,11 +18,11 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event as _;
 
-pub use ipc::{AppStatus, ConnectionChangedEvent, EngineKind};
 use ipc::{
-    ChatsChangedEvent, HistorySyncProgressEvent, PairingCodeFailedEvent, PairingQr, PairingQrEvent,
-    PairingQrExhaustedEvent, SessionWipedEvent,
+    ActivityEvent, ChatsChangedEvent, HistorySyncProgressEvent, PairingCodeFailedEvent, PairingQr,
+    PairingQrEvent, PairingQrExhaustedEvent, SessionWipedEvent,
 };
+pub use ipc::{AppStatus, ConnectionChangedEvent, EngineKind};
 
 static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
@@ -33,6 +34,10 @@ pub struct Core {
     pub last_qr: Mutex<Option<PairingQr>>,
     /// Há um aviso "conversas mudaram" agendado (agrupamento de rajadas).
     pub chats_dirty: std::sync::atomic::AtomicBool,
+    /// Acorda a fila de saída na hora (mensagem nova).
+    pub outbox_wake: Arc<tokio::sync::Notify>,
+    /// Laço da fila de saída do motor atual (um só por vez).
+    pub outbox_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     pub smoke_out: Option<PathBuf>,
     _telemetry: Mutex<Option<ponte_telemetry::TelemetryGuard>>,
 }
@@ -62,6 +67,8 @@ fn boot_core(app: &AppHandle) -> Core {
         engine_kind,
         last_qr: Mutex::new(None),
         chats_dirty: std::sync::atomic::AtomicBool::new(false),
+        outbox_wake: Arc::new(tokio::sync::Notify::new()),
+        outbox_task: Mutex::new(None),
         smoke_out: std::env::var_os("PONTE_SMOKE_OUT").map(PathBuf::from),
         _telemetry: Mutex::new(Some(telemetry)),
     }
@@ -97,6 +104,7 @@ async fn start_engine_inner(
 ) -> Result<(), EngineError> {
     let mut rx = engine.subscribe();
     engine.start().await?;
+    start_outbox(&handle, engine.clone()).await;
     tauri::async_runtime::spawn(async move {
         loop {
             let ev = match rx.recv().await {
@@ -173,11 +181,46 @@ async fn start_engine_inner(
                 DomainEvent::HistorySyncProgress { percent } => {
                     let _ = HistorySyncProgressEvent { percent }.emit(&handle);
                 }
+                DomainEvent::Activity {
+                    chat,
+                    sender,
+                    activity,
+                } => {
+                    let _ = ActivityEvent {
+                        chat: chat.expose().to_owned(),
+                        sender: sender.map(|s| s.expose().to_owned()),
+                        activity,
+                    }
+                    .emit(&handle);
+                }
                 DomainEvent::PairingCode { .. } | DomainEvent::PairingSucceeded => {}
             }
         }
     });
     Ok(())
+}
+
+/// (Re)inicia o laço da fila de saída para o motor atual. O anterior, se houver, é encerrado: dois laços
+/// mandariam a mesma mensagem duas vezes (sem duplicar no destinatário, mas à toa).
+async fn start_outbox(app: &AppHandle, engine: Arc<dyn WaEngine>) {
+    let core = app.state::<Core>();
+    let Ok(db) = core.session.read().await.db.clone() else {
+        return;
+    };
+    let h = app.clone();
+    let changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        let _ = ChatsChangedEvent.emit(&h);
+    });
+    let task =
+        tauri::async_runtime::spawn(outbox::run(db, engine, core.outbox_wake.clone(), changed));
+    if let Some(old) = core
+        .outbox_task
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .replace(task)
+    {
+        old.abort();
+    }
 }
 
 /// A05: a conta foi desvinculada (pelo celular ou pelo app). Apaga chave e bancos e começa uma vinculação nova.

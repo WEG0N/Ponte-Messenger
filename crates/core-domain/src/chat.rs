@@ -129,6 +129,56 @@ impl std::fmt::Debug for MessageRecord {
     }
 }
 
+/// Estado de entrega de uma mensagem enviada por esta conta (C13). Só avança: um recibo atrasado nunca rebaixa
+/// o estado, então a ordem de chegada dos recibos não importa.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum MessageStatus {
+    /// Na fila de saída deste computador (relógio).
+    Pending,
+    /// Aceita pelo servidor (✓).
+    Sent,
+    /// Entregue no aparelho do destinatário (✓✓).
+    Delivered,
+    /// Lida (✓✓ azul).
+    Read,
+    /// Mensagem de voz ou vídeo reproduzida.
+    Played,
+}
+
+impl MessageStatus {
+    pub fn rank(self) -> i64 {
+        match self {
+            Self::Pending => 1,
+            Self::Sent => 2,
+            Self::Delivered => 3,
+            Self::Read => 4,
+            Self::Played => 5,
+        }
+    }
+    pub fn from_rank(r: i64) -> Option<Self> {
+        Some(match r {
+            1 => Self::Pending,
+            2 => Self::Sent,
+            3 => Self::Delivered,
+            4 => Self::Read,
+            5 => Self::Played,
+            _ => return None,
+        })
+    }
+}
+
+/// O que alguém está fazendo numa conversa agora (C14). Não é gravado: só avisa a interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum Activity {
+    Typing,
+    Recording,
+    Idle,
+}
+
 /// Silêncio de uma conversa.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Mute {
@@ -153,6 +203,20 @@ pub enum SyncFact {
         at_ms: i64,
     },
     Message(MessageRecord),
+    /// Estado de entrega de uma mensagem enviada por esta conta (`from_me`). O maior vence.
+    Status {
+        chat: String,
+        id: String,
+        status: MessageStatus,
+    },
+    /// O envio desistiu (`failed = true`) ou foi pedido de novo (`false`). O mais recente vence; só aparece
+    /// enquanto a mensagem não chegou ao servidor.
+    SendFailed {
+        chat: String,
+        id: String,
+        failed: bool,
+        at_ms: i64,
+    },
     Pinned {
         chat: String,
         pinned: bool,
@@ -205,6 +269,8 @@ impl std::fmt::Debug for SyncFact {
             Self::ChatSeen { .. } => "ChatSeen",
             Self::UnreadHint { .. } => "UnreadHint",
             Self::Message(m) => return write!(f, "Message({m:?})"),
+            Self::Status { status, .. } => return write!(f, "Status({status:?})"),
+            Self::SendFailed { failed, .. } => return write!(f, "SendFailed({failed})"),
             Self::Pinned { .. } => "Pinned",
             Self::Archived { .. } => "Archived",
             Self::Muted { .. } => "Muted",

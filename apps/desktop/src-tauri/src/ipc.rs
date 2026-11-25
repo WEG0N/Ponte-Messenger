@@ -4,10 +4,12 @@
 //! Comandos são assíncronos: rodam no runtime do Tokio, nunca na thread principal da janela.
 
 use ponte_core_domain::ConnectionState;
-use ponte_core_domain::chat::ChatAction;
+use ponte_core_domain::chat::{Activity, ChatAction, SyncFact};
 use ponte_sync::{ChatFilter, ChatList, ContactView, MessageView};
+use ponte_wa_adapter::{EngineError, ReadMark, WaEngine, now_ms};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
+use tauri_specta::Event as _;
 
 use crate::Core;
 
@@ -65,6 +67,14 @@ pub struct ChatsChangedEvent;
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 pub struct HistorySyncProgressEvent {
     pub percent: u32,
+}
+
+/// Alguém está digitando ou gravando numa conversa (C14). Não é gravado; some sozinho na interface.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct ActivityEvent {
+    pub chat: String,
+    pub sender: Option<String>,
+    pub activity: Activity,
 }
 
 /// A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou.
@@ -154,7 +164,16 @@ async fn logout(core: State<'_, Core>) -> Result<(), String> {
     engine.logout().await.map_err(|e| e.to_string())
 }
 
-async fn with_db<T: Send + 'static>(
+async fn engine(core: &Core) -> Result<std::sync::Arc<dyn WaEngine>, String> {
+    core.session
+        .read()
+        .await
+        .engine
+        .clone()
+        .ok_or_else(|| "nenhum motor ativo".to_owned())
+}
+
+pub(crate) async fn with_db<T: Send + 'static>(
     core: &Core,
     f: impl FnOnce(&mut diesel::SqliteConnection) -> Result<T, ponte_sync::SyncError> + Send + 'static,
 ) -> Result<T, String> {
@@ -239,6 +258,140 @@ async fn chat_action(core: State<'_, Core>, jid: String, action: ChatAction) -> 
         .map_err(|e| e.to_string())
 }
 
+/// Limite de tamanho de uma mensagem de texto (o do WhatsApp é 65 536 caracteres).
+pub const MAX_TEXT_CHARS: usize = 65_536;
+
+/// Envia um texto (C01): grava como pendente com o id definitivo e entrega à fila de saída, que envia quando
+/// houver conexão. Devolve o id da mensagem.
+#[tauri::command]
+#[specta::specta]
+async fn send_text(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    text: String,
+) -> Result<String, String> {
+    let body = text.trim_end().to_owned();
+    if body.trim().is_empty() {
+        return Err("mensagem vazia".into());
+    }
+    if body.chars().count() > MAX_TEXT_CHARS {
+        return Err(format!(
+            "mensagem longa demais (máximo de {MAX_TEXT_CHARS} caracteres)"
+        ));
+    }
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    let id = engine(&core)
+        .await?
+        .new_message_id()
+        .await
+        .map_err(|e| e.to_string())?;
+    let (j, i) = (jid.clone(), id.clone());
+    with_db(&core, move |c| {
+        ponte_sync::enqueue_text(c, &j, &i, &body, now_ms())?;
+        ponte_sync::set_draft(c, &j, "", now_ms())
+    })
+    .await?;
+    core.outbox_wake.notify_one();
+    let _ = crate::ipc::ChatsChangedEvent.emit(&app);
+    Ok(id)
+}
+
+/// "Tentar de novo" numa mensagem que não foi enviada: volta para a fila com o mesmo id.
+#[tauri::command]
+#[specta::specta]
+async fn retry_send(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    id: String,
+) -> Result<(), String> {
+    let queued = with_db(&core, move |c| {
+        ponte_sync::retry_send(c, &jid, &id, now_ms())
+    })
+    .await?;
+    if !queued {
+        return Err("esta mensagem já foi enviada ou não existe mais".into());
+    }
+    core.outbox_wake.notify_one();
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
+/// Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
+/// Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
+#[tauri::command]
+#[specta::specta]
+async fn mark_chat_read(app: AppHandle, core: State<'_, Core>, jid: String) -> Result<(), String> {
+    let j = jid.clone();
+    let unread = with_db(&core, move |c| ponte_sync::unread_incoming(c, &j)).await?;
+    if !unread.is_empty() {
+        let marks: Vec<ReadMark> = unread
+            .iter()
+            .map(|u| ReadMark {
+                id: u.id.clone(),
+                sender: u.sender.clone(),
+            })
+            .collect();
+        match engine(&core).await?.mark_read(&jid, &marks).await {
+            Ok(()) | Err(EngineError::Offline | EngineError::NotRunning) => {}
+            Err(e) => tracing::warn!(erro = %e, "confirmação de leitura falhou"),
+        }
+    }
+    // Lida até a mais nova recebida (ou agora, se ela estiver no futuro por relógio adiantado).
+    let at = unread
+        .iter()
+        .map(|u| u.ts_ms)
+        .max()
+        .unwrap_or(0)
+        .max(now_ms());
+    with_db(&core, move |c| {
+        ponte_sync::apply(
+            c,
+            &[SyncFact::MarkedRead {
+                chat: jid,
+                read: true,
+                at_ms: at,
+            }],
+        )
+    })
+    .await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
+/// Avisa que esta conta está digitando ou parou (C14). Sem conexão, não faz nada.
+#[tauri::command]
+#[specta::specta]
+async fn set_activity(
+    core: State<'_, Core>,
+    jid: String,
+    activity: Activity,
+) -> Result<(), String> {
+    match engine(&core).await?.set_activity(&jid, activity).await {
+        Ok(()) | Err(EngineError::Offline | EngineError::NotRunning) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Rascunho salvo da conversa (B11).
+#[tauri::command]
+#[specta::specta]
+async fn get_draft(core: State<'_, Core>, jid: String) -> Result<Option<String>, String> {
+    with_db(&core, move |c| ponte_sync::draft(c, &jid)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn set_draft(core: State<'_, Core>, jid: String, text: String) -> Result<(), String> {
+    with_db(&core, move |c| {
+        ponte_sync::set_draft(c, &jid, &text, now_ms())
+    })
+    .await
+}
+
 /// A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra.
 #[tauri::command]
 #[specta::specta]
@@ -270,6 +423,12 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             chat_messages,
             list_contacts,
             chat_action,
+            send_text,
+            retry_send,
+            mark_chat_read,
+            set_activity,
+            get_draft,
+            set_draft,
             ui_ready
         ])
         .events(tauri_specta::collect_events![
@@ -279,6 +438,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PairingCodeFailedEvent,
             ChatsChangedEvent,
             HistorySyncProgressEvent,
+            ActivityEvent,
             SessionWipedEvent
         ])
 }
@@ -318,6 +478,14 @@ mod tests {
             "listContacts",
             "chatAction",
             "chatsChangedEvent",
+            "sendText",
+            "retrySend",
+            "markChatRead",
+            "setActivity",
+            "getDraft",
+            "setDraft",
+            "activityEvent",
+            "MessageStatus",
             "ChatSummary",
             "ConnectionState",
             "EngineKind",

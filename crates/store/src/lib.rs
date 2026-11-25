@@ -20,7 +20,7 @@ const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 // Silencia o log do SQLCipher (por padrão ele escreve erros direto no stderr) antes de qualquer outra coisa.
 const QUIET: &str = "PRAGMA cipher_log_level = NONE;";
 // Por conexão. `busy_timeout` vem primeiro, antes de qualquer acesso que precise de trava.
-const BUSY: &str = "PRAGMA busy_timeout = 5000;";
+const BUSY: &str = "PRAGMA busy_timeout = 15000;";
 const PER_CONNECTION: &str = "PRAGMA foreign_keys = ON;";
 // O modo WAL fica gravado no arquivo: é aplicado uma vez, na conexão de validação. Aplicá-lo em cada conexão
 // do pool fazia as conexões disputarem a trava exclusiva e o pool esperar (~470 ms na Fase 2).

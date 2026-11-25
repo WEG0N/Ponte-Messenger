@@ -9,7 +9,9 @@
 use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
 use diesel::sql_types::{BigInt, Integer, Nullable, Text};
-use ponte_core_domain::chat::{ChatKind, MessageKind, MessageRecord, Mute, SyncFact};
+use ponte_core_domain::chat::{
+    ChatKind, MessageKind, MessageRecord, MessageStatus, Mute, SyncFact,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, thiserror::Error)]
@@ -90,6 +92,46 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             )?;
         }
         SyncFact::Message(m) => insert_message(c, m)?,
+        SyncFact::Status { chat, id, status } => {
+            diesel::sql_query(
+                "INSERT INTO message_status (chat, id, status) VALUES (?, ?, ?) \
+                 ON CONFLICT (chat, id) DO UPDATE SET status = MAX(status, excluded.status)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<BigInt, _>(status.rank())
+            .execute(c)?;
+            if *status >= MessageStatus::Sent {
+                // O servidor confirmou: sai da fila de saída.
+                diesel::sql_query("DELETE FROM outbox WHERE chat = ? AND id = ?")
+                    .bind::<Text, _>(chat)
+                    .bind::<Text, _>(id)
+                    .execute(c)?;
+            }
+        }
+        SyncFact::SendFailed {
+            chat,
+            id,
+            failed,
+            at_ms,
+        } => {
+            diesel::sql_query("INSERT OR IGNORE INTO message_status (chat, id) VALUES (?, ?)")
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .execute(c)?;
+            diesel::sql_query(
+                "UPDATE message_status SET failed = ?, failed_at = ? WHERE chat = ? AND id = ? \
+                 AND (? > failed_at OR (? = failed_at AND ? > failed))",
+            )
+            .bind::<BigInt, _>(i64::from(*failed))
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<BigInt, _>(i64::from(*failed))
+            .execute(c)?;
+        }
         SyncFact::Pinned {
             chat,
             pinned,
@@ -267,7 +309,7 @@ fn refresh_last(c: &mut SqliteConnection, chat: &str) -> R<()> {
 
 /// Aplica um lote de fatos numa transação (tudo ou nada). Usado antes de confirmar mensagens ao servidor.
 pub fn apply(c: &mut SqliteConnection, facts: &[SyncFact]) -> R<()> {
-    c.transaction(|c| {
+    c.immediate_transaction(|c| {
         for f in facts {
             apply_one(c, f)?;
         }
@@ -294,6 +336,9 @@ pub struct LastMessage {
     pub kind: MessageKind,
     pub preview: Option<String>,
     pub ts_ms: f64,
+    /// Estado de entrega quando a última mensagem é desta conta.
+    pub status: Option<MessageStatus>,
+    pub failed: bool,
 }
 
 // Tempos em `f64`: o TypeScript não tem i64, e milissegundos cabem com folga num f64 (2^53).
@@ -357,6 +402,10 @@ struct ChatRow {
     last_body: Option<String>,
     #[diesel(sql_type = Nullable<BigInt>)]
     last_from_me: Option<i64>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    last_status: Option<i64>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    last_failed: Option<i64>,
 }
 
 const CHAT_SELECT: &str = "\
@@ -369,8 +418,10 @@ SELECT c.jid, c.kind,
             THEN (SELECT COUNT(*) FROM messages m WHERE m.chat = c.jid AND m.from_me = 0
                     AND m.ts > MAX(c.read_through, c.unread_hint_at))
             ELSE 0 END AS unread_live,
-       c.last_ts, c.last_kind, c.last_body, c.last_from_me
+       c.last_ts, c.last_kind, c.last_body, c.last_from_me,
+       s.status AS last_status, s.failed AS last_failed
 FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
+LEFT JOIN message_status s ON c.last_from_me = 1 AND s.chat = c.jid AND s.id = c.last_id
 WHERE c.deleted_at = 0 OR c.seen_at > c.deleted_at OR c.last_ts IS NOT NULL";
 
 /// Título de reserva: número com "+" para conversas diretas por telefone; texto genérico para o resto.
@@ -406,6 +457,22 @@ fn preview(kind: MessageKind, body: Option<String>) -> Option<String> {
     }
 }
 
+/// Estado exibido de uma mensagem enviada: sem registro, ela veio de outro aparelho desta conta e já foi
+/// aceita pelo servidor. "Falhou" só aparece enquanto não chegou ao servidor.
+fn shown_status(
+    from_me: bool,
+    status: Option<i64>,
+    failed: Option<i64>,
+) -> (Option<MessageStatus>, bool) {
+    if !from_me {
+        return (None, false);
+    }
+    let st = status
+        .and_then(MessageStatus::from_rank)
+        .unwrap_or(MessageStatus::Sent);
+    (Some(st), st == MessageStatus::Pending && failed == Some(1))
+}
+
 /// Resumo da conversa e o carimbo de quando foi fixada (para ordenar as fixadas).
 fn summary(r: ChatRow) -> (ChatSummary, i64) {
     let kind = ChatKind::parse(&r.kind);
@@ -418,11 +485,15 @@ fn summary(r: ChatRow) -> (ChatSummary, i64) {
     };
     let last_message = r.last_ts.map(|ts| {
         let k = MessageKind::parse(r.last_kind.as_deref().unwrap_or("other"));
+        let from_me = r.last_from_me == Some(1);
+        let (status, failed) = shown_status(from_me, r.last_status, r.last_failed);
         LastMessage {
-            from_me: r.last_from_me == Some(1),
+            from_me,
             kind: k,
             preview: preview(k, r.last_body),
             ts_ms: ts as f64,
+            status,
+            failed,
         }
     });
     let s = ChatSummary {
@@ -501,6 +572,10 @@ pub struct MessageView {
     pub body: Option<String>,
     /// Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…).
     pub placeholder: Option<String>,
+    /// Estado de entrega (só nas enviadas por esta conta).
+    pub status: Option<MessageStatus>,
+    /// O envio desistiu; a interface oferece "Tentar de novo".
+    pub failed: bool,
 }
 
 #[derive(QueryableByName)]
@@ -517,6 +592,10 @@ struct MsgRow {
     kind: String,
     #[diesel(sql_type = Nullable<Text>)]
     body: Option<String>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    status: Option<i64>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    failed: Option<i64>,
 }
 
 /// Mensagens de uma conversa, da mais antiga para a mais nova; `before_ms` pagina para trás.
@@ -527,8 +606,8 @@ pub fn messages(
     limit: u32,
 ) -> R<Vec<MessageView>> {
     let rows: Vec<MsgRow> = diesel::sql_query(
-        "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name, m.ts, m.kind, m.body \
-         FROM messages m LEFT JOIN contacts ct ON ct.jid = m.sender \
+        "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name, m.ts, m.kind, m.body, s.status, s.failed \
+         FROM messages m LEFT JOIN contacts ct ON ct.jid = m.sender LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id \
          WHERE m.chat = ? AND m.ts < ? ORDER BY m.ts DESC, m.id DESC, m.from_me DESC LIMIT ?",
     )
     .bind::<Text, _>(chat)
@@ -539,14 +618,18 @@ pub fn messages(
         .into_iter()
         .map(|r| {
             let kind = MessageKind::parse(&r.kind);
+            let from_me = r.from_me == 1;
+            let (status, failed) = shown_status(from_me, r.status, r.failed);
             MessageView {
+                status,
+                failed,
                 placeholder: if r.body.is_none() {
                     preview(kind, None)
                 } else {
                     None
                 },
                 id: r.id,
-                from_me: r.from_me == 1,
+                from_me,
                 sender_name: r.sender_name,
                 ts_ms: r.ts as f64,
                 kind,
@@ -674,6 +757,265 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts;")?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- envio (Fase 5)
+
+/// Mensagem na fila de saída.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OutboxItem {
+    pub chat: String,
+    pub id: String,
+    pub body: String,
+    pub attempts: i64,
+}
+
+impl std::fmt::Debug for OutboxItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Sem conversa nem texto: dados pessoais.
+        f.debug_struct("OutboxItem")
+            .field("attempts", &self.attempts)
+            .finish()
+    }
+}
+
+/// Grava a mensagem como pendente e a põe na fila de saída, numa transação: ou as duas coisas, ou nada.
+/// `id` é o identificador definitivo da mensagem (gerado pelo motor antes do envio).
+pub fn enqueue_text(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+    text: &str,
+    now_ms: i64,
+) -> R<()> {
+    c.immediate_transaction(|c| {
+        apply_one(
+            c,
+            &SyncFact::Message(MessageRecord {
+                chat: chat.to_owned(),
+                id: id.to_owned(),
+                sender: None,
+                from_me: true,
+                ts_ms: now_ms,
+                kind: MessageKind::Text,
+                text: Some(text.to_owned()),
+            }),
+        )?;
+        apply_one(
+            c,
+            &SyncFact::Status {
+                chat: chat.to_owned(),
+                id: id.to_owned(),
+                status: MessageStatus::Pending,
+            },
+        )?;
+        diesel::sql_query(
+            "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at) VALUES (?, ?, ?, 0, 0)",
+        )
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .bind::<BigInt, _>(now_ms)
+        .execute(c)?;
+        Ok::<_, SyncError>(())
+    })
+}
+
+#[derive(QueryableByName)]
+struct OutboxRow {
+    #[diesel(sql_type = Text)]
+    chat: String,
+    #[diesel(sql_type = Text)]
+    id: String,
+    #[diesel(sql_type = Nullable<Text>)]
+    body: Option<String>,
+    #[diesel(sql_type = BigInt)]
+    attempts: i64,
+}
+
+/// Itens com envio vencido, na ordem em que foram escritos. Itens cuja mensagem foi apagada saem da fila.
+pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<OutboxItem>> {
+    // Itens cuja mensagem foi apagada: só grava quando existem (a consulta roda a cada volta da fila).
+    #[derive(QueryableByName)]
+    struct Orphans {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    const ORPHAN: &str = "FROM outbox WHERE NOT EXISTS (SELECT 1 FROM messages m
+         WHERE m.chat = outbox.chat AND m.id = outbox.id AND m.from_me = 1)";
+    let o: Orphans = diesel::sql_query(format!("SELECT COUNT(*) AS n {ORPHAN}")).get_result(c)?;
+    if o.n > 0 {
+        c.batch_execute(&format!("DELETE {ORPHAN}"))?;
+    }
+    let rows: Vec<OutboxRow> = diesel::sql_query(
+        "SELECT o.chat, o.id, m.body, o.attempts FROM outbox o
+         JOIN messages m ON m.chat = o.chat AND m.id = o.id AND m.from_me = 1
+         WHERE o.next_at <= ? ORDER BY o.created_at, o.id LIMIT ?",
+    )
+    .bind::<BigInt, _>(now_ms)
+    .bind::<BigInt, _>(i64::from(limit))
+    .load(c)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| OutboxItem {
+            chat: r.chat,
+            id: r.id,
+            body: r.body.unwrap_or_default(),
+            attempts: r.attempts,
+        })
+        .collect())
+}
+
+/// Quando vence o próximo item da fila (para o laço de envio dormir até lá).
+pub fn next_outbox_at(c: &mut SqliteConnection) -> R<Option<i64>> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = Nullable<BigInt>)]
+        n: Option<i64>,
+    }
+    let r: N = diesel::sql_query("SELECT MIN(next_at) AS n FROM outbox").get_result(c)?;
+    Ok(r.n)
+}
+
+/// Registra uma tentativa e reagenda.
+pub fn outbox_reschedule(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+    attempts: i64,
+    next_at: i64,
+) -> R<()> {
+    diesel::sql_query("UPDATE outbox SET attempts = ?, next_at = ? WHERE chat = ? AND id = ?")
+        .bind::<BigInt, _>(attempts)
+        .bind::<BigInt, _>(next_at)
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .execute(c)?;
+    Ok(())
+}
+
+/// Desiste do envio: sai da fila e a mensagem aparece como "não enviada".
+pub fn outbox_give_up(c: &mut SqliteConnection, chat: &str, id: &str, now_ms: i64) -> R<()> {
+    c.immediate_transaction(|c| {
+        diesel::sql_query("DELETE FROM outbox WHERE chat = ? AND id = ?")
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .execute(c)?;
+        apply_one(
+            c,
+            &SyncFact::SendFailed {
+                chat: chat.to_owned(),
+                id: id.to_owned(),
+                failed: true,
+                at_ms: now_ms,
+            },
+        )
+    })
+}
+
+/// "Tentar de novo": volta para a fila, com o mesmo id. `false` se a mensagem não existe ou já foi enviada.
+pub fn retry_send(c: &mut SqliteConnection, chat: &str, id: &str, now_ms: i64) -> R<bool> {
+    c.immediate_transaction(|c| {
+        let n = diesel::sql_query(
+            "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at)
+             SELECT m.chat, m.id, ?, 0, 0 FROM messages m
+             LEFT JOIN message_status s ON s.chat = m.chat AND s.id = m.id
+             WHERE m.chat = ? AND m.id = ? AND m.from_me = 1 AND COALESCE(s.status, 2) < 2",
+        )
+        .bind::<BigInt, _>(now_ms)
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .execute(c)?;
+        if n > 0 {
+            apply_one(
+                c,
+                &SyncFact::SendFailed {
+                    chat: chat.to_owned(),
+                    id: id.to_owned(),
+                    failed: false,
+                    at_ms: now_ms,
+                },
+            )?;
+        }
+        Ok(n > 0)
+    })
+}
+
+/// Mensagem recebida ainda não lida (para enviar a confirmação de leitura ao abrir a conversa).
+#[derive(Clone, PartialEq, Eq)]
+pub struct UnreadIncoming {
+    pub id: String,
+    /// Autor, em grupos.
+    pub sender: Option<String>,
+    pub ts_ms: i64,
+}
+
+impl std::fmt::Debug for UnreadIncoming {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UnreadIncoming")
+            .field("ts_ms", &self.ts_ms)
+            .finish()
+    }
+}
+
+/// Recebidas depois da última leitura (as 300 mais novas).
+pub fn unread_incoming(c: &mut SqliteConnection, chat: &str) -> R<Vec<UnreadIncoming>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = Nullable<Text>)]
+        sender: Option<String>,
+        #[diesel(sql_type = BigInt)]
+        ts: i64,
+    }
+    let rows: Vec<Row> = diesel::sql_query(
+        "SELECT m.id, m.sender, m.ts FROM messages m JOIN chats c ON c.jid = m.chat
+         WHERE m.chat = ? AND m.from_me = 0 AND m.ts > c.read_through
+         ORDER BY m.ts DESC LIMIT 300",
+    )
+    .bind::<Text, _>(chat)
+    .load(c)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| UnreadIncoming {
+            id: r.id,
+            sender: r.sender,
+            ts_ms: r.ts,
+        })
+        .collect())
+}
+
+/// Rascunho da conversa (B11).
+pub fn draft(c: &mut SqliteConnection, chat: &str) -> R<Option<String>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        body: String,
+    }
+    let r: Option<Row> = diesel::sql_query("SELECT body FROM drafts WHERE chat = ?")
+        .bind::<Text, _>(chat)
+        .get_result(c)
+        .optional()?;
+    Ok(r.map(|r| r.body))
+}
+
+/// Grava o rascunho; texto vazio apaga.
+pub fn set_draft(c: &mut SqliteConnection, chat: &str, body: &str, now_ms: i64) -> R<()> {
+    if body.trim().is_empty() {
+        diesel::sql_query("DELETE FROM drafts WHERE chat = ?")
+            .bind::<Text, _>(chat)
+            .execute(c)?;
+    } else {
+        diesel::sql_query(
+            "INSERT INTO drafts (chat, body, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT (chat) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at",
+        )
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(body)
+        .bind::<BigInt, _>(now_ms)
+        .execute(c)?;
+    }
     Ok(())
 }

@@ -1,7 +1,9 @@
 //! Conversão de mensagens, histórico e app-state do whatsapp-rust para [`SyncFact`]s (camada anti-corrupção).
 //! Funções puras: testáveis com protos montados à mão, sem rede.
 
-use ponte_core_domain::chat::{MessageKind, MessageRecord, Mute, SyncFact};
+use std::collections::{HashMap, HashSet};
+
+use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus, Mute, SyncFact};
 use wacore::proto_helpers::MessageExt;
 use waproto::whatsapp as wa;
 use whatsapp_rust::prelude::{Event, InboundMessage};
@@ -83,8 +85,16 @@ pub(crate) fn from_inbound(m: &InboundMessage) -> Vec<SyncFact> {
         ts_ms,
         kind,
         text,
-        chat,
+        chat: chat.clone(),
     })];
+    if info.source.is_from_me {
+        // Enviada por outro aparelho desta conta: o servidor já a aceitou.
+        out.push(SyncFact::Status {
+            chat,
+            id: info.id.to_string(),
+            status: MessageStatus::Sent,
+        });
+    }
     if !info.source.is_from_me && !info.push_name.is_empty() {
         out.push(SyncFact::PushName {
             jid: sender,
@@ -125,7 +135,11 @@ pub(crate) fn from_history_message(w: &wa::WebMessageInfo, chat: &str) -> Option
 pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
     let mut out = Vec::new();
     for c in &h.conversations {
-        let chat = strip_device(&c.id);
+        // Conversa endereçada pelo LID: usa o número quando o histórico o informa (uma conversa só por pessoa).
+        let chat = match (&c.pn_jid, c.id.ends_with("@lid")) {
+            (Some(pn), true) => strip_device(pn),
+            _ => strip_device(&c.id),
+        };
         let at = secs_to_ms(
             c.conversation_timestamp
                 .or(c.last_msg_timestamp)
@@ -189,6 +203,19 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                 .as_option()
                 .and_then(|w| from_history_message(w, &chat))
             {
+                if m.from_me
+                    && let Some(st) = hm
+                        .message
+                        .as_option()
+                        .and_then(|w| w.status)
+                        .and_then(history_status)
+                {
+                    out.push(SyncFact::Status {
+                        chat: m.chat.clone(),
+                        id: m.id.clone(),
+                        status: st,
+                    });
+                }
                 out.push(SyncFact::Message(m));
             }
         }
@@ -203,6 +230,132 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
         }
     }
     out
+}
+
+/// Estado de entrega gravado no histórico. `ERROR` fica sem estado (mostrado como enviada).
+fn history_status(s: wa::web_message_info::Status) -> Option<MessageStatus> {
+    use wa::web_message_info::Status as S;
+    Some(match s {
+        S::PENDING => MessageStatus::Pending,
+        S::SERVER_ACK => MessageStatus::Sent,
+        S::DELIVERY_ACK => MessageStatus::Delivered,
+        S::READ => MessageStatus::Read,
+        S::PLAYED => MessageStatus::Played,
+        _ => return None,
+    })
+}
+
+/// Mapeamentos LID → número que o próprio histórico traz.
+pub(crate) fn history_lid_map(h: &wa::HistorySync) -> HashMap<String, String> {
+    h.phone_number_to_lid_mappings
+        .iter()
+        .filter_map(|m| {
+            Some((
+                strip_device(m.lid_jid.as_deref()?),
+                strip_device(m.pn_jid.as_deref()?),
+            ))
+        })
+        .collect()
+}
+
+/// Recibo de uma mensagem enviada por esta conta → estado de entrega; `ReadSelf` (lida em outro aparelho desta
+/// conta) → conversa lida. Em grupos, o estado agregado depende da lista de participantes (Fase 8): por ora a
+/// mensagem de grupo fica em "enviada".
+pub(crate) fn receipt_facts(r: &whatsapp_rust::types::events::Receipt) -> Vec<SyncFact> {
+    use wacore::types::presence::ReceiptType as T;
+    let chat = strip_device(&r.source.chat.to_string());
+    let status = match r.r#type {
+        T::Delivered => MessageStatus::Delivered,
+        T::Read => MessageStatus::Read,
+        T::Played => MessageStatus::Played,
+        T::ReadSelf | T::PlayedSelf => {
+            return vec![SyncFact::MarkedRead {
+                chat,
+                read: true,
+                at_ms: r.timestamp.as_millis(),
+            }];
+        }
+        _ => return vec![],
+    };
+    if r.source.is_group {
+        return vec![];
+    }
+    r.message_ids
+        .iter()
+        .map(|id| SyncFact::Status {
+            chat: chat.clone(),
+            id: id.to_string(),
+            status,
+        })
+        .collect()
+}
+
+/// JIDs `@lid` citados nos fatos (conversa, autor, contato), para resolver o número antes de gravar.
+pub(crate) fn lid_jids(facts: &[SyncFact]) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for f in facts {
+        for_each_jid(f, |j| {
+            if j.ends_with("@lid") {
+                out.insert(j.to_owned());
+            }
+        });
+    }
+    out
+}
+
+/// Troca os JIDs `@lid` pelo número, quando conhecido: a mesma pessoa vira uma conversa só.
+pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>) {
+    if map.is_empty() {
+        return;
+    }
+    let sub = |j: &mut String| {
+        if let Some(pn) = map.get(j.as_str()) {
+            j.clone_from(pn);
+        }
+    };
+    for f in facts {
+        match f {
+            SyncFact::Message(m) => {
+                sub(&mut m.chat);
+                if let Some(s) = m.sender.as_mut() {
+                    sub(s);
+                }
+            }
+            SyncFact::ChatSeen { chat, .. }
+            | SyncFact::UnreadHint { chat, .. }
+            | SyncFact::Status { chat, .. }
+            | SyncFact::SendFailed { chat, .. }
+            | SyncFact::Pinned { chat, .. }
+            | SyncFact::Archived { chat, .. }
+            | SyncFact::Muted { chat, .. }
+            | SyncFact::MarkedRead { chat, .. }
+            | SyncFact::ChatDeleted { chat, .. }
+            | SyncFact::ChatCleared { chat, .. } => sub(chat),
+            SyncFact::ContactName { jid, .. } | SyncFact::PushName { jid, .. } => sub(jid),
+        }
+    }
+}
+
+fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
+    match f {
+        SyncFact::Message(m) => {
+            visit(&m.chat);
+            if let Some(s) = &m.sender {
+                visit(s);
+            }
+        }
+        SyncFact::ChatSeen { chat, .. }
+        | SyncFact::UnreadHint { chat, .. }
+        | SyncFact::Status { chat, .. }
+        | SyncFact::SendFailed { chat, .. }
+        | SyncFact::Pinned { chat, .. }
+        | SyncFact::Archived { chat, .. }
+        | SyncFact::Muted { chat, .. }
+        | SyncFact::MarkedRead { chat, .. }
+        | SyncFact::ChatDeleted { chat, .. }
+        | SyncFact::ChatCleared { chat, .. } => visit(chat),
+        SyncFact::ContactName { jid, .. } | SyncFact::PushName { jid, .. } => visit(jid),
+    }
 }
 
 /// Eventos de app-state (ações feitas no celular ou em outro dispositivo) → fatos.
@@ -352,5 +505,129 @@ mod tests {
             "5511@s.whatsapp.net"
         );
         assert_eq!(strip_device("120363@g.us"), "120363@g.us");
+    }
+
+    #[test]
+    fn history_lid_conversation_uses_phone_and_keeps_sent_status() {
+        let mut h = wa::HistorySync::default();
+        let mut c = wa::Conversation::default();
+        c.id = "100000012345678@lid".into();
+        c.pn_jid = Some("5511900000001@s.whatsapp.net".into());
+        c.conversation_timestamp = Some(1_700_000_000);
+        let mut hm = wa::HistorySyncMsg::default();
+        let mut w = wa::WebMessageInfo::default();
+        let mut key = wa::MessageKey::default();
+        key.id = Some("MINHA".into());
+        key.from_me = Some(true);
+        w.key = buffa::MessageField::some(key);
+        w.message = buffa::MessageField::some(text_msg("enviada"));
+        w.message_timestamp = Some(1_700_000_010);
+        w.status = Some(wa::web_message_info::Status::READ);
+        hm.message = buffa::MessageField::some(w);
+        c.messages.push(hm);
+        h.conversations.push(c);
+        let mut m = wa::PhoneNumberToLIDMapping::default();
+        m.lid_jid = Some("100000099999999@lid".into());
+        m.pn_jid = Some("5511900000002@s.whatsapp.net".into());
+        h.phone_number_to_lid_mappings.push(m);
+
+        let facts = history_facts(&h);
+        let chat = "5511900000001@s.whatsapp.net";
+        assert!(
+            facts
+                .iter()
+                .all(|f| !format!("{:?}", lid_jids(std::slice::from_ref(f))).contains("@lid")),
+            "nenhuma conversa fica no LID quando o número é conhecido"
+        );
+        assert!(facts.contains(&SyncFact::Status {
+            chat: chat.into(),
+            id: "MINHA".into(),
+            status: MessageStatus::Read,
+        }));
+        let map = history_lid_map(&h);
+        assert_eq!(
+            map.get("100000099999999@lid").map(String::as_str),
+            Some("5511900000002@s.whatsapp.net")
+        );
+    }
+
+    #[test]
+    fn lid_jids_are_rewritten_to_phone() {
+        let lid = "100000099999999@lid".to_owned();
+        let pn = "5511900000002@s.whatsapp.net".to_owned();
+        let mut facts = vec![
+            SyncFact::Message(MessageRecord {
+                chat: "120363000000000001@g.us".into(),
+                id: "G1".into(),
+                sender: Some(lid.clone()),
+                from_me: false,
+                ts_ms: 1,
+                kind: MessageKind::Text,
+                text: None,
+            }),
+            SyncFact::PushName {
+                jid: lid.clone(),
+                name: "Bia".into(),
+                at_ms: 1,
+            },
+        ];
+        assert_eq!(lid_jids(&facts), HashSet::from([lid.clone()]));
+        rewrite_jids(&mut facts, &HashMap::from([(lid, pn.clone())]));
+        assert!(
+            matches!(&facts[0], SyncFact::Message(m) if m.sender.as_deref() == Some(pn.as_str()))
+        );
+        assert!(matches!(&facts[1], SyncFact::PushName { jid, .. } if *jid == pn));
+    }
+
+    fn receipt(chat: &str, group: bool, t: wacore::types::presence::ReceiptType) -> Vec<SyncFact> {
+        let chat: whatsapp_rust::prelude::Jid = chat.parse().unwrap();
+        let r = whatsapp_rust::types::events::Receipt::builder()
+            .source(wacore::types::message::MessageSource {
+                chat: chat.clone(),
+                sender: chat,
+                is_group: group,
+                ..Default::default()
+            })
+            .message_ids(vec!["A1".into(), "A2".into()])
+            .timestamp(wacore::time::from_millis_or_now(1_700_000_000_000))
+            .r#type(t)
+            .offline(false)
+            .build();
+        receipt_facts(&r)
+    }
+
+    #[test]
+    fn receipts_become_delivery_status() {
+        use wacore::types::presence::ReceiptType as T;
+        let chat = "5511900000001@s.whatsapp.net";
+        assert_eq!(
+            receipt(chat, false, T::Read),
+            vec![
+                SyncFact::Status {
+                    chat: chat.into(),
+                    id: "A1".into(),
+                    status: MessageStatus::Read
+                },
+                SyncFact::Status {
+                    chat: chat.into(),
+                    id: "A2".into(),
+                    status: MessageStatus::Read
+                },
+            ]
+        );
+        assert_eq!(
+            receipt(chat, false, T::ReadSelf),
+            vec![SyncFact::MarkedRead {
+                chat: chat.into(),
+                read: true,
+                at_ms: 1_700_000_000_000
+            }],
+            "lida em outro aparelho desta conta"
+        );
+        assert!(
+            receipt("120363000000000001@g.us", true, T::Read).is_empty(),
+            "grupo: agregado depende dos participantes (Fase 8)"
+        );
+        assert!(receipt(chat, false, T::Retry).is_empty());
     }
 }

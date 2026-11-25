@@ -1,37 +1,105 @@
-// Histórico sincronizado de uma conversa (somente leitura nesta versão; envio e interações vêm na Fase 5).
-import { useCallback, useEffect, useState } from "react";
-import { Virtuoso } from "react-virtuoso";
+// Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatSummary, type MessageView } from "../../lib/ipc/bindings";
 import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
+import { activityLabel, useActivity } from "../../lib/activity";
 import { Avatar } from "./Avatar";
+import { Composer } from "./Composer";
+import { RichText } from "./RichText";
+import { StatusIcon } from "./StatusIcon";
 
 const PAGE = 60;
+
+/** A janela está visível e em foco: só então a leitura é confirmada (como no app oficial). */
+function windowActive() {
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
+function Bubble({ m, chat, onError }: { m: MessageView; chat: string; onError: (e: string) => void }) {
+  const [retrying, setRetrying] = useState(false);
+  async function retry() {
+    setRetrying(true);
+    try {
+      await commands.retrySend(chat, m.id);
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      setRetrying(false);
+    }
+  }
+  return (
+    <div className={`flex flex-col ${m.from_me ? "items-end" : "items-start"}`}>
+      <div className={`max-w-[70%] rounded-card px-3 py-1.5 text-sm ${m.from_me ? "bg-accent text-white" : "bg-surface"}`}>
+        {!m.from_me && m.sender_name && <div className="text-xs font-semibold text-accent">{m.sender_name}</div>}
+        {m.body ? <RichText text={m.body} /> : <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>}
+        <span className={`float-right ml-2 mt-1 inline-flex items-center gap-1 text-[10px] ${m.from_me ? "text-white/80" : "text-muted"}`}>
+          {formatMessageTime(m.ts_ms)}
+          {m.from_me && m.status && <StatusIcon status={m.status} failed={m.failed} onAccent />}
+        </span>
+      </div>
+      {m.failed && (
+        <button type="button" className="mt-0.5 text-xs text-danger underline disabled:opacity-50" disabled={retrying} onClick={() => void retry()}>
+          Não enviada. Tentar de novo
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function Conversation({ chat }: { chat: ChatSummary }) {
   const [msgs, setMsgs] = useState<MessageView[]>([]);
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [firstIndex, setFirstIndex] = useState(1_000_000);
+  const list = useRef<VirtuosoHandle>(null);
+  const lastMarked = useRef(0);
+  const activity = useActivity(chat.jid);
 
   const loadLatest = useCallback(() => {
     commands
       .chatMessages(chat.jid, null, PAGE)
       .then((m) => {
-        setMsgs(m as MessageView[]);
-        setHasMore((m as MessageView[]).length === PAGE);
+        const page = m as MessageView[];
+        // Página incompleta = não há mais nada antes: substitui tudo (inclusive depois de "limpar conversa").
+        // Página cheia: mantém as mais antigas já carregadas pela rolagem e troca só a parte mais nova.
+        setMsgs((old) => {
+          if (page.length < PAGE) return page;
+          const oldestNew = page[0]?.ts_ms ?? 0;
+          return [...old.filter((x) => (x.ts_ms ?? 0) < oldestNew), ...page];
+        });
+        setHasMore((h) => h && page.length === PAGE);
       })
       .catch((e: unknown) => setError(String(e)));
   }, [chat.jid]);
 
   useEffect(() => {
     setMsgs([]);
+    setHasMore(true);
     setFirstIndex(1_000_000);
+    lastMarked.current = 0;
     loadLatest();
     const un = events.chatsChangedEvent.listen(() => loadLatest());
     return () => {
       void un.then((f) => f());
     };
   }, [loadLatest]);
+
+  // Confirmação de leitura (B05, C13): ao abrir, quando chega mensagem nova com a janela em foco, e ao voltar
+  // o foco para a janela.
+  const markRead = useCallback(() => {
+    const newestIncoming = msgs.reduce((t, m) => (!m.from_me && (m.ts_ms ?? 0) > t ? (m.ts_ms ?? 0) : t), 0);
+    const pending = newestIncoming > lastMarked.current || (lastMarked.current === 0 && (chat.unread > 0 || chat.marked_unread));
+    if (!pending || !windowActive()) return;
+    lastMarked.current = Math.max(newestIncoming, 1);
+    void commands.markChatRead(chat.jid).catch((e: unknown) => setError(String(e)));
+  }, [msgs, chat.jid, chat.unread, chat.marked_unread]);
+
+  useEffect(() => {
+    markRead();
+    window.addEventListener("focus", markRead);
+    return () => window.removeEventListener("focus", markRead);
+  }, [markRead]);
 
   async function loadOlder() {
     if (!hasMore || msgs.length === 0) return;
@@ -45,13 +113,21 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-3 border-b border-border px-4 py-2">
         <Avatar id={chat.jid} name={chat.title} size={36} />
-        <h2 className="m-0 truncate text-base font-semibold">{chat.title}</h2>
+        <div className="min-w-0">
+          <h2 className="m-0 truncate text-base font-semibold">{chat.title}</h2>
+          {activity && <p className="m-0 text-xs text-accent">{activityLabel(activity)}</p>}
+        </div>
       </header>
-      {error && <p className="px-4 text-sm text-danger">{error}</p>}
+      {error && (
+        <p className="m-0 px-4 py-1 text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
       {msgs.length === 0 && !error ? (
-        <p className="flex-1 px-4 py-6 text-center text-sm text-muted">Nenhuma mensagem sincronizada nesta conversa.</p>
+        <p className="flex-1 px-4 py-6 text-center text-sm text-muted">Nenhuma mensagem nesta conversa ainda.</p>
       ) : (
         <Virtuoso
+          ref={list}
           className="flex-1"
           data={msgs}
           firstItemIndex={firstIndex}
@@ -70,21 +146,13 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
                     <span className="rounded-full bg-surface px-3 py-1">{formatDayLabel(m.ts_ms)}</span>
                   </div>
                 )}
-                <div className={`flex ${m.from_me ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[70%] rounded-card px-3 py-1.5 text-sm ${m.from_me ? "bg-accent text-white" : "bg-surface"}`}>
-                    {!m.from_me && m.sender_name && <div className="text-xs font-semibold text-accent">{m.sender_name}</div>}
-                    <span className="whitespace-pre-wrap break-words">{m.body ?? <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>}</span>
-                    <span className={`ml-2 align-bottom text-[10px] ${m.from_me ? "text-white/80" : "text-muted"}`}>{formatMessageTime(m.ts_ms)}</span>
-                  </div>
-                </div>
+                <Bubble m={m} chat={chat.jid} onError={setError} />
               </div>
             );
           }}
         />
       )}
-      <footer className="border-t border-border px-4 py-2 text-center text-xs text-muted">
-        Histórico sincronizado do celular. O envio de mensagens chega na próxima versão.
-      </footer>
+      <Composer chat={chat.jid} onSent={() => list.current?.scrollToIndex({ index: "LAST", behavior: "smooth" })} />
     </div>
   );
 }
