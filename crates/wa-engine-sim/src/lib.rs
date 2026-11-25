@@ -9,9 +9,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use ponte_core_domain::chat::{Activity, ChatAction, MessageStatus, SyncFact};
+use ponte_core_domain::chat::{
+    Activity, ChatAction, MessageAction, MessageStatus, Quote, SyncFact,
+};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
-use ponte_wa_adapter::{EngineError, ReadMark, SyncSink, WaEngine, facts_for_action, now_ms};
+use ponte_wa_adapter::{
+    EngineError, MsgRef, ReadMark, SyncSink, WaEngine, fact_for_message_action, facts_for_action,
+    now_ms,
+};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
@@ -135,6 +140,7 @@ pub mod synthetic {
             }
             for k in 0..4i64 {
                 out.push(SyncFact::Message(MessageRecord {
+                    quoted: None,
                     chat: chat.clone(),
                     id: format!("SIM{i}-{k}"),
                     sender: None,
@@ -390,7 +396,13 @@ impl WaEngine for SimulatedEngine {
         Ok(format!("SIM{:012X}{n:06X}", now_ms()))
     }
 
-    async fn send_text(&self, chat: &str, id: &str, _text: &str) -> Result<(), EngineError> {
+    async fn send_text(
+        &self,
+        chat: &str,
+        id: &str,
+        _text: &str,
+        _quote: Option<&Quote>,
+    ) -> Result<(), EngineError> {
         if !chat.contains('@') {
             return Err(EngineError::InvalidChat);
         }
@@ -432,6 +444,29 @@ impl WaEngine for SimulatedEngine {
                 }
             }
         });
+        Ok(())
+    }
+
+    async fn message_action(
+        &self,
+        chat: &str,
+        target: &MsgRef,
+        action: &MessageAction,
+    ) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        let sink = self
+            .sink
+            .clone()
+            .ok_or_else(|| EngineError::Sink("sem banco local".into()))?;
+        let fact = fact_for_message_action(chat, target, action, now_ms());
+        tokio::task::spawn_blocking(move || sink.apply(vec![fact]))
+            .await
+            .map_err(|e| EngineError::Sink(e.to_string()))?
+            .map_err(EngineError::Sink)?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
         Ok(())
     }
 

@@ -38,7 +38,7 @@ fn shown(c: &mut SqliteConnection, id: &str) -> (Option<MessageStatus>, bool) {
 #[test]
 fn enqueued_message_is_pending_until_server_confirms() {
     let mut c = db();
-    enqueue_text(&mut c, A, "ID1", "olá", 1_000).unwrap();
+    enqueue_text(&mut c, A, "ID1", "olá", None, 1_000).unwrap();
     assert_eq!(shown(&mut c, "ID1"), (Some(MessageStatus::Pending), false));
     let due = due_outbox(&mut c, 1_000, 10).unwrap();
     assert_eq!(due.len(), 1);
@@ -79,6 +79,7 @@ fn receipt_before_message_is_kept() {
     apply(
         &mut c,
         &[SyncFact::Message(MessageRecord {
+            quoted: None,
             chat: A.into(),
             id: "X".into(),
             sender: None,
@@ -95,7 +96,7 @@ fn receipt_before_message_is_kept() {
 #[test]
 fn give_up_shows_failed_and_retry_requeues_with_same_id() {
     let mut c = db();
-    enqueue_text(&mut c, A, "ID2", "oi", 1_000).unwrap();
+    enqueue_text(&mut c, A, "ID2", "oi", None, 1_000).unwrap();
     outbox_give_up(&mut c, A, "ID2", 2_000).unwrap();
     assert!(due_outbox(&mut c, i64::MAX, 10).unwrap().is_empty());
     assert_eq!(shown(&mut c, "ID2"), (Some(MessageStatus::Pending), true));
@@ -117,7 +118,7 @@ fn give_up_shows_failed_and_retry_requeues_with_same_id() {
 #[test]
 fn deleted_message_leaves_the_queue() {
     let mut c = db();
-    enqueue_text(&mut c, A, "ID3", "apagar", 1_000).unwrap();
+    enqueue_text(&mut c, A, "ID3", "apagar", None, 1_000).unwrap();
     apply(
         &mut c,
         &[SyncFact::ChatCleared {
@@ -134,6 +135,7 @@ fn unread_incoming_lists_received_after_last_read() {
     let mut c = db();
     let m = |id: &str, from_me: bool, ts: i64| {
         SyncFact::Message(MessageRecord {
+            quoted: None,
             chat: A.into(),
             id: id.into(),
             sender: None,

@@ -47,13 +47,13 @@ Interface existente não conta como concluído.
 | B02 | Fixar conversa | Até 3 fixadas no topo, sincronizado | ✅ | ✅ `PinUpdate` + ação | — | B01 | Fixar no app reflete no celular e vice-versa | 🟨 implementado (Fase 4); validação real na Fase 15 |
 | B03 | Arquivar | Arquivar/desarquivar; opção "manter arquivadas" | ✅ | ✅ `ArchiveUpdate`, `UnarchiveChatsSettingUpdate` | Tela "Arquivadas" | B01 | Sincroniza nos dois sentidos | 🟨 implementado (Fase 4); "manter arquivadas" na Fase 11; validação real na Fase 15 |
 | B04 | Silenciar conversa | 8 h / 1 semana / sempre | ✅ | ✅ `MuteUpdate` | Supressão de notificação/badge | M01 | Conversa silenciada não notifica; expira no prazo | 🟨 implementado (Fase 4); supressão de notificação na Fase 7; validação real na Fase 15 |
-| B05 | Marcar como lida/não lida | Manualmente e ao abrir | ✅ | ✅ `MarkChatAsReadUpdate` | Respeitar confirmação de leitura (K04) | C13 | Estado igual em todos os dispositivos | 🟨 implementado (Fase 4); marcar ao abrir na Fase 5; validação real na Fase 15 |
+| B05 | Marcar como lida/não lida | Manualmente e ao abrir | ✅ | ✅ `MarkChatAsReadUpdate` | Respeitar confirmação de leitura (K04) | C13 | Estado igual em todos os dispositivos | 🟨 implementado (Fase 4); marcar ao abrir com confirmação de leitura (Fase 5); validação real na Fase 15 |
 | B06 | Apagar / limpar conversa | Apagar conversa ou só mensagens (manter favoritas opcional) | ✅ | ✅ `DeleteChatUpdate`, `ClearChatUpdate` | Limpeza de mídia associada | D16 | Sincroniza; mídia removida do disco | 🟨 implementado (Fase 4); limpeza de mídia na Fase 6; validação real na Fase 15 |
 | B07 | Filtros | Tudo · Não lidas · Favoritos · Grupos | ✅ | 🧩 (dados locais) | Consultas indexadas | B01, B09 | Troca de filtro < 50 ms | 🟨 Tudo/Não lidas/Grupos (Fase 4); Favoritos depende de B09 |
 | B08 | Listas personalizadas | Criar listas próprias de conversas | 🔎 | ? | Depende de existir sincronização no protocolo | B07 | Confirmar oficial + protocolo | ⬜ |
 | B09 | Favoritos | Contatos/grupos favoritos | ✅ | ✅ `FavoritesUpdate` | — | B07 | Sincroniza | ⬜ |
 | B10 | Conversas trancadas | Pasta de conversas trancadas com código secreto | 🔎 | ✅ `LockChatUpdate` (estado) | Desbloqueio com código secreto | K10 | Confirmar comportamento no desktop | ⬜ |
-| B11 | Rascunhos | Texto não enviado preservado por conversa | ✅ | 🧩 | Persistência local | C01 | Rascunho sobrevive a reinício | ⬜ |
+| B11 | Rascunhos | Texto não enviado preservado por conversa | ✅ | 🧩 | Persistência local | C01 | Rascunho sobrevive a reinício | 🟨 rascunho por conversa, sobrevive a reinício (Fase 5) |
 | B12 | Mensagem para si mesmo | Conversa com o próprio número | ✅ | ✅ | Destaque na lista | C01 | Envio e sync com celular | ⬜ |
 | B13 | Nova conversa | Por contato, número ou grupo | ✅ | ✅ `is_on_whatsapp` | Diálogo de nova conversa | E02 | Número sem WhatsApp → aviso | ⬜ |
 
@@ -61,20 +61,20 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| C01 | Enviar/receber texto | Tempo real, ordem correta, sem duplicação | ✅ | ✅ | Fila de saída persistente, idempotência por (chat, remetente, id) | S, store | p95 de entrega < 1 s na mesma rede; 0 duplicatas em 10 000 msgs de teste | ⬜ |
-| C02 | Formatação de texto | `*negrito*` `_itálico_` `~tachado~` ` ```mono``` `, código inline, listas, citação `>` | ✅ | 🧩 (texto puro) | Parser/renderizador e atalhos no compositor | Compositor | Render idêntico ao oficial nos casos de teste | ⬜ |
-| C03 | Responder (citar) | Responder mensagem específica; clicar pula para a original | ✅ | ✅ (contextInfo) | Navegação até a mensagem citada, carregando histórico | C33 | Citação mostra autor, prévia e mídia | ⬜ |
+| C01 | Enviar/receber texto | Tempo real, ordem correta, sem duplicação | ✅ | ✅ | Fila de saída persistente, idempotência por (chat, remetente, id) | S, store | p95 de entrega < 1 s na mesma rede; 0 duplicatas em 10 000 msgs de teste | 🟨 fila de saída idempotente; 10 000 msgs com quedas: 0 perdas/0 duplicatas (Fase 5); validação real na Fase 15 |
+| C02 | Formatação de texto | `*negrito*` `_itálico_` `~tachado~` ` ```mono``` `, código inline, listas, citação `>` | ✅ | 🧩 (texto puro) | Parser/renderizador e atalhos no compositor | Compositor | Render idêntico ao oficial nos casos de teste | 🟨 negrito, itálico, tachado, código, listas, citação (Fase 5); validação real na Fase 15 |
+| C03 | Responder (citar) | Responder mensagem específica; clicar pula para a original | ✅ | ✅ (contextInfo) | Navegação até a mensagem citada, carregando histórico | C33 | Citação mostra autor, prévia e mídia | 🟨 responder com citação (Fase 5); falta pular até a original (C33) |
 | C04 | Responder em privado | A partir de grupo, responder no privado | ✅ | ✅ | Ação no menu | C03 | — | ⬜ |
 | C05 | Encaminhar | Para várias conversas; rótulo "Encaminhada"/"Encaminhada com frequência" | ✅ | ✅ | Diálogo multi-seleção, limite oficial de destinos | C01 | Encaminhamento de mídia sem novo download | ⬜ |
-| C06 | Editar mensagem | Dentro do prazo oficial (~15 min); rótulo "Editada" | ✅ | ✅ | Bloquear fora do prazo | C01 | Edição aparece no celular; recebidas atualizam no lugar | ⬜ |
-| C07 | Apagar para mim | Remove localmente e sincroniza | ✅ | ✅ | — | B06 | Sincroniza | ⬜ |
-| C08 | Apagar para todos | Dentro do prazo; admin apaga em grupo | ✅ | ✅ (revoke) | "Mensagem apagada" | F04 | Prazo e permissão respeitados | ⬜ |
-| C09 | Reações | Reagir, trocar, remover; ver quem reagiu | ✅ | ✅ | Picker rápido + completo | C30 | Reação chega antes da mensagem original → aplicada depois | ⬜ |
+| C06 | Editar mensagem | Dentro do prazo oficial (~15 min); rótulo "Editada" | ✅ | ✅ | Bloquear fora do prazo | C01 | Edição aparece no celular; recebidas atualizam no lugar | 🟨 editar em 15 min, "Editada" (Fase 5); validação real na Fase 15 |
+| C07 | Apagar para mim | Remove localmente e sincroniza | ✅ | ✅ | — | B06 | Sincroniza | 🟨 apagar para mim, não volta pelo histórico (Fase 5) |
+| C08 | Apagar para todos | Dentro do prazo; admin apaga em grupo | ✅ | ✅ (revoke) | "Mensagem apagada" | F04 | Prazo e permissão respeitados | 🟨 apagar para todos em 2 dias, conteúdo sai do disco (Fase 5); admin em grupo na Fase 8 |
+| C09 | Reações | Reagir, trocar, remover; ver quem reagiu | ✅ | ✅ | Picker rápido + completo | C30 | Reação chega antes da mensagem original → aplicada depois | 🟨 reagir, trocar, remover, contagem (Fase 5); falta "quem reagiu" e picker completo |
 | C10 | Menções | `@contato` em grupos; destaque e notificação | ✅ | ✅ | Autocompletar no compositor | F09 | Menção notifica mesmo com grupo silenciado (comportamento oficial) | ⬜ |
 | C11 | Fixar mensagem | 24 h / 7 dias / 30 dias; barra de fixadas | ✅ | ✅ | Barra no topo da conversa | C01 | Expiração correta; permissões de grupo | ⬜ |
-| C12 | Mensagens favoritas | Marcar estrela; tela de favoritas | ✅ | ✅ `StarUpdate` | Tela global e por conversa | store | Sincroniza | ⬜ |
-| C13 | Recibos | Enviado ✓, entregue ✓✓, lido (azul), reproduzido; "Dados da mensagem" com lido por em grupos | ✅ | ✅ (read/delivery/played) | Tela de dados da mensagem | K04 | Estados corretos em 1:1 e grupo | ⬜ |
-| C14 | Digitando / gravando | Indicadores enviados e recebidos | ✅ | ✅ `ChatPresence` | Debounce de envio | C01 | Some após inatividade | ⬜ |
+| C12 | Mensagens favoritas | Marcar estrela; tela de favoritas | ✅ | ✅ `StarUpdate` | Tela global e por conversa | store | Sincroniza | 🟨 favoritar/desfavoritar sincronizado (Fase 5); falta a tela de favoritas |
+| C13 | Recibos | Enviado ✓, entregue ✓✓, lido (azul), reproduzido; "Dados da mensagem" com lido por em grupos | ✅ | ✅ (read/delivery/played) | Tela de dados da mensagem | K04 | Estados corretos em 1:1 e grupo | 🟨 relógio/✓/✓✓/lida em 1:1 (Fase 5); grupo e "Dados da mensagem" na Fase 8 |
+| C14 | Digitando / gravando | Indicadores enviados e recebidos | ✅ | ✅ `ChatPresence` | Debounce de envio | C01 | Some após inatividade | 🟨 digitando/gravando enviado e recebido (Fase 5) |
 | C15 | Mensagens temporárias | 24 h / 7 d / 90 d por conversa; padrão global | ✅ | ✅ `DisappearingModeChanged` | Expiração local agendada | K08 | Mensagem some no prazo; mídia apagada | ⬜ |
 | C16 | Visualização única | Oficial: no desktop **não abre** (mostra aviso para abrir no celular) | ⚠️ 🔎 | ✅ (recebe) | Placeholder fiel ao oficial; nunca persistir o conteúdo | D | Conteúdo nunca gravado em disco | ⬜ |
 | C17 | Enquetes | Criar, votar, ver resultados e votantes | ✅ | ✅ (criar, votar, decifrar; quiz) | UI de enquete | C01 | Voto sincroniza com celular | ⬜ |

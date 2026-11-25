@@ -11,7 +11,7 @@ pub mod real;
 pub mod testing;
 
 use async_trait::async_trait;
-use ponte_core_domain::chat::{Activity, ChatAction, SyncFact};
+use ponte_core_domain::chat::{Activity, ChatAction, MessageAction, Quote, SyncFact};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
 use tokio::sync::broadcast;
 
@@ -69,11 +69,75 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn new_message_id(&self) -> Result<String, EngineError>;
     /// Envia um texto com o id dado (C01). `Ok` significa que a mensagem saiu para o servidor; a confirmação
     /// chega depois como `SyncFact::Status` pelo [`SyncSink`]. Sem conexão: [`EngineError::Offline`].
-    async fn send_text(&self, chat: &str, id: &str, text: &str) -> Result<(), EngineError>;
+    /// `quote`: a mensagem respondida (C03), quando for uma resposta.
+    async fn send_text(
+        &self,
+        chat: &str,
+        id: &str,
+        text: &str,
+        quote: Option<&Quote>,
+    ) -> Result<(), EngineError>;
+    /// Reagir, editar, apagar ou favoritar uma mensagem. Vai para o WhatsApp e, aceito, é aplicado no banco local.
+    async fn message_action(
+        &self,
+        chat: &str,
+        target: &MsgRef,
+        action: &MessageAction,
+    ) -> Result<(), EngineError>;
     /// Confirma a leitura das mensagens recebidas (C13, B05). `sender` é o autor, em grupos.
     async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError>;
     /// Avisa que esta conta está digitando, gravando ou parou (C14).
     async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError>;
+}
+
+/// Mensagem sobre a qual se age: id, se é desta conta e o autor (em grupos).
+#[derive(Clone, PartialEq, Eq)]
+pub struct MsgRef {
+    pub id: String,
+    pub from_me: bool,
+    pub sender: Option<String>,
+    pub ts_ms: i64,
+}
+
+impl std::fmt::Debug for MsgRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MsgRef")
+            .field("from_me", &self.from_me)
+            .finish()
+    }
+}
+
+/// Fato local de uma ação sobre mensagem já aceita pelo WhatsApp (a própria ação não volta como evento).
+pub fn fact_for_message_action(
+    chat: &str,
+    target: &MsgRef,
+    action: &MessageAction,
+    at_ms: i64,
+) -> SyncFact {
+    let (chat, id) = (chat.to_owned(), target.id.clone());
+    match action {
+        MessageAction::React { emoji } => SyncFact::Reaction {
+            chat,
+            target_id: id,
+            reactor: "me".into(),
+            emoji: Some(emoji.clone()).filter(|e| !e.is_empty()),
+            at_ms,
+        },
+        MessageAction::Edit { text } => SyncFact::Edited {
+            chat,
+            id,
+            text: text.clone(),
+            at_ms,
+        },
+        MessageAction::Revoke => SyncFact::Revoked { chat, id, at_ms },
+        MessageAction::DeleteForMe => SyncFact::DeletedForMe { chat, id, at_ms },
+        MessageAction::Star { starred } => SyncFact::Starred {
+            chat,
+            id,
+            starred: *starred,
+            at_ms,
+        },
+    }
 }
 
 /// Mensagem recebida a confirmar como lida.

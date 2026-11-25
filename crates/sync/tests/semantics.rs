@@ -19,6 +19,7 @@ const G: &str = "120363000000000001@g.us";
 
 fn msg(chat: &str, id: &str, from_me: bool, ts: i64, text: &str) -> SyncFact {
     SyncFact::Message(MessageRecord {
+        quoted: None,
         chat: chat.into(),
         id: id.into(),
         sender: None,

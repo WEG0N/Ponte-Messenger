@@ -63,6 +63,7 @@ fn list_5000_chats() {
         });
         for m in 0..PER_CHAT {
             facts.push(SyncFact::Message(MessageRecord {
+                quoted: None,
                 chat: jid(i),
                 id: format!("M{i}-{m}"),
                 sender: None,

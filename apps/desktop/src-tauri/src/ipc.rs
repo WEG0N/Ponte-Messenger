@@ -4,7 +4,7 @@
 //! Comandos são assíncronos: rodam no runtime do Tokio, nunca na thread principal da janela.
 
 use ponte_core_domain::ConnectionState;
-use ponte_core_domain::chat::{Activity, ChatAction, SyncFact};
+use ponte_core_domain::chat::{Activity, ChatAction, MessageAction, MessageKind, Quote, SyncFact};
 use ponte_sync::{ChatFilter, ChatList, ContactView, MessageView};
 use ponte_wa_adapter::{EngineError, ReadMark, WaEngine, now_ms};
 use serde::{Deserialize, Serialize};
@@ -270,6 +270,7 @@ async fn send_text(
     core: State<'_, Core>,
     jid: String,
     text: String,
+    reply_to: Option<String>,
 ) -> Result<String, String> {
     let body = text.trim_end().to_owned();
     if body.trim().is_empty() {
@@ -290,13 +291,102 @@ async fn send_text(
         .map_err(|e| e.to_string())?;
     let (j, i) = (jid.clone(), id.clone());
     with_db(&core, move |c| {
-        ponte_sync::enqueue_text(c, &j, &i, &body, now_ms())?;
+        // Resposta (C03): a citada leva id, autor e uma prévia curta do texto atual.
+        let quote = match reply_to {
+            Some(rid) => ponte_sync::message_target(c, &j, &rid)?
+                .filter(|t| !t.revoked)
+                .map(|t| Quote {
+                    id: t.id,
+                    sender: t.sender,
+                    from_me: t.from_me,
+                    preview: t.body.map(|b| b.chars().take(200).collect()),
+                }),
+            None => None,
+        };
+        ponte_sync::enqueue_text(c, &j, &i, &body, quote, now_ms())?;
         ponte_sync::set_draft(c, &j, "", now_ms())
     })
     .await?;
     core.outbox_wake.notify_one();
     let _ = crate::ipc::ChatsChangedEvent.emit(&app);
     Ok(id)
+}
+
+/// Prazo do WhatsApp para editar uma mensagem própria.
+pub const EDIT_WINDOW_MS: i64 = 15 * 60 * 1000;
+/// Prazo para apagar para todos (mensagem própria).
+pub const REVOKE_WINDOW_MS: i64 = 2 * 24 * 60 * 60 * 1000;
+
+/// Regras do app oficial para cada ação; `Err` com o motivo, em português, para a interface.
+pub fn check_message_action(
+    t: &ponte_sync::MessageTarget,
+    pending: bool,
+    action: &MessageAction,
+    now: i64,
+) -> Result<(), String> {
+    if t.revoked && *action != MessageAction::DeleteForMe {
+        return Err("esta mensagem foi apagada".into());
+    }
+    if pending && *action != MessageAction::DeleteForMe {
+        return Err("esta mensagem ainda não foi enviada".into());
+    }
+    match action {
+        MessageAction::Edit { text } => {
+            if !t.from_me || t.kind != MessageKind::Text {
+                return Err("só dá para editar mensagens de texto suas".into());
+            }
+            if now - t.ts_ms > EDIT_WINDOW_MS {
+                return Err("o prazo para editar (15 minutos) já passou".into());
+            }
+            if text.trim().is_empty() || text.chars().count() > MAX_TEXT_CHARS {
+                return Err("texto inválido".into());
+            }
+        }
+        MessageAction::Revoke => {
+            if !t.from_me {
+                return Err("só dá para apagar para todos as mensagens suas".into());
+            }
+            if now - t.ts_ms > REVOKE_WINDOW_MS {
+                return Err("o prazo para apagar para todos (2 dias) já passou".into());
+            }
+        }
+        MessageAction::React { emoji } if emoji.chars().count() > 16 => {
+            return Err("reação inválida".into());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Reagir, editar, apagar ou favoritar uma mensagem (C06–C09, C12).
+#[tauri::command]
+#[specta::specta]
+async fn message_action(
+    core: State<'_, Core>,
+    jid: String,
+    id: String,
+    action: MessageAction,
+) -> Result<(), String> {
+    let (j, i) = (jid.clone(), id.clone());
+    let (target, pending) = with_db(&core, move |c| {
+        let t = ponte_sync::message_target(c, &j, &i)?;
+        let pending = ponte_sync::is_pending(c, &j, &i)?;
+        Ok((t, pending))
+    })
+    .await?;
+    let t = target.ok_or("mensagem não encontrada")?;
+    check_message_action(&t, pending, &action, now_ms())?;
+    let target = ponte_wa_adapter::MsgRef {
+        id: t.id,
+        from_me: t.from_me,
+        sender: t.sender,
+        ts_ms: t.ts_ms,
+    };
+    engine(&core)
+        .await?
+        .message_action(&jid, &target, &action)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// "Tentar de novo" numa mensagem que não foi enviada: volta para a fila com o mesmo id.
@@ -468,6 +558,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             chat_action,
             send_text,
             retry_send,
+            message_action,
             mark_chat_read,
             set_activity,
             get_draft,
@@ -527,6 +618,7 @@ mod tests {
             "chatsChangedEvent",
             "sendText",
             "retrySend",
+            "messageAction",
             "markChatRead",
             "setActivity",
             "getDraft",
@@ -541,6 +633,39 @@ mod tests {
         ] {
             assert!(ts.contains(needle), "bindings sem {needle}");
         }
+    }
+
+    #[test]
+    fn message_action_rules() {
+        use super::*;
+        let now = 10 * 60 * 60 * 1000;
+        let t = |from_me: bool, age: i64| ponte_sync::MessageTarget {
+            id: "X".into(),
+            from_me,
+            sender: None,
+            ts_ms: now - age,
+            kind: MessageKind::Text,
+            body: Some("oi".into()),
+            revoked: false,
+        };
+        let edit = MessageAction::Edit {
+            text: "novo".into(),
+        };
+        assert!(check_message_action(&t(true, 60_000), false, &edit, now).is_ok());
+        assert!(check_message_action(&t(true, EDIT_WINDOW_MS + 1), false, &edit, now).is_err());
+        assert!(check_message_action(&t(false, 1), false, &edit, now).is_err());
+        assert!(
+            check_message_action(&t(true, 1), true, &edit, now).is_err(),
+            "pendente"
+        );
+        assert!(check_message_action(&t(true, 1), false, &MessageAction::Revoke, now).is_ok());
+        assert!(check_message_action(&t(false, 1), false, &MessageAction::Revoke, now).is_err());
+        let star = MessageAction::Star { starred: true };
+        assert!(check_message_action(&t(false, 9_000_000), false, &star, now).is_ok());
+        let mut gone = t(true, 1);
+        gone.revoked = true;
+        assert!(check_message_action(&gone, false, &star, now).is_err());
+        assert!(check_message_action(&gone, false, &MessageAction::DeleteForMe, now).is_ok());
     }
 
     #[test]

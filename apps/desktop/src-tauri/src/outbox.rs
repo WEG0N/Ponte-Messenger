@@ -76,7 +76,9 @@ async fn drain(db: &AppDb, engine: &Arc<dyn WaEngine>, changed: &Arc<dyn Fn() + 
         for it in items {
             let attempts = it.attempts + 1;
             let (chat, id) = (it.chat.clone(), it.id.clone());
-            let r = engine.send_text(&it.chat, &it.id, &it.body).await;
+            let r = engine
+                .send_text(&it.chat, &it.id, &it.body, it.quote.as_ref())
+                .await;
             let now = now_ms();
             let step = match r {
                 Ok(()) => Step::Reschedule(now + ACK_WAIT_MS),
@@ -203,7 +205,7 @@ mod tests {
             let chat = chats[i % chats.len()];
             let (db2, id2) = (db.clone(), id.clone());
             blocking(&db2, move |c| {
-                ponte_sync::enqueue_text(c, chat, &id2, &format!("mensagem {i}"), now_ms())
+                ponte_sync::enqueue_text(c, chat, &id2, &format!("mensagem {i}"), None, now_ms())
             })
             .await
             .unwrap();
@@ -306,7 +308,7 @@ mod tests {
         let chat = "5500900000001@s.whatsapp.net";
         let id2 = id.clone();
         blocking(&db, move |c| {
-            ponte_sync::enqueue_text(c, chat, &id2, "oi", 1)
+            ponte_sync::enqueue_text(c, chat, &id2, "oi", None, 1)
         })
         .await
         .unwrap();

@@ -4,64 +4,15 @@ import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatSummary, type MessageView } from "../../lib/ipc/bindings";
 import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { activityLabel, useActivity } from "../../lib/activity";
-import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
+import { Bubble } from "./Bubble";
 import { Composer } from "./Composer";
-import { RichText } from "./RichText";
-import { StatusIcon } from "./StatusIcon";
 
 const PAGE = 60;
 
 /** A janela está visível e em foco: só então a leitura é confirmada (como no app oficial). */
 function windowActive() {
   return document.visibilityState === "visible" && document.hasFocus();
-}
-
-function Bubble({ m, chat, onError }: { m: MessageView; chat: string; onError: (e: string) => void }) {
-  const [retrying, setRetrying] = useState(false);
-  async function retry() {
-    setRetrying(true);
-    try {
-      await commands.retrySend(chat, m.id);
-    } catch (e) {
-      onError(String(e));
-    } finally {
-      setRetrying(false);
-    }
-  }
-  return (
-    <div className={`flex flex-col ${m.from_me ? "items-end" : "items-start"}`}>
-      <div
-        className={`max-w-[min(68%,560px)] px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] ${
-          m.from_me
-            ? "rounded-bubble rounded-br-md bg-bubble-out text-bubble-out-text"
-            : "rounded-bubble rounded-bl-md bg-bubble-in text-bubble-in-text"
-        }`}
-      >
-        {!m.from_me && m.sender_name && <div className="mb-0.5 text-xs font-semibold text-accent">{m.sender_name}</div>}
-        {m.body ? <RichText text={m.body} /> : <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>}
-        <span
-          className={`float-right ml-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] ${
-            m.from_me ? "text-bubble-out-meta" : "text-muted"
-          }`}
-        >
-          {formatMessageTime(m.ts_ms)}
-          {m.from_me && m.status && <StatusIcon status={m.status} failed={m.failed} onOut />}
-        </span>
-      </div>
-      {m.failed && (
-        <button
-          type="button"
-          className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-danger hover:bg-danger/10 disabled:opacity-50"
-          disabled={retrying}
-          onClick={() => void retry()}
-        >
-          <Icon name="refresh" size={13} />
-          Não enviada. Tentar de novo
-        </button>
-      )}
-    </div>
-  );
 }
 
 export function Conversation({ chat }: { chat: ChatSummary }) {
@@ -72,6 +23,8 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
   const list = useRef<VirtuosoHandle>(null);
   const lastMarked = useRef(0);
   const activity = useActivity(chat.jid);
+  const [replyTo, setReplyTo] = useState<MessageView | null>(null);
+  const [editing, setEditing] = useState<MessageView | null>(null);
 
   const loadLatest = useCallback(() => {
     commands
@@ -169,13 +122,39 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
                     </span>
                   </div>
                 )}
-                <Bubble m={m} chat={chat.jid} onError={setError} />
+                <Bubble
+                  m={m}
+                  chat={chat.jid}
+                  onError={setError}
+                  onReply={(x) => {
+                    setEditing(null);
+                    setReplyTo(x);
+                  }}
+                  onEdit={(x) => {
+                    setReplyTo(null);
+                    setEditing(x);
+                  }}
+                />
               </div>
             );
           }}
         />
       )}
-      <Composer chat={chat.jid} onSent={() => list.current?.scrollToIndex({ index: "LAST", behavior: "smooth" })} />
+      <Composer
+        chat={chat.jid}
+        replyTo={replyTo}
+        editing={editing}
+        onCancel={() => {
+          setReplyTo(null);
+          setEditing(null);
+        }}
+        onSent={() => {
+          const wasEditing = editing != null;
+          setReplyTo(null);
+          setEditing(null);
+          if (!wasEditing) list.current?.scrollToIndex({ index: "LAST", behavior: "smooth" });
+        }}
+      />
     </div>
   );
 }

@@ -10,7 +10,7 @@ use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
 use diesel::sql_types::{BigInt, Integer, Nullable, Text};
 use ponte_core_domain::chat::{
-    ChatKind, MessageKind, MessageRecord, MessageStatus, Mute, SyncFact,
+    ChatKind, MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact,
 };
 use serde::{Deserialize, Serialize};
 
@@ -132,6 +132,117 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<BigInt, _>(i64::from(*failed))
             .execute(c)?;
         }
+        SyncFact::Reaction {
+            chat,
+            target_id,
+            reactor,
+            emoji,
+            at_ms,
+        } => {
+            if gone(c, chat, target_id)? {
+                return Ok(());
+            }
+            let emoji = emoji.as_deref().filter(|e| !e.is_empty());
+            diesel::sql_query(
+                "INSERT OR IGNORE INTO reactions (chat, target_id, reactor, emoji, at) VALUES (?, ?, ?, NULL, -1)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(target_id)
+            .bind::<Text, _>(reactor)
+            .execute(c)?;
+            diesel::sql_query(
+                "UPDATE reactions SET emoji = ?, at = ? WHERE chat = ? AND target_id = ? AND reactor = ?
+                   AND (? > at OR (? = at AND ? > COALESCE(emoji, '')))",
+            )
+            .bind::<Nullable<Text>, _>(emoji)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(target_id)
+            .bind::<Text, _>(reactor)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<Text, _>(emoji.unwrap_or(""))
+            .execute(c)?;
+        }
+        SyncFact::Edited {
+            chat,
+            id,
+            text,
+            at_ms,
+        } => {
+            if gone(c, chat, id)? {
+                return Ok(());
+            }
+            diesel::sql_query(
+                "INSERT OR IGNORE INTO message_edits (chat, id, body, at) VALUES (?, ?, '', -1)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .execute(c)?;
+            diesel::sql_query(
+                "UPDATE message_edits SET body = ?, at = ? WHERE chat = ? AND id = ?
+                   AND (? > at OR (? = at AND ? > body))",
+            )
+            .bind::<Text, _>(text)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<Text, _>(text)
+            .execute(c)?;
+        }
+        SyncFact::Revoked { chat, id, at_ms } => {
+            diesel::sql_query(
+                "INSERT OR IGNORE INTO message_revokes (chat, id, at) VALUES (?, ?, ?)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+            drop_interactions(c, chat, id)?;
+            hide_revoked(c, chat, id)?;
+        }
+        SyncFact::DeletedForMe { chat, id, .. } => {
+            diesel::sql_query("INSERT OR IGNORE INTO message_tombstones (chat, id) VALUES (?, ?)")
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .execute(c)?;
+            diesel::sql_query("DELETE FROM messages WHERE chat = ? AND id = ?")
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .execute(c)?;
+            drop_interactions(c, chat, id)?;
+            refresh_last(c, chat)?;
+        }
+        SyncFact::Starred {
+            chat,
+            id,
+            starred,
+            at_ms,
+        } => {
+            if gone(c, chat, id)? {
+                return Ok(());
+            }
+            diesel::sql_query(
+                "INSERT OR IGNORE INTO message_stars (chat, id, starred, at) VALUES (?, ?, 0, -1)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .execute(c)?;
+            diesel::sql_query(
+                "UPDATE message_stars SET starred = ?, at = ? WHERE chat = ? AND id = ?
+                   AND (? > at OR (? = at AND ? > starred))",
+            )
+            .bind::<BigInt, _>(i64::from(*starred))
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<BigInt, _>(*at_ms)
+            .bind::<BigInt, _>(i64::from(*starred))
+            .execute(c)?;
+        }
         SyncFact::Pinned {
             chat,
             pinned,
@@ -198,7 +309,17 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<BigInt, _>(*at_ms)
             .bind::<Text, _>(chat)
             .execute(c)?;
-            // Privacidade: o que foi apagado sai do disco, não só da tela.
+            // Privacidade: o que foi apagado sai do disco, não só da tela (com reações, edições e favoritas).
+            for sql in [
+                "DELETE FROM reactions WHERE chat = ?1 AND target_id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
+                "DELETE FROM message_edits WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
+                "DELETE FROM message_stars WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
+            ] {
+                diesel::sql_query(sql)
+                    .bind::<Text, _>(chat)
+                    .bind::<BigInt, _>(*at_ms)
+                    .execute(c)?;
+            }
             diesel::sql_query("DELETE FROM messages WHERE chat = ? AND ts <= ?")
                 .bind::<Text, _>(chat)
                 .bind::<BigInt, _>(*at_ms)
@@ -257,10 +378,14 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
 
 fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     ensure_chat(c, &m.chat)?;
-    // Mensagens anteriores a um "apagar"/"limpar" já aplicado não entram (mesmo resultado em qualquer ordem).
+    let q = m.quoted.as_ref();
+    // Mensagens anteriores a um "apagar"/"limpar" já aplicado não entram, nem as apagadas só para mim
+    // (mesmo resultado em qualquer ordem).
     diesel::sql_query(
-        "INSERT OR IGNORE INTO messages (chat, id, from_me, sender, ts, kind, body) \
-         SELECT ?, ?, ?, ?, ?, ?, ? FROM chats WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)",
+        "INSERT OR IGNORE INTO messages (chat, id, from_me, sender, ts, kind, body,
+             quoted_id, quoted_sender, quoted_from_me, quoted_preview)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM chats WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
+           AND NOT EXISTS (SELECT 1 FROM message_tombstones t WHERE t.chat = ? AND t.id = ?)",
     )
     .bind::<Text, _>(&m.chat)
     .bind::<Text, _>(&m.id)
@@ -269,14 +394,21 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     .bind::<BigInt, _>(m.ts_ms)
     .bind::<Text, _>(m.kind.as_str())
     .bind::<Nullable<Text>, _>(m.text.as_deref())
+    .bind::<Nullable<Text>, _>(q.map(|q| q.id.as_str()))
+    .bind::<Nullable<Text>, _>(q.and_then(|q| q.sender.as_deref()))
+    .bind::<Nullable<Integer>, _>(q.map(|q| i32::from(q.from_me)))
+    .bind::<Nullable<Text>, _>(q.and_then(|q| q.preview.as_deref()))
     .bind::<Text, _>(&m.chat)
     .bind::<BigInt, _>(m.ts_ms)
+    .bind::<Text, _>(&m.chat)
+    .bind::<Text, _>(&m.id)
     .execute(c)?;
     // Última mensagem: a maior (ts, id, from_me) vence, em qualquer ordem de chegada. Mesma condição de
     // aceitação da inserção acima, para nunca apontar para uma mensagem que não entrou.
     diesel::sql_query(
-        "UPDATE chats SET last_ts = ?, last_id = ?, last_from_me = ?, last_kind = ?, last_body = ? \
-         WHERE jid = ? AND ? > MAX(deleted_at, cleared_at) \
+        "UPDATE chats SET last_ts = ?, last_id = ?, last_from_me = ?, last_kind = ?, last_body = ?
+         WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
+           AND NOT EXISTS (SELECT 1 FROM message_tombstones t WHERE t.chat = ? AND t.id = ?)
            AND (last_ts IS NULL OR (?, ?, ?) > (last_ts, last_id, last_from_me))",
     )
     .bind::<BigInt, _>(m.ts_ms)
@@ -286,10 +418,70 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     .bind::<Nullable<Text>, _>(m.text.as_deref())
     .bind::<Text, _>(&m.chat)
     .bind::<BigInt, _>(m.ts_ms)
+    .bind::<Text, _>(&m.chat)
+    .bind::<Text, _>(&m.id)
     .bind::<BigInt, _>(m.ts_ms)
     .bind::<Text, _>(&m.id)
     .bind::<Integer, _>(i32::from(m.from_me))
     .execute(c)?;
+    // Já apagada para todos: o conteúdo não fica no disco.
+    hide_revoked(c, &m.chat, &m.id)
+}
+
+/// A mensagem foi apagada para todos ou só para mim (interações atrasadas são descartadas).
+fn gone(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    let r: N = diesel::sql_query(
+        "SELECT EXISTS (SELECT 1 FROM message_revokes WHERE chat = ? AND id = ?)
+              + EXISTS (SELECT 1 FROM message_tombstones WHERE chat = ? AND id = ?) AS n",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .get_result(c)?;
+    Ok(r.n > 0)
+}
+
+/// Remove o conteúdo de uma mensagem apagada para todos (texto, prévia da citação e a prévia na lista).
+fn hide_revoked(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
+    diesel::sql_query(
+        "UPDATE messages SET body = NULL, quoted_preview = NULL WHERE chat = ? AND id = ?
+           AND EXISTS (SELECT 1 FROM message_revokes r WHERE r.chat = ? AND r.id = ?)",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .execute(c)?;
+    diesel::sql_query(
+        "UPDATE chats SET last_body = NULL WHERE jid = ? AND last_id = ?
+           AND EXISTS (SELECT 1 FROM message_revokes r WHERE r.chat = ? AND r.id = ?)",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .execute(c)?;
+    Ok(())
+}
+
+/// Apaga reações, edição e favorita de uma mensagem.
+fn drop_interactions(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
+    for sql in [
+        "DELETE FROM reactions WHERE chat = ? AND target_id = ?",
+        "DELETE FROM message_edits WHERE chat = ? AND id = ?",
+        "DELETE FROM message_stars WHERE chat = ? AND id = ?",
+    ] {
+        diesel::sql_query(sql)
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .execute(c)?;
+    }
     Ok(())
 }
 
@@ -406,6 +598,10 @@ struct ChatRow {
     last_status: Option<i64>,
     #[diesel(sql_type = Nullable<BigInt>)]
     last_failed: Option<i64>,
+    #[diesel(sql_type = Nullable<Text>)]
+    last_edit_body: Option<String>,
+    #[diesel(sql_type = BigInt)]
+    last_revoked: i64,
 }
 
 const CHAT_SELECT: &str = "\
@@ -419,8 +615,11 @@ SELECT c.jid, c.kind,
                     AND m.ts > MAX(c.read_through, c.unread_hint_at))
             ELSE 0 END AS unread_live,
        c.last_ts, c.last_kind, c.last_body, c.last_from_me,
-       s.status AS last_status, s.failed AS last_failed
+       s.status AS last_status, s.failed AS last_failed,
+       le.body AS last_edit_body, (lr.id IS NOT NULL) AS last_revoked
 FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
+LEFT JOIN message_edits le ON le.chat = c.jid AND le.id = c.last_id
+LEFT JOIN message_revokes lr ON lr.chat = c.jid AND lr.id = c.last_id
 LEFT JOIN message_status s ON c.last_from_me = 1 AND s.chat = c.jid AND s.id = c.last_id
 WHERE c.deleted_at = 0 OR c.seen_at > c.deleted_at OR c.last_ts IS NOT NULL";
 
@@ -490,7 +689,11 @@ fn summary(r: ChatRow) -> (ChatSummary, i64) {
         LastMessage {
             from_me,
             kind: k,
-            preview: preview(k, r.last_body),
+            preview: if r.last_revoked == 1 {
+                Some(REVOKED.into())
+            } else {
+                preview(k, r.last_edit_body.or(r.last_body))
+            },
             ts_ms: ts as f64,
             status,
             failed,
@@ -560,6 +763,27 @@ pub fn list_chats(
     })
 }
 
+/// Texto exibido no lugar de uma mensagem apagada para todos.
+pub const REVOKED: &str = "Mensagem apagada";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct QuotedView {
+    pub id: String,
+    pub from_me: bool,
+    pub sender_name: Option<String>,
+    pub preview: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ReactionView {
+    pub emoji: String,
+    pub count: u32,
+    /// Esta conta reagiu com este emoji.
+    pub mine: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MessageView {
@@ -569,13 +793,19 @@ pub struct MessageView {
     pub sender_name: Option<String>,
     pub ts_ms: f64,
     pub kind: MessageKind,
+    /// Texto atual (com a edição mais recente, se houver).
     pub body: Option<String>,
-    /// Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…).
+    /// Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…) e para apagadas.
     pub placeholder: Option<String>,
     /// Estado de entrega (só nas enviadas por esta conta).
     pub status: Option<MessageStatus>,
     /// O envio desistiu; a interface oferece "Tentar de novo".
     pub failed: bool,
+    pub quoted: Option<QuotedView>,
+    pub reactions: Vec<ReactionView>,
+    pub edited: bool,
+    pub revoked: bool,
+    pub starred: bool,
 }
 
 #[derive(QueryableByName)]
@@ -596,6 +826,30 @@ struct MsgRow {
     status: Option<i64>,
     #[diesel(sql_type = Nullable<BigInt>)]
     failed: Option<i64>,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_id: Option<String>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    quoted_from_me: Option<i64>,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_sender_name: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_preview: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    edit_body: Option<String>,
+    #[diesel(sql_type = BigInt)]
+    revoked: i64,
+    #[diesel(sql_type = BigInt)]
+    starred: i64,
+}
+
+#[derive(QueryableByName)]
+struct ReactionRow {
+    #[diesel(sql_type = Text)]
+    target_id: String,
+    #[diesel(sql_type = Text)]
+    emoji: String,
+    #[diesel(sql_type = Text)]
+    reactor: String,
 }
 
 /// Mensagens de uma conversa, da mais antiga para a mais nova; `before_ms` pagina para trás.
@@ -606,39 +860,169 @@ pub fn messages(
     limit: u32,
 ) -> R<Vec<MessageView>> {
     let rows: Vec<MsgRow> = diesel::sql_query(
-        "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name, m.ts, m.kind, m.body, s.status, s.failed \
-         FROM messages m LEFT JOIN contacts ct ON ct.jid = m.sender LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id \
+        "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name,
+                m.ts, m.kind, m.body, s.status, s.failed,
+                m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
+                COALESCE(qe.body, m.quoted_preview) AS quoted_preview,
+                e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred
+         FROM messages m
+         LEFT JOIN contacts ct ON ct.jid = m.sender
+         LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
+         LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id
+         LEFT JOIN message_edits e ON e.chat = m.chat AND e.id = m.id
+         LEFT JOIN message_edits qe ON qe.chat = m.chat AND qe.id = m.quoted_id
+         LEFT JOIN message_revokes r ON r.chat = m.chat AND r.id = m.id
+         LEFT JOIN message_stars st ON st.chat = m.chat AND st.id = m.id
          WHERE m.chat = ? AND m.ts < ? ORDER BY m.ts DESC, m.id DESC, m.from_me DESC LIMIT ?",
     )
     .bind::<Text, _>(chat)
     .bind::<BigInt, _>(before_ms.unwrap_or(i64::MAX))
     .bind::<BigInt, _>(i64::from(limit.min(500)))
     .load(c)?;
+    // Reações da página inteira numa consulta só (faixa de horários da página).
+    let (lo, hi) = rows.iter().fold((i64::MAX, i64::MIN), |(lo, hi), r| {
+        (lo.min(r.ts), hi.max(r.ts))
+    });
+    let reactions: Vec<ReactionRow> = if rows.is_empty() {
+        vec![]
+    } else {
+        diesel::sql_query(
+            "SELECT target_id, emoji, reactor FROM reactions
+             WHERE chat = ?1 AND emoji IS NOT NULL
+               AND target_id IN (SELECT id FROM messages WHERE chat = ?1 AND ts BETWEEN ?2 AND ?3)
+             ORDER BY at, reactor",
+        )
+        .bind::<Text, _>(chat)
+        .bind::<BigInt, _>(lo)
+        .bind::<BigInt, _>(hi)
+        .load(c)?
+    };
     let mut out: Vec<MessageView> = rows
         .into_iter()
         .map(|r| {
             let kind = MessageKind::parse(&r.kind);
             let from_me = r.from_me == 1;
+            let revoked = r.revoked == 1;
             let (status, failed) = shown_status(from_me, r.status, r.failed);
+            let edited = !revoked && r.edit_body.is_some();
+            let body = if revoked {
+                None
+            } else {
+                r.edit_body.or(r.body)
+            };
+            let mut rv: Vec<ReactionView> = vec![];
+            for x in reactions.iter().filter(|x| x.target_id == r.id) {
+                match rv.iter_mut().find(|v| v.emoji == x.emoji) {
+                    Some(v) => {
+                        v.count += 1;
+                        v.mine |= x.reactor == "me";
+                    }
+                    None => rv.push(ReactionView {
+                        emoji: x.emoji.clone(),
+                        count: 1,
+                        mine: x.reactor == "me",
+                    }),
+                }
+            }
             MessageView {
-                status,
-                failed,
-                placeholder: if r.body.is_none() {
+                placeholder: if revoked {
+                    Some(if from_me {
+                        "Você apagou esta mensagem".into()
+                    } else {
+                        REVOKED.into()
+                    })
+                } else if body.is_none() {
                     preview(kind, None)
                 } else {
                     None
                 },
+                status,
+                failed,
+                quoted: r.quoted_id.map(|id| QuotedView {
+                    id,
+                    from_me: r.quoted_from_me == Some(1),
+                    sender_name: r.quoted_sender_name,
+                    preview: r.quoted_preview,
+                }),
+                reactions: rv,
+                edited,
+                revoked,
+                starred: r.starred == 1,
                 id: r.id,
                 from_me,
                 sender_name: r.sender_name,
                 ts_ms: r.ts as f64,
                 kind,
-                body: r.body,
+                body,
             }
         })
         .collect();
     out.reverse();
     Ok(out)
+}
+
+/// O que é preciso saber de uma mensagem para agir sobre ela (responder, reagir, editar, apagar, favoritar).
+#[derive(Clone, PartialEq, Eq)]
+pub struct MessageTarget {
+    pub id: String,
+    pub from_me: bool,
+    /// Autor, em grupos.
+    pub sender: Option<String>,
+    pub ts_ms: i64,
+    pub kind: MessageKind,
+    /// Texto atual (com edição), para a prévia da citação.
+    pub body: Option<String>,
+    pub revoked: bool,
+}
+
+impl std::fmt::Debug for MessageTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MessageTarget")
+            .field("from_me", &self.from_me)
+            .field("ts_ms", &self.ts_ms)
+            .finish()
+    }
+}
+
+pub fn message_target(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<MessageTarget>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = BigInt)]
+        from_me: i64,
+        #[diesel(sql_type = Nullable<Text>)]
+        sender: Option<String>,
+        #[diesel(sql_type = BigInt)]
+        ts: i64,
+        #[diesel(sql_type = Text)]
+        kind: String,
+        #[diesel(sql_type = Nullable<Text>)]
+        body: Option<String>,
+        #[diesel(sql_type = BigInt)]
+        revoked: i64,
+    }
+    let r: Option<Row> = diesel::sql_query(
+        "SELECT m.id, m.from_me, m.sender, m.ts, m.kind, COALESCE(e.body, m.body) AS body,
+                (r.id IS NOT NULL) AS revoked
+         FROM messages m
+         LEFT JOIN message_edits e ON e.chat = m.chat AND e.id = m.id
+         LEFT JOIN message_revokes r ON r.chat = m.chat AND r.id = m.id
+         WHERE m.chat = ? AND m.id = ? ORDER BY m.from_me DESC LIMIT 1",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .get_result(c)
+    .optional()?;
+    Ok(r.map(|r| MessageTarget {
+        id: r.id,
+        from_me: r.from_me == 1,
+        sender: r.sender,
+        ts_ms: r.ts,
+        kind: MessageKind::parse(&r.kind),
+        body: r.body,
+        revoked: r.revoked == 1,
+    }))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -757,7 +1141,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars;")?;
     Ok(())
 }
 
@@ -770,6 +1154,8 @@ pub struct OutboxItem {
     pub id: String,
     pub body: String,
     pub attempts: i64,
+    /// Mensagem respondida, se for uma resposta.
+    pub quote: Option<Quote>,
 }
 
 impl std::fmt::Debug for OutboxItem {
@@ -788,12 +1174,14 @@ pub fn enqueue_text(
     chat: &str,
     id: &str,
     text: &str,
+    quote: Option<Quote>,
     now_ms: i64,
 ) -> R<()> {
     c.immediate_transaction(|c| {
         apply_one(
             c,
             &SyncFact::Message(MessageRecord {
+                quoted: quote,
                 chat: chat.to_owned(),
                 id: id.to_owned(),
                 sender: None,
@@ -832,6 +1220,14 @@ struct OutboxRow {
     body: Option<String>,
     #[diesel(sql_type = BigInt)]
     attempts: i64,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_id: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_sender: Option<String>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    quoted_from_me: Option<i64>,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_preview: Option<String>,
 }
 
 /// Itens com envio vencido, na ordem em que foram escritos. Itens cuja mensagem foi apagada saem da fila.
@@ -849,7 +1245,8 @@ pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<Ou
         c.batch_execute(&format!("DELETE {ORPHAN}"))?;
     }
     let rows: Vec<OutboxRow> = diesel::sql_query(
-        "SELECT o.chat, o.id, m.body, o.attempts FROM outbox o
+        "SELECT o.chat, o.id, m.body, o.attempts, m.quoted_id, m.quoted_sender, m.quoted_from_me, m.quoted_preview
+         FROM outbox o
          JOIN messages m ON m.chat = o.chat AND m.id = o.id AND m.from_me = 1
          WHERE o.next_at <= ? ORDER BY o.created_at, o.id LIMIT ?",
     )
@@ -863,6 +1260,12 @@ pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<Ou
             id: r.id,
             body: r.body.unwrap_or_default(),
             attempts: r.attempts,
+            quote: r.quoted_id.map(|id| Quote {
+                id,
+                sender: r.quoted_sender,
+                from_me: r.quoted_from_me == Some(1),
+                preview: r.quoted_preview,
+            }),
         })
         .collect())
 }
@@ -1018,4 +1421,23 @@ pub fn set_draft(c: &mut SqliteConnection, chat: &str, body: &str, now_ms: i64) 
         .execute(c)?;
     }
     Ok(())
+}
+
+/// A mensagem ainda está na fila de saída (não chegou ao servidor).
+pub fn is_pending(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    let r: N = diesel::sql_query(
+        "SELECT EXISTS (SELECT 1 FROM outbox WHERE chat = ? AND id = ?)
+              + EXISTS (SELECT 1 FROM message_status WHERE chat = ? AND id = ? AND status = 1 AND failed = 1) AS n",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .get_result(c)?;
+    Ok(r.n > 0)
 }

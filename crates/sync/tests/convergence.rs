@@ -29,6 +29,7 @@ fn at() -> impl Strategy<Value = i64> {
 fn message() -> impl Strategy<Value = SyncFact> {
     (chat(), 0u8..6, any::<bool>()).prop_map(|(chat, id, from_me)| {
         SyncFact::Message(MessageRecord {
+            quoted: None,
             ts_ms: i64::from(id) * 2 + 1,
             text: Some(format!("texto {id}")),
             kind: if id % 3 == 0 {
@@ -73,6 +74,17 @@ fn fact() -> impl Strategy<Value = SyncFact> {
             .prop_map(|(chat, id, status)| SyncFact::Status { chat, id: format!("M{id}"), status }),
         1 => (chat(), 0u8..6, any::<bool>(), at())
             .prop_map(|(chat, id, failed, at_ms)| SyncFact::SendFailed { chat, id: format!("M{id}"), failed, at_ms }),
+        // Interações (Fase 5b): podem chegar antes da mensagem, depois de apagada etc.
+        1 => (chat(), 0u8..6, prop::sample::select(vec!["me", "a@s.whatsapp.net"]),
+              prop::option::of(prop::sample::select(vec!["👍", "❤️"])), at())
+            .prop_map(|(chat, id, r, e, at_ms)| SyncFact::Reaction {
+                chat, target_id: format!("M{id}"), reactor: r.into(), emoji: e.map(str::to_owned), at_ms }),
+        1 => (chat(), 0u8..6, prop::sample::select(vec!["editada", "outra"]), at())
+            .prop_map(|(chat, id, t, at_ms)| SyncFact::Edited { chat, id: format!("M{id}"), text: t.into(), at_ms }),
+        1 => (chat(), 0u8..6, at()).prop_map(|(chat, id, at_ms)| SyncFact::Revoked { chat, id: format!("M{id}"), at_ms }),
+        1 => (chat(), 0u8..6, at()).prop_map(|(chat, id, at_ms)| SyncFact::DeletedForMe { chat, id: format!("M{id}"), at_ms }),
+        1 => (chat(), 0u8..6, any::<bool>(), at())
+            .prop_map(|(chat, id, starred, at_ms)| SyncFact::Starred { chat, id: format!("M{id}"), starred, at_ms }),
         1 => (chat(), prop::sample::select(vec!["ana", "Ana!", "bia"]), at())
             .prop_map(|(jid, n, at_ms)| SyncFact::PushName { jid, name: n.to_owned(), at_ms }),
     ]

@@ -115,6 +115,27 @@ pub struct MessageRecord {
     pub kind: MessageKind,
     /// Texto ou legenda, quando houver.
     pub text: Option<String>,
+    /// Mensagem citada (resposta, C03).
+    pub quoted: Option<Quote>,
+}
+
+/// Referência à mensagem respondida: id, autor e uma prévia curta para mostrar acima da resposta.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Quote {
+    pub id: String,
+    /// Autor da citada (em grupos e quando conhecido).
+    pub sender: Option<String>,
+    /// A citada é desta conta.
+    pub from_me: bool,
+    pub preview: Option<String>,
+}
+
+impl std::fmt::Debug for Quote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Quote")
+            .field("from_me", &self.from_me)
+            .finish()
+    }
 }
 
 impl std::fmt::Debug for MessageRecord {
@@ -217,6 +238,40 @@ pub enum SyncFact {
         failed: bool,
         at_ms: i64,
     },
+    /// Reação (C09). `reactor = "me"` para esta conta; `emoji = None` remove. A mais recente de cada pessoa vence.
+    Reaction {
+        chat: String,
+        target_id: String,
+        reactor: String,
+        emoji: Option<String>,
+        at_ms: i64,
+    },
+    /// Novo texto de uma mensagem editada (C06). A edição mais recente vence.
+    Edited {
+        chat: String,
+        id: String,
+        text: String,
+        at_ms: i64,
+    },
+    /// Apagada para todos (C08): o conteúdo sai do disco; fica "Mensagem apagada".
+    Revoked {
+        chat: String,
+        id: String,
+        at_ms: i64,
+    },
+    /// Apagada só para mim (C07): some deste computador e não volta.
+    DeletedForMe {
+        chat: String,
+        id: String,
+        at_ms: i64,
+    },
+    /// Favoritada ou não (C12). O mais recente vence.
+    Starred {
+        chat: String,
+        id: String,
+        starred: bool,
+        at_ms: i64,
+    },
     Pinned {
         chat: String,
         pinned: bool,
@@ -271,6 +326,11 @@ impl std::fmt::Debug for SyncFact {
             Self::Message(m) => return write!(f, "Message({m:?})"),
             Self::Status { status, .. } => return write!(f, "Status({status:?})"),
             Self::SendFailed { failed, .. } => return write!(f, "SendFailed({failed})"),
+            Self::Reaction { .. } => "Reaction",
+            Self::Edited { .. } => "Edited",
+            Self::Revoked { .. } => "Revoked",
+            Self::DeletedForMe { .. } => "DeletedForMe",
+            Self::Starred { starred, .. } => return write!(f, "Starred({starred})"),
             Self::Pinned { .. } => "Pinned",
             Self::Archived { .. } => "Archived",
             Self::Muted { .. } => "Muted",
@@ -282,6 +342,28 @@ impl std::fmt::Debug for SyncFact {
         };
         f.write_str(k)
     }
+}
+
+/// Ações sobre uma mensagem (C06–C09, C12), enviadas ao WhatsApp e aplicadas localmente.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MessageAction {
+    /// Reagir; `emoji` vazio remove a reação.
+    React {
+        emoji: String,
+    },
+    /// Editar o texto (só mensagens próprias, até 15 minutos depois do envio).
+    Edit {
+        text: String,
+    },
+    /// Apagar para todos (só mensagens próprias, até 2 dias depois do envio).
+    Revoke,
+    /// Apagar só deste aparelho e dos outros desta conta.
+    DeleteForMe,
+    Star {
+        starred: bool,
+    },
 }
 
 /// Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente).
@@ -339,6 +421,7 @@ mod tests {
     #[test]
     fn debug_hides_personal_data() {
         let m = MessageRecord {
+            quoted: None,
             chat: "5511999990000@s.whatsapp.net".into(),
             id: "ABC".into(),
             sender: None,

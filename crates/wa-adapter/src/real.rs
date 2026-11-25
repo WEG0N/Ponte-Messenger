@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use ponte_core_domain::chat::{Activity, ChatAction, MessageStatus, SyncFact};
+use ponte_core_domain::chat::{
+    Activity, ChatAction, MessageAction, MessageStatus, Quote, SyncFact,
+};
 use ponte_core_domain::{ConnectionState, DomainEvent, Jid as DomainJid, PairingSecret};
 use ponte_security::MasterKey;
 use tokio::sync::broadcast;
@@ -19,8 +21,8 @@ use whatsapp_rust::prelude::{Bot, BotHandle, Client, Event, InboundMessage, Jid}
 use whatsapp_rust::types::durability_hook::InboundDurabilityHook;
 
 use crate::{
-    EngineError, ReadMark, SyncSink, WaEngine, convert, facts_for_action, map, normalize_phone,
-    now_ms, protocol_db,
+    EngineError, MsgRef, ReadMark, SyncSink, WaEngine, convert, fact_for_message_action,
+    facts_for_action, map, normalize_phone, now_ms, protocol_db,
 };
 
 /// Mensagens enviadas por este motor aguardando a confirmação do servidor: id → conversa.
@@ -236,8 +238,13 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(self.client().await?.generate_message_id().into_string())
     }
 
-    async fn send_text(&self, chat: &str, id: &str, text: &str) -> Result<(), EngineError> {
-        use wacore::proto_helpers::MessageBuilderExt;
+    async fn send_text(
+        &self,
+        chat: &str,
+        id: &str,
+        text: &str,
+        quote: Option<&Quote>,
+    ) -> Result<(), EngineError> {
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
         let client = self.online().await?;
         let mid =
@@ -246,7 +253,7 @@ impl WaEngine for WhatsAppRustEngine {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .insert(id.to_owned(), chat.to_owned());
-        let req = whatsapp_rust::SendRequest::new(&jid, waproto::whatsapp::Message::text(text))
+        let req = whatsapp_rust::SendRequest::new(&jid, text_message(&client, &jid, text, quote))
             .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
         match client.send(req).await {
             Ok(_) => Ok(()),
@@ -258,6 +265,69 @@ impl WaEngine for WhatsAppRustEngine {
                 Err(send_error(e))
             }
         }
+    }
+
+    async fn message_action(
+        &self,
+        chat: &str,
+        target: &MsgRef,
+        action: &MessageAction,
+    ) -> Result<(), EngineError> {
+        use wacore::proto_helpers::MessageBuilderExt;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let sender: Option<Jid> = target.sender.as_deref().and_then(|s| s.parse().ok());
+        let rejected = |e: whatsapp_rust::MessageRefError| EngineError::Rejected(e.to_string());
+        let mid = whatsapp_rust::MessageId::new(&target.id).map_err(rejected)?;
+        let mref = whatsapp_rust::MessageRef::new(&jid, mid, sender.as_ref(), target.from_me)
+            .map_err(rejected)?;
+        let engine = |e: whatsapp_rust::features::AppStateError| EngineError::Engine(e.to_string());
+        match action {
+            MessageAction::React { emoji } => {
+                client
+                    .send_reaction(&mref, emoji)
+                    .await
+                    .map_err(send_error)?;
+            }
+            MessageAction::Edit { text } => {
+                let req = whatsapp_rust::EditRequest::new(
+                    mref,
+                    waproto::whatsapp::Message::text(text.clone()),
+                );
+                client.edit_message(req).await.map_err(send_error)?;
+            }
+            MessageAction::Revoke => {
+                client.revoke_message(&mref).await.map_err(send_error)?;
+            }
+            MessageAction::DeleteForMe => {
+                client
+                    .chat_actions()
+                    .delete_message_for_me(&mref, true, Some(target.ts_ms / 1000))
+                    .await
+                    .map_err(engine)?;
+            }
+            MessageAction::Star { starred: true } => {
+                client
+                    .chat_actions()
+                    .star_message(&mref)
+                    .await
+                    .map_err(engine)?;
+            }
+            MessageAction::Star { starred: false } => {
+                client
+                    .chat_actions()
+                    .unstar_message(&mref)
+                    .await
+                    .map_err(engine)?;
+            }
+        }
+        apply_blocking(
+            self.sink.clone(),
+            vec![fact_for_message_action(chat, target, action, now_ms())],
+        )
+        .await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
     }
 
     async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError> {
@@ -320,6 +390,39 @@ async fn apply_blocking(sink: Arc<dyn SyncSink>, facts: Vec<SyncFact>) -> Result
         .await
         .map_err(|e| EngineError::Sink(e.to_string()))?
         .map_err(EngineError::Sink)
+}
+
+/// Texto simples, ou texto com citação quando é uma resposta (C03).
+fn text_message(
+    client: &Client,
+    chat: &Jid,
+    text: &str,
+    quote: Option<&Quote>,
+) -> waproto::whatsapp::Message {
+    use wacore::proto_helpers::MessageBuilderExt;
+    use waproto::whatsapp as wa;
+    let Some(q) = quote else {
+        return wa::Message::text(text);
+    };
+    let mut ctx = wa::ContextInfo::default();
+    ctx.stanza_id = Some(q.id.clone());
+    // Autor da citada: em grupos vem gravado; em conversa direta é esta conta ou a outra pessoa.
+    ctx.participant = q.sender.clone().or_else(|| {
+        if q.from_me {
+            client.pn().map(|j| j.to_non_ad_string())
+        } else {
+            Some(chat.to_non_ad_string())
+        }
+    });
+    let mut quoted = wa::Message::default();
+    quoted.conversation = q.preview.clone();
+    ctx.quoted_message = buffa::MessageField::some(quoted);
+    let mut ext = wa::message::ExtendedTextMessage::default();
+    ext.text = Some(text.to_owned());
+    ext.context_info = buffa::MessageField::some(ctx);
+    let mut m = wa::Message::default();
+    m.extended_text_message = buffa::MessageField::some(ext);
+    m
 }
 
 /// Erro de envio → erro do motor: o que adianta repetir e o que não adianta.
@@ -466,7 +569,15 @@ impl InboundDurabilityHook for Durability {
         client: Arc<Client>,
         batch: &[InboundMessage],
     ) -> anyhow::Result<()> {
-        let mut facts: Vec<SyncFact> = batch.iter().flat_map(convert::from_inbound).collect();
+        let own: Vec<String> = [client.pn(), client.lid()]
+            .into_iter()
+            .flatten()
+            .map(|j| j.to_non_ad_string())
+            .collect();
+        let mut facts: Vec<SyncFact> = batch
+            .iter()
+            .flat_map(|m| convert::from_inbound(m, &own))
+            .collect();
         canonicalize(&client, &mut facts, HashMap::new()).await;
         apply_blocking(self.sink.clone(), facts)
             .await

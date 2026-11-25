@@ -32,9 +32,11 @@ export const commands = {
 	 *  Envia um texto (C01): grava como pendente com o id definitivo e entrega à fila de saída, que envia quando
 	 *  houver conexão. Devolve o id da mensagem.
 	 */
-	sendText: (jid: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_text", { jid, text }, options),
+	sendText: (jid: string, text: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_text", { jid, text, replyTo }, options),
 	/**  "Tentar de novo" numa mensagem que não foi enviada: volta para a fila com o mesmo id. */
 	retrySend: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_send", { jid, id }, options),
+	/**  Reagir, editar, apagar ou favoritar uma mensagem (C06–C09, C12). */
+	messageAction: (jid: string, id: string, action: MessageAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("message_action", { jid, id, action }, options),
 	/**
 	 *  Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
 	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
@@ -278,6 +280,17 @@ export type LastMessage_Serialize = {
 	failed: boolean,
 };
 
+/**  Ações sobre uma mensagem (C06–C09, C12), enviadas ao WhatsApp e aplicadas localmente. */
+export type MessageAction = 
+/**  Reagir; `emoji` vazio remove a reação. */
+{ kind: "react"; emoji: string } | 
+/**  Editar o texto (só mensagens próprias, até 15 minutos depois do envio). */
+{ kind: "edit"; text: string } | 
+/**  Apagar para todos (só mensagens próprias, até 2 dias depois do envio). */
+{ kind: "revoke" } | 
+/**  Apagar só deste aparelho e dos outros desta conta. */
+{ kind: "delete_for_me" } | { kind: "star"; starred: boolean };
+
 /**  Tipo de mensagem, para prévia e ícone na lista (o conteúdo completo é da Fase 5). */
 export type MessageKind = "text" | "image" | "video" | "audio" | "voice_note" | "document" | "sticker" | "location" | "contact" | "poll" | "system" | "other";
 
@@ -306,13 +319,19 @@ export type MessageView_Deserialize = {
 	sender_name?: string | null,
 	ts_ms: number | null,
 	kind: MessageKind,
+	/**  Texto atual (com a edição mais recente, se houver). */
 	body?: string | null,
-	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…). */
+	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…) e para apagadas. */
 	placeholder?: string | null,
 	/**  Estado de entrega (só nas enviadas por esta conta). */
 	status?: MessageStatus | null,
 	/**  O envio desistiu; a interface oferece "Tentar de novo". */
 	failed: boolean,
+	quoted?: QuotedView_Deserialize | null,
+	reactions: ReactionView[],
+	edited: boolean,
+	revoked: boolean,
+	starred: boolean,
 };
 
 export type MessageView_Serialize = {
@@ -322,13 +341,19 @@ export type MessageView_Serialize = {
 	sender_name: string | null,
 	ts_ms: number | null,
 	kind: MessageKind,
+	/**  Texto atual (com a edição mais recente, se houver). */
 	body: string | null,
-	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…). */
+	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…) e para apagadas. */
 	placeholder: string | null,
 	/**  Estado de entrega (só nas enviadas por esta conta). */
 	status: MessageStatus | null,
 	/**  O envio desistiu; a interface oferece "Tentar de novo". */
 	failed: boolean,
+	quoted: QuotedView_Serialize | null,
+	reactions: ReactionView[],
+	edited: boolean,
+	revoked: boolean,
+	starred: boolean,
 };
 
 /**  O pedido de código por número falhou. */
@@ -359,6 +384,29 @@ export type PairingQrExhaustedEvent = null;
 export type Palette = 
 /**  Padrão. */
 "salvia" | "floresta" | "esmeralda";
+
+export type QuotedView = QuotedView_Serialize | QuotedView_Deserialize;
+
+export type QuotedView_Deserialize = {
+	id: string,
+	from_me: boolean,
+	sender_name?: string | null,
+	preview?: string | null,
+};
+
+export type QuotedView_Serialize = {
+	id: string,
+	from_me: boolean,
+	sender_name: string | null,
+	preview: string | null,
+};
+
+export type ReactionView = {
+	emoji: string,
+	count: number,
+	/**  Esta conta reagiu com este emoji. */
+	mine: boolean,
+};
 
 /**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */
 export type SessionWipedEvent = null;

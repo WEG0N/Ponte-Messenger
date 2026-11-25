@@ -1,0 +1,237 @@
+// Balão de mensagem (Fase 5b): citação, reações, editada, apagada, favorita e o menu de ações.
+// Cada ação chama o núcleo, que aplica as regras do app oficial (prazos de editar e apagar).
+import { useEffect, useRef, useState } from "react";
+import { commands, type MessageAction, type MessageView } from "../../lib/ipc/bindings";
+import { formatMessageTime } from "../../lib/format";
+import { plainText } from "../../lib/formatting";
+import { Icon, type IconName } from "../../ui/Icon";
+import { RichText } from "./RichText";
+import { StatusIcon } from "./StatusIcon";
+
+export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const REVOKE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** Ações disponíveis para a mensagem agora (mesmas regras que o núcleo confere). */
+export function availableActions(m: MessageView, now = Date.now()) {
+  const sent = m.status !== "pending" && !m.failed;
+  const age = now - (m.ts_ms ?? 0);
+  return {
+    react: !m.revoked && sent,
+    reply: !m.revoked && sent,
+    edit: m.from_me && !m.revoked && sent && m.kind === "text" && age <= EDIT_WINDOW_MS,
+    revoke: m.from_me && !m.revoked && sent && age <= REVOKE_WINDOW_MS,
+    star: !m.revoked && sent,
+    copy: !m.revoked && !!m.body,
+  };
+}
+
+function MenuItem({ icon, label, danger, onClick }: { icon: IconName; label: string; danger?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2 ${danger ? "text-danger" : ""}`}
+      onClick={onClick}
+    >
+      <Icon name={icon} size={17} />
+      {label}
+    </button>
+  );
+}
+
+export function Bubble({
+  m,
+  chat,
+  onError,
+  onReply,
+  onEdit,
+}: {
+  m: MessageView;
+  chat: string;
+  onError: (e: string) => void;
+  onReply: (m: MessageView) => void;
+  onEdit: (m: MessageView) => void;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const [menu, setMenu] = useState<null | "actions" | "react" | "delete">(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const can = availableActions(m);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setMenu(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
+
+  async function act(action: MessageAction) {
+    setMenu(null);
+    try {
+      await commands.messageAction(chat, m.id, action);
+    } catch (e) {
+      onError(String(e));
+    }
+  }
+
+  async function retry() {
+    setRetrying(true);
+    try {
+      await commands.retrySend(chat, m.id);
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  const mine = m.reactions.find((r) => r.mine)?.emoji;
+  const toggleReaction = (emoji: string) => void act({ kind: "react", emoji: mine === emoji ? "" : emoji });
+  const side = m.from_me ? "right-full mr-1" : "left-full ml-1";
+
+  return (
+    <div className={`group flex flex-col ${m.from_me ? "items-end" : "items-start"}`}>
+      <div ref={ref} className="relative max-w-[min(68%,560px)]">
+        <div
+          className={`px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] ${
+            m.from_me
+              ? "rounded-bubble rounded-br-md bg-bubble-out text-bubble-out-text"
+              : "rounded-bubble rounded-bl-md bg-bubble-in text-bubble-in-text"
+          }`}
+        >
+          {!m.from_me && m.sender_name && <div className="mb-0.5 text-xs font-semibold text-accent">{m.sender_name}</div>}
+          {m.quoted && (
+            <div className="mb-1.5 rounded-lg border-l-4 border-accent bg-black/5 px-2 py-1 text-[13px]">
+              <div className="font-semibold text-accent">{m.quoted.from_me ? "Você" : (m.quoted.sender_name ?? "Contato")}</div>
+              <div className="line-clamp-2 opacity-80">{m.quoted.preview ? plainText(m.quoted.preview) : "Mensagem"}</div>
+            </div>
+          )}
+          {m.revoked ? (
+            <i className="inline-flex items-center gap-1.5 opacity-75">
+              <Icon name="ban" size={15} />
+              {m.placeholder}
+            </i>
+          ) : m.body ? (
+            <RichText text={m.body} />
+          ) : (
+            <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>
+          )}
+          <span
+            className={`float-right ml-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] ${
+              m.from_me ? "text-bubble-out-meta" : "text-muted"
+            }`}
+          >
+            {m.starred && <Icon name="star" size={12} aria-label="Favorita" role="img" />}
+            {m.edited && <span>Editada</span>}
+            {formatMessageTime(m.ts_ms)}
+            {m.from_me && m.status && <StatusIcon status={m.status} failed={m.failed} onOut />}
+          </span>
+        </div>
+
+        {/* Ações ao passar o mouse */}
+        {(can.react || can.reply || can.star || can.copy || m.from_me) && (
+          <div className={`absolute top-1 ${side} flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${menu ? "opacity-100" : ""}`}>
+            {can.react && (
+              <button type="button" aria-label="Reagir" title="Reagir" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => setMenu(menu === "react" ? null : "react")}>
+                <Icon name="smile" size={17} />
+              </button>
+            )}
+            {can.reply && (
+              <button type="button" aria-label="Responder" title="Responder" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => onReply(m)}>
+                <Icon name="reply" size={17} />
+              </button>
+            )}
+            <button type="button" aria-label="Mais ações" title="Mais ações" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => setMenu(menu === "actions" ? null : "actions")}>
+              <Icon name="more" size={17} />
+            </button>
+          </div>
+        )}
+
+        {menu === "react" && (
+          <div role="menu" className={`absolute -top-11 z-30 flex gap-0.5 rounded-full border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
+            {QUICK_REACTIONS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                role="menuitem"
+                aria-label={`Reagir com ${e}`}
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-surface-2 ${mine === e ? "bg-accent-soft" : ""}`}
+                onClick={() => toggleReaction(e)}
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {menu === "actions" && (
+          <div role="menu" className={`absolute top-8 z-30 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
+            {can.reply && <MenuItem icon="reply" label="Responder" onClick={() => (setMenu(null), onReply(m))} />}
+            {can.copy && (
+              <MenuItem
+                icon="copy"
+                label="Copiar texto"
+                onClick={() => {
+                  setMenu(null);
+                  void navigator.clipboard.writeText(m.body ?? "").catch((e: unknown) => onError(String(e)));
+                }}
+              />
+            )}
+            {can.edit && <MenuItem icon="edit" label="Editar" onClick={() => (setMenu(null), onEdit(m))} />}
+            {can.star && (
+              <MenuItem icon="star" label={m.starred ? "Desfavoritar" : "Favoritar"} onClick={() => void act({ kind: "star", starred: !m.starred })} />
+            )}
+            <MenuItem icon="trash" label="Apagar…" danger onClick={() => setMenu("delete")} />
+          </div>
+        )}
+
+        {menu === "delete" && (
+          <div role="menu" className={`absolute top-8 z-30 w-64 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
+            <p className="m-0 px-3 py-2 text-sm font-medium">Apagar mensagem?</p>
+            <MenuItem icon="trash" label="Apagar para mim" danger onClick={() => void act({ kind: "delete_for_me" })} />
+            {can.revoke && <MenuItem icon="ban" label="Apagar para todos" danger onClick={() => void act({ kind: "revoke" })} />}
+            <MenuItem icon="close" label="Cancelar" onClick={() => setMenu(null)} />
+          </div>
+        )}
+      </div>
+
+      {m.reactions.length > 0 && (
+        <div className={`-mt-1.5 flex flex-wrap gap-1 ${m.from_me ? "mr-2 justify-end" : "ml-2"}`}>
+          {m.reactions.map((r) => (
+            <button
+              key={r.emoji}
+              type="button"
+              title={r.mine ? "Remover sua reação" : `Reagir com ${r.emoji}`}
+              className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs shadow-sm ${
+                r.mine ? "border-accent bg-accent-soft" : "border-border bg-surface"
+              }`}
+              onClick={() => toggleReaction(r.emoji)}
+            >
+              <span className="text-sm leading-none">{r.emoji}</span>
+              {r.count > 1 && <span className="text-muted">{r.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {m.failed && (
+        <button
+          type="button"
+          className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-danger hover:bg-danger/10 disabled:opacity-50"
+          disabled={retrying}
+          onClick={() => void retry()}
+        >
+          <Icon name="refresh" size={13} />
+          Não enviada. Tentar de novo
+        </button>
+      )}
+    </div>
+  );
+}

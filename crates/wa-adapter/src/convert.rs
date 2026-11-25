@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus, Mute, SyncFact};
+use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact};
 use wacore::proto_helpers::MessageExt;
 use waproto::whatsapp as wa;
 use whatsapp_rust::prelude::{Event, InboundMessage};
@@ -70,14 +70,18 @@ pub(crate) fn classify(msg: &wa::Message) -> Option<(MessageKind, Option<String>
 }
 
 /// Mensagem ao vivo (via gancho de durabilidade) → fatos: a mensagem e o nome do autor.
-pub(crate) fn from_inbound(m: &InboundMessage) -> Vec<SyncFact> {
+pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> {
     let info = &m.info;
-    let Some((kind, text)) = classify(&m.message) else {
-        return vec![];
-    };
     let chat = strip_device(&info.source.chat.to_string());
     let sender = strip_device(&info.source.sender.to_string());
     let ts_ms = info.timestamp.as_millis();
+    if let Some(f) = control_fact(&m.message, &chat, &sender, info.source.is_from_me, ts_ms) {
+        return vec![f];
+    }
+    let Some((kind, text)) = classify(&m.message) else {
+        return vec![];
+    };
+    let quoted = quote_of(&m.message, &chat, own);
     let mut out = vec![SyncFact::Message(MessageRecord {
         sender: info.source.is_group.then(|| sender.clone()),
         id: info.id.to_string(),
@@ -86,6 +90,7 @@ pub(crate) fn from_inbound(m: &InboundMessage) -> Vec<SyncFact> {
         kind,
         text,
         chat: chat.clone(),
+        quoted,
     })];
     if info.source.is_from_me {
         // Enviada por outro aparelho desta conta: o servidor já a aceitou.
@@ -105,6 +110,76 @@ pub(crate) fn from_inbound(m: &InboundMessage) -> Vec<SyncFact> {
     out
 }
 
+/// Reação, edição ou apagar-para-todos que chega como mensagem de controle.
+fn control_fact(
+    msg: &wa::Message,
+    chat: &str,
+    sender: &str,
+    from_me: bool,
+    ts_ms: i64,
+) -> Option<SyncFact> {
+    use wa::message::protocol_message::Type;
+    let b = msg.get_base_message();
+    if let Some(r) = b.reaction_message.as_option() {
+        let target = r.key.as_option()?.id.clone()?;
+        return Some(SyncFact::Reaction {
+            chat: chat.to_owned(),
+            target_id: target,
+            reactor: if from_me {
+                "me".into()
+            } else {
+                sender.to_owned()
+            },
+            emoji: r.text.clone().filter(|t| !t.is_empty()),
+            at_ms: r.sender_timestamp_ms.unwrap_or(ts_ms),
+        });
+    }
+    let p = b.protocol_message.as_option()?;
+    let id = p.key.as_option()?.id.clone()?;
+    match p.r#type? {
+        Type::REVOKE => Some(SyncFact::Revoked {
+            chat: chat.to_owned(),
+            id,
+            at_ms: ts_ms,
+        }),
+        Type::MESSAGE_EDIT => {
+            let text = p
+                .edited_message
+                .as_option()
+                .and_then(classify)
+                .and_then(|(_, t)| t)?;
+            Some(SyncFact::Edited {
+                chat: chat.to_owned(),
+                id,
+                text,
+                at_ms: p.timestamp_ms.unwrap_or(ts_ms),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Mensagem citada numa resposta: id, autor e prévia. `own`: JIDs desta conta (para saber se a citada é minha).
+pub(crate) fn quote_of(msg: &wa::Message, chat: &str, own: &[String]) -> Option<Quote> {
+    let ctx = msg.context_info()?;
+    let id = ctx.stanza_id.clone().filter(|s| !s.is_empty())?;
+    let author = ctx.participant.as_deref().map(strip_device);
+    let from_me = author.as_ref().is_some_and(|a| own.iter().any(|o| o == a));
+    // Mídia sem legenda fica sem prévia; a interface mostra o tipo pela mensagem original, se estiver aqui.
+    let preview = ctx
+        .quoted_message
+        .as_option()
+        .and_then(classify)
+        .and_then(|(_, t)| t);
+    Some(Quote {
+        id,
+        // Em conversa direta o autor é a própria conversa ou esta conta; só guarda em grupos.
+        sender: author.filter(|a| a != chat && !from_me),
+        from_me,
+        preview,
+    })
+}
+
 fn secs_to_ms(s: u64) -> i64 {
     i64::try_from(s)
         .unwrap_or(i64::MAX / 1000)
@@ -116,6 +191,7 @@ pub(crate) fn from_history_message(w: &wa::WebMessageInfo, chat: &str) -> Option
     let key = w.key.as_option()?;
     let (kind, text) = classify(w.message.as_option()?)?;
     Some(MessageRecord {
+        quoted: None,
         chat: chat.to_owned(),
         id: key.id.clone()?,
         from_me: key.from_me.unwrap_or(false),
@@ -332,6 +408,14 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             | SyncFact::ChatDeleted { chat, .. }
             | SyncFact::ChatCleared { chat, .. } => sub(chat),
             SyncFact::ContactName { jid, .. } | SyncFact::PushName { jid, .. } => sub(jid),
+            SyncFact::Reaction { chat, reactor, .. } => {
+                sub(chat);
+                sub(reactor);
+            }
+            SyncFact::Edited { chat, .. }
+            | SyncFact::Revoked { chat, .. }
+            | SyncFact::DeletedForMe { chat, .. }
+            | SyncFact::Starred { chat, .. } => sub(chat),
         }
     }
 }
@@ -355,6 +439,14 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         | SyncFact::ChatDeleted { chat, .. }
         | SyncFact::ChatCleared { chat, .. } => visit(chat),
         SyncFact::ContactName { jid, .. } | SyncFact::PushName { jid, .. } => visit(jid),
+        SyncFact::Reaction { chat, reactor, .. } => {
+            visit(chat);
+            visit(reactor);
+        }
+        SyncFact::Edited { chat, .. }
+        | SyncFact::Revoked { chat, .. }
+        | SyncFact::DeletedForMe { chat, .. }
+        | SyncFact::Starred { chat, .. } => visit(chat),
     }
 }
 
@@ -389,6 +481,17 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
         Event::MarkChatAsReadUpdate(u) => SyncFact::MarkedRead {
             chat: strip_device(&u.jid.to_string()),
             read: u.action.read.unwrap_or(true),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::StarUpdate(u) => SyncFact::Starred {
+            chat: strip_device(&u.chat_jid.to_string()),
+            id: u.message_id.clone(),
+            starred: u.action.starred.unwrap_or(false),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::DeleteMessageForMeUpdate(u) => SyncFact::DeletedForMe {
+            chat: strip_device(&u.chat_jid.to_string()),
+            id: u.message_id.clone(),
             at_ms: at(&u.timestamp, &u.action_timestamp),
         },
         Event::DeleteChatUpdate(u) => SyncFact::ChatDeleted {
@@ -557,6 +660,7 @@ mod tests {
         let pn = "5511900000002@s.whatsapp.net".to_owned();
         let mut facts = vec![
             SyncFact::Message(MessageRecord {
+                quoted: None,
                 chat: "120363000000000001@g.us".into(),
                 id: "G1".into(),
                 sender: Some(lid.clone()),

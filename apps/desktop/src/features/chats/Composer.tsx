@@ -1,14 +1,29 @@
 // Compositor (C01, B11, C14): Enter envia, Shift+Enter quebra a linha. O rascunho fica salvo por conversa; enquanto
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
 import { useEffect, useRef, useState } from "react";
-import { commands } from "../../lib/ipc/bindings";
+import { commands, type MessageView } from "../../lib/ipc/bindings";
+import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 
 const MAX_CHARS = 65_536;
 const TYPING_REPEAT_MS = 8_000;
 const TYPING_IDLE_MS = 4_000;
 
-export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }) {
+export function Composer({
+  chat,
+  replyTo = null,
+  editing = null,
+  onCancel,
+  onSent,
+}: {
+  chat: string;
+  /** Respondendo a esta mensagem (C03). */
+  replyTo?: MessageView | null;
+  /** Editando esta mensagem (C06): o texto dela vai para o campo, e enviar troca o texto. */
+  editing?: MessageView | null;
+  onCancel?: () => void;
+  onSent?: () => void;
+}) {
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,12 +55,29 @@ export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }
     };
   }, [chat]);
 
-  // Grava o rascunho com atraso enquanto digita.
+  // Editar: o texto atual vai para o campo; cancelar volta o rascunho.
+  const draftBeforeEdit = useRef<string | null>(null);
   useEffect(() => {
-    if (!loaded) return;
+    if (editing) {
+      if (draftBeforeEdit.current == null) draftBeforeEdit.current = latest.current;
+      setText(editing.body ?? "");
+    } else if (draftBeforeEdit.current != null) {
+      setText(draftBeforeEdit.current);
+      latest.current = draftBeforeEdit.current;
+      draftBeforeEdit.current = null;
+    }
+    ref.current?.focus();
+  }, [editing]);
+  useEffect(() => {
+    if (replyTo) ref.current?.focus();
+  }, [replyTo]);
+
+  // Grava o rascunho com atraso enquanto digita (não durante uma edição).
+  useEffect(() => {
+    if (!loaded || editing) return;
     const t = window.setTimeout(() => void commands.setDraft(chat, text).catch(() => {}), 600);
     return () => window.clearTimeout(t);
-  }, [chat, text, loaded]);
+  }, [chat, text, loaded, editing]);
 
   // Altura acompanha o texto, até ~8 linhas.
   useEffect(() => {
@@ -74,7 +106,14 @@ export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }
     setSending(true);
     setError(null);
     try {
-      await commands.sendText(chat, body);
+      if (editing) {
+        await commands.messageAction(chat, editing.id, { kind: "edit", text: body });
+        draftBeforeEdit.current = null;
+        setText(latest.current);
+        onSent?.();
+        return;
+      }
+      await commands.sendText(chat, body, replyTo?.id ?? null);
       setText("");
       latest.current = "";
       window.clearTimeout(idleTimer.current);
@@ -97,6 +136,22 @@ export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }
           {error}
         </p>
       )}
+      {(replyTo || editing) && (
+        <div className="mb-1.5 flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">
+          <span className="text-accent">
+            <Icon name={editing ? "edit" : "reply"} size={18} />
+          </span>
+          <div className="min-w-0 flex-1 border-l-4 border-accent pl-2 text-[13px]">
+            <div className="font-semibold text-accent">
+              {editing ? "Editando mensagem" : replyTo!.from_me ? "Respondendo a você" : `Respondendo a ${replyTo!.sender_name ?? "esta mensagem"}`}
+            </div>
+            <div className="truncate text-muted">{plainText((editing ?? replyTo)!.body ?? (editing ?? replyTo)!.placeholder ?? "Mensagem")}</div>
+          </div>
+          <button type="button" aria-label="Cancelar" title="Cancelar (Esc)" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={onCancel}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       <div className="flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
         <textarea
           ref={ref}
@@ -108,10 +163,14 @@ export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }
           className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:text-muted"
           onChange={(e) => {
             setText(e.target.value);
-            latest.current = e.target.value;
-            if (e.target.value) typing();
+            if (!editing) latest.current = e.target.value;
+            if (e.target.value && !editing) typing();
           }}
           onKeyDown={(e) => {
+            if (e.key === "Escape" && (replyTo || editing)) {
+              e.preventDefault();
+              onCancel?.();
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void send();
@@ -120,13 +179,13 @@ export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }
         />
         <button
           type="button"
-          aria-label="Enviar"
-          title="Enviar (Enter)"
+          aria-label={editing ? "Salvar edição" : "Enviar"}
+          title={editing ? "Salvar edição (Enter)" : "Enviar (Enter)"}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted"
           disabled={!text.trim() || sending || tooLong}
           onClick={() => void send()}
         >
-          <Icon name="send" size={18} />
+          <Icon name={editing ? "check" : "send"} size={18} />
         </button>
       </div>
       {tooLong && <p className="m-0 mt-1 text-xs text-danger">Mensagem longa demais (máximo de 65 536 caracteres).</p>}
