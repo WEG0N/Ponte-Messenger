@@ -12,8 +12,8 @@ function CaptionButton({ label, onClick, danger, children }: { label: string; on
       type="button"
       aria-label={label}
       title={label}
-      className={`flex h-full w-[46px] items-center justify-center text-muted transition-colors ${
-        danger ? "hover:bg-[#c42b1c] hover:text-white" : "hover:bg-text/10 hover:text-text"
+      className={`flex h-full w-[46px] items-center justify-center text-current opacity-80 transition-colors hover:opacity-100 ${
+        danger ? "hover:bg-[#c42b1c] hover:text-white" : "hover:bg-rail-active-bg"
       }`}
       onClick={onClick}
     >
@@ -38,17 +38,16 @@ export function TitleBar({ workspace }: { workspace: boolean }) {
   const svg = { width: 10, height: 10, viewBox: "0 0 10 10", fill: "none", stroke: "currentColor", strokeWidth: 1 } as const;
 
   return (
-    <header className={`flex h-[34px] shrink-0 select-none items-stretch ${workspace ? "bg-surface" : "bg-bg"}`} data-tauri-drag-region>
-      <div
-        className={`flex items-center gap-2 pl-3 ${workspace ? "w-[68px] justify-center bg-rail pl-0" : ""}`}
-        data-tauri-drag-region
-      >
-        <span className="pointer-events-none">
-          <BrandMark size={18} />
+    // Na área de trabalho a barra tem a cor da barra de ícones (formam um "L"); a marca fica alinhada com os ícones.
+    <header
+      className={`flex h-[38px] shrink-0 select-none items-stretch ${workspace ? "bg-rail text-rail-fg" : "bg-bg text-muted"}`}
+      data-tauri-drag-region
+    >
+      <div className="flex flex-1 items-center gap-2.5 pl-[22px]" data-tauri-drag-region>
+        <span className="pointer-events-none flex">
+          <BrandMark size={22} />
         </span>
-      </div>
-      <div className="flex flex-1 items-center px-3 text-xs text-muted" data-tauri-drag-region>
-        <span className="pointer-events-none">Ponte Messenger</span>
+        <span className={`pointer-events-none text-[13px] ${workspace ? "font-medium text-rail-active" : ""}`}>Ponte Messenger</span>
       </div>
       <div className="flex items-stretch">
         <CaptionButton label="Minimizar" onClick={() => void win().minimize()}>

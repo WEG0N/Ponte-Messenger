@@ -266,11 +266,10 @@ function Workspace({
   }
 
   return (
-    <div className="grid h-full grid-cols-[68px_minmax(300px,380px)_1fr] overflow-hidden">
-      <nav className="flex flex-col items-center gap-2 bg-rail py-3" aria-label="Navegação">
-        <div className="mb-3">
-          <BrandMark size={38} />
-        </div>
+    // A barra de ícones e a barra de título formam um "L" na mesma cor; o conteúdo encaixa nele como um painel com
+    // o canto de dentro arredondado (como no app oficial).
+    <div className="grid h-full grid-cols-[68px_1fr] overflow-hidden bg-rail">
+      <nav className="flex flex-col items-center gap-2 bg-rail pb-3 pt-1" aria-label="Navegação">
         <RailButton icon="chats" label="Conversas" active={pane === "chats"} onClick={() => setPane("chats")} />
         <RailButton icon="contacts" label="Contatos" active={pane === "contacts"} onClick={() => setPane("contacts")} />
         <div className="flex-1" />
@@ -278,6 +277,7 @@ function Workspace({
         <span className={`mb-1 mt-2 h-2.5 w-2.5 rounded-full ring-2 ring-rail ${toneClass[label.tone]}`} title={label.text} aria-label={label.text} role="status" />
       </nav>
 
+      <div className="grid min-h-0 grid-cols-[minmax(300px,380px)_1fr] overflow-hidden rounded-tl-2xl border-l border-t border-border bg-surface">
       <aside className="flex min-h-0 flex-col border-r border-border bg-surface">
         {status.engine === "simulated" && (
           <p className="m-0 flex items-center gap-2 bg-warn/15 px-4 py-1.5 text-xs text-warn" role="status">
@@ -299,6 +299,7 @@ function Workspace({
       </aside>
 
       <section className="min-h-0 min-w-0">{open ? <Conversation key={open.jid} chat={open} /> : <EmptyMain status={status} />}</section>
+      </div>
     </div>
   );
 }
