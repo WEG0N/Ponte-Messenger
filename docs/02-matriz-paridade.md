@@ -98,18 +98,18 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| D01 | Imagens | Enviar/receber, legenda, qualidade HD, miniatura borrada até carregar | ✅ | ✅ upload/download | Geração de miniatura JPEG, cache, protocolo `media://` | store, security | Envio de 20 MB sem travar UI | ⬜ |
+| D01 | Imagens | Enviar/receber, legenda, qualidade HD, miniatura borrada até carregar | ✅ | ✅ upload/download | Geração de miniatura JPEG, cache, protocolo `media://` | store, security | Envio de 20 MB sem travar UI | 🟨 receber: miniatura borrada, download só quando visível, tela cheia (Fase 6a); envio na 6b |
 | D02 | Álbuns | Agrupar várias fotos/vídeos | ✅ | ✅ (album send) | Grade de álbum | D01 | Álbum aparece agrupado no celular | ⬜ |
-| D03 | Vídeos | Enviar/receber; reprodução com busca (seek) sem baixar tudo | ✅ | ✅ | Transcodificação H.264/AAC (Media Foundation), range requests | D01 | Vídeo de 100 MB inicia em < 2 s após download parcial | ⬜ |
+| D03 | Vídeos | Enviar/receber; reprodução com busca (seek) sem baixar tudo | ✅ | ✅ | Transcodificação H.264/AAC (Media Foundation), range requests | D01 | Vídeo de 100 MB inicia em < 2 s após download parcial | 🟨 receber e reproduzir com busca por leitura parcial, sem carregar tudo (Fase 6a); envio na 6b |
 | D04 | GIFs | Enviar/receber (MP4 com gifPlayback); busca de GIFs | ✅ | ✅ (mensagem) | Busca exige provedor externo (chave de API própria) | D03 | Busca opcional, desativável | ⬜ |
-| D05 | Documentos | Qualquer tipo até o limite oficial (2 GB); ícone, tamanho, páginas | ✅ | ✅ | Upload em streaming, verificação de hash, abrir com app padrão | security | 2 GB sem estourar RAM (< +50 MB) | ⬜ |
+| D05 | Documentos | Qualquer tipo até o limite oficial (2 GB); ícone, tamanho, páginas | ✅ | ✅ | Upload em streaming, verificação de hash, abrir com app padrão | security | 2 GB sem estourar RAM (< +50 MB) | 🟨 receber, salvar cópia em Downloads (Fase 6a); envio na 6b |
 | D06 | Gravar mensagem de voz | Gravar, pausar/retomar, ouvir antes, descartar; OGG/Opus | ✅ | ✅ (envio PTT) | Captura nativa (cpal/WASAPI) + encoder Opus + forma de onda | J14 | Áudio toca no celular com waveform | ⬜ |
-| D07 | Reproduzir voz | Velocidade 1×/1,5×/2×; player continua ao trocar de conversa; marcar reproduzido | ✅ | ✅ (played receipt) | Player global | D06 | Recibo "reproduzido" enviado | ⬜ |
+| D07 | Reproduzir voz | Velocidade 1×/1,5×/2×; player continua ao trocar de conversa; marcar reproduzido | ✅ | ✅ (played receipt) | Player global | D06 | Recibo "reproduzido" enviado | 🟨 ouvir com forma de onda (Fase 6a); velocidade e "reproduzido" pendentes |
 | D08 | Transcrição de voz | Transcrever áudio recebido no dispositivo | 🔎 | ❌ | Whisper local (whisper.cpp), modelo baixado sob demanda | D07 | Opcional; zero RAM extra quando desativado | ⬜ |
 | D09 | Vídeo-mensagem circular | Receber/reproduzir; gravar se o oficial permitir | ✅ ver · 🔎 gravar | ✅ (ptv) | Player circular | D03 | — | ⬜ |
-| D10 | Figurinhas | Receber/enviar estáticas e animadas (WebP); animadas Lottie; favoritas; recentes; pacotes | ✅ | ✅ (sticker, sticker pack) | Renderizador Lottie, conversão para WebP 512×512 | D01 | Animadas rodam sem consumo excessivo (pausar fora da tela) | ⬜ |
+| D10 | Figurinhas | Receber/enviar estáticas e animadas (WebP); animadas Lottie; favoritas; recentes; pacotes | ✅ | ✅ (sticker, sticker pack) | Renderizador Lottie, conversão para WebP 512×512 | D01 | Animadas rodam sem consumo excessivo (pausar fora da tela) | 🟨 receber figurinhas estáticas e animadas WebP (Fase 6a); envio e Lottie pendentes |
 | D11 | Criador de figurinhas | Criar figurinha a partir de imagem (recorte, texto) | 🔎 | 🧩 | Editor + conversão | D10, D13 | — | ⬜ |
-| D12 | Visualizador de mídia | Tela cheia, zoom, navegação, salvar, encaminhar, ir para mensagem | ✅ | 🧩 | — | D01–D03 | Navegação por teclado | ⬜ |
+| D12 | Visualizador de mídia | Tela cheia, zoom, navegação, salvar, encaminhar, ir para mensagem | ✅ | 🧩 | — | D01–D03 | Navegação por teclado | 🟨 tela cheia para fotos, salvar (Fase 6a); zoom e navegação pendentes |
 | D13 | Editor antes de enviar | Cortar, girar, desenhar, texto, emoji | ✅ | 🧩 | Editor em canvas | D01 | Resultado idêntico ao preview | ⬜ |
 | D14 | Câmera do PC | Tirar foto/vídeo pela webcam | ✅ | 🧩 | Captura de câmera | J05 | — | ⬜ |
 | D15 | Mídia, links e documentos | Galeria por conversa | ✅ | 🧩 | Índices por tipo | C30 | Carrega sob demanda | ⬜ |

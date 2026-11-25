@@ -119,6 +119,36 @@ pub struct MessageRecord {
     pub quoted: Option<Quote>,
 }
 
+/// Mídia de uma mensagem (Fase 6): o necessário para baixar do servidor e mostrar antes de baixar.
+/// `Debug` não mostra chave, caminho nem conteúdo.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct MediaRef {
+    pub kind: MessageKind,
+    pub direct_path: String,
+    pub media_key: Vec<u8>,
+    pub file_enc_sha256: Vec<u8>,
+    pub file_sha256: Vec<u8>,
+    pub file_length: u64,
+    pub mimetype: Option<String>,
+    pub file_name: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_secs: Option<u32>,
+    /// Miniatura JPEG que vem dentro da mensagem (mostrada borrada até a mídia carregar).
+    pub thumbnail: Option<Vec<u8>>,
+    /// Forma de onda da mensagem de voz (64 amostras, 0–100).
+    pub waveform: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for MediaRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MediaRef")
+            .field("kind", &self.kind)
+            .field("file_length", &self.file_length)
+            .finish()
+    }
+}
+
 /// Referência à mensagem respondida: id, autor e uma prévia curta para mostrar acima da resposta.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Quote {
@@ -238,6 +268,12 @@ pub enum SyncFact {
         failed: bool,
         at_ms: i64,
     },
+    /// Mídia da mensagem `id` (descrição para baixar; o arquivo só é baixado quando pedido).
+    Media {
+        chat: String,
+        id: String,
+        media: MediaRef,
+    },
     /// Reação (C09). `reactor = "me"` para esta conta; `emoji = None` remove. A mais recente de cada pessoa vence.
     Reaction {
         chat: String,
@@ -326,6 +362,7 @@ impl std::fmt::Debug for SyncFact {
             Self::Message(m) => return write!(f, "Message({m:?})"),
             Self::Status { status, .. } => return write!(f, "Status({status:?})"),
             Self::SendFailed { failed, .. } => return write!(f, "SendFailed({failed})"),
+            Self::Media { media, .. } => return write!(f, "Media({:?})", media.kind),
             Self::Reaction { .. } => "Reaction",
             Self::Edited { .. } => "Edited",
             Self::Revoked { .. } => "Revoked",

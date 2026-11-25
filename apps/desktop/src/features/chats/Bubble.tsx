@@ -5,6 +5,7 @@ import { commands, type MessageAction, type MessageView } from "../../lib/ipc/bi
 import { formatMessageTime } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon, type IconName } from "../../ui/Icon";
+import { MediaBlock } from "./MediaBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
 
@@ -113,6 +114,7 @@ export function Bubble({
               <div className="line-clamp-2 opacity-80">{m.quoted.preview ? plainText(m.quoted.preview) : "Mensagem"}</div>
             </div>
           )}
+          {m.media && !m.revoked && <MediaBlock chat={chat} m={m} onError={onError} />}
           {m.revoked ? (
             <i className="inline-flex items-center gap-1.5 opacity-75">
               <Icon name="ban" size={15} />
@@ -120,7 +122,7 @@ export function Bubble({
             </i>
           ) : m.body ? (
             <RichText text={m.body} />
-          ) : (
+          ) : m.media ? null : (
             <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>
           )}
           <span

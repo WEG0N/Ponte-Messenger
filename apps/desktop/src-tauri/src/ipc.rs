@@ -374,6 +374,56 @@ async fn open_chat_inner(
     Ok(summary)
 }
 
+/// Mídia da mensagem pronta para mostrar (D01–D07, D10): baixa se preciso e devolve a URL `media://`.
+#[tauri::command]
+#[specta::specta]
+async fn media_url(core: State<'_, Core>, jid: String, id: String) -> Result<String, String> {
+    let file = crate::media::ensure_downloaded(&core, &jid, &id).await?;
+    Ok(crate::media::url_for(&file))
+}
+
+/// Salva uma cópia (decifrada) em Downloads e mostra no Explorador (D05). Devolve o caminho.
+#[tauri::command]
+#[specta::specta]
+async fn save_media(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    id: String,
+) -> Result<String, String> {
+    use tauri::Manager;
+    let file = crate::media::ensure_downloaded(&core, &jid, &id).await?;
+    let (j, i) = (jid.clone(), id.clone());
+    let (media, _) = with_db(&core, move |c| ponte_sync::media_ref(c, &j, &i))
+        .await?
+        .ok_or("esta mensagem não tem mídia")?;
+    let name = media.file_name.clone().unwrap_or_else(|| {
+        format!(
+            "Ponte Messenger {id}{}",
+            crate::media::ext_for(media.mimetype.as_deref())
+        )
+    });
+    let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave indisponível")?;
+    let src = crate::media::media_dir(&core).join(&file);
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        crate::media::export_copy(&src, &key, &file, &downloads, &name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    let _ = std::process::Command::new("explorer")
+        .arg(format!("/select,{}", out.display()))
+        .spawn();
+    Ok(out.display().to_string())
+}
+
 /// Prazo do WhatsApp para editar uma mensagem própria.
 pub const EDIT_WINDOW_MS: i64 = 15 * 60 * 1000;
 /// Prazo para apagar para todos (mensagem própria).
@@ -624,6 +674,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             search_messages,
             start_chat_with_number,
             open_chat,
+            media_url,
+            save_media,
             mark_chat_read,
             set_activity,
             get_draft,
@@ -687,6 +739,8 @@ mod tests {
             "searchMessages",
             "startChatWithNumber",
             "openChat",
+            "mediaUrl",
+            "saveMedia",
             "markChatRead",
             "setActivity",
             "getDraft",

@@ -3,6 +3,8 @@
 //! A chave mestra tem 32 bytes aleatórios e fica no disco **selada com DPAPI** (usuário atual do Windows).
 //! Ela cifra os bancos (SQLCipher, chave bruta) e, nas próximas fases, a mídia em disco.
 
+pub mod media_file;
+
 use std::path::Path;
 
 use zeroize::{Zeroize, Zeroizing};

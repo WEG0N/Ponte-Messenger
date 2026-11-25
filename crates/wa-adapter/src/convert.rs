@@ -3,7 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact};
+use ponte_core_domain::chat::{
+    MediaRef, MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact,
+};
 use wacore::proto_helpers::MessageExt;
 use waproto::whatsapp as wa;
 use whatsapp_rust::prelude::{Event, InboundMessage};
@@ -82,6 +84,7 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         return vec![];
     };
     let quoted = quote_of(&m.message, &chat, own);
+    let media = media_of(&m.message);
     let mut out = vec![SyncFact::Message(MessageRecord {
         sender: info.source.is_group.then(|| sender.clone()),
         id: info.id.to_string(),
@@ -92,6 +95,13 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         chat: chat.clone(),
         quoted,
     })];
+    if let Some(media) = media {
+        out.push(SyncFact::Media {
+            chat: chat.clone(),
+            id: info.id.to_string(),
+            media,
+        });
+    }
     if info.source.is_from_me {
         // Enviada por outro aparelho desta conta: o servidor já a aceitou.
         out.push(SyncFact::Status {
@@ -108,6 +118,139 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         });
     }
     out
+}
+
+/// Mídia da mensagem (imagem, vídeo, áudio, voz, documento, figurinha). Visualização única nunca é guardada (C16).
+pub(crate) fn media_of(msg: &wa::Message) -> Option<MediaRef> {
+    if msg.is_view_once() {
+        return None;
+    }
+    let b = msg.get_base_message();
+    #[allow(clippy::too_many_arguments)]
+    fn mk(
+        kind: MessageKind,
+        path: &Option<String>,
+        key: &Option<Vec<u8>>,
+        enc: &Option<Vec<u8>>,
+        sha: &Option<Vec<u8>>,
+        len: Option<u64>,
+        mime: &Option<String>,
+        name: Option<String>,
+        dims: (Option<u32>, Option<u32>),
+        dur: Option<u32>,
+        thumb: &Option<Vec<u8>>,
+        wave: Option<Vec<u8>>,
+    ) -> Option<MediaRef> {
+        Some(MediaRef {
+            kind,
+            direct_path: path.clone().filter(|p| !p.is_empty())?,
+            media_key: key.clone().filter(|k| !k.is_empty())?,
+            file_enc_sha256: enc.clone()?,
+            file_sha256: sha.clone()?,
+            file_length: len.unwrap_or(0),
+            mimetype: mime.clone(),
+            file_name: name,
+            width: dims.0,
+            height: dims.1,
+            duration_secs: dur,
+            thumbnail: thumb
+                .clone()
+                .filter(|t| !t.is_empty() && t.len() <= 64 * 1024),
+            waveform: wave,
+        })
+    }
+    if let Some(m) = b.image_message.as_option() {
+        return mk(
+            MessageKind::Image,
+            &m.direct_path,
+            &m.media_key,
+            &m.file_enc_sha256,
+            &m.file_sha256,
+            m.file_length,
+            &m.mimetype,
+            None,
+            (m.width, m.height),
+            None,
+            &m.jpeg_thumbnail,
+            None,
+        );
+    }
+    if let Some(m) = b.video_message.as_option() {
+        return mk(
+            MessageKind::Video,
+            &m.direct_path,
+            &m.media_key,
+            &m.file_enc_sha256,
+            &m.file_sha256,
+            m.file_length,
+            &m.mimetype,
+            None,
+            (m.width, m.height),
+            m.seconds,
+            &m.jpeg_thumbnail,
+            None,
+        );
+    }
+    if let Some(m) = b.audio_message.as_option() {
+        let kind = if m.ptt == Some(true) {
+            MessageKind::VoiceNote
+        } else {
+            MessageKind::Audio
+        };
+        return mk(
+            kind,
+            &m.direct_path,
+            &m.media_key,
+            &m.file_enc_sha256,
+            &m.file_sha256,
+            m.file_length,
+            &m.mimetype,
+            None,
+            (None, None),
+            m.seconds,
+            &None,
+            m.waveform.clone(),
+        );
+    }
+    if let Some(m) = b.sticker_message.as_option() {
+        return mk(
+            MessageKind::Sticker,
+            &m.direct_path,
+            &m.media_key,
+            &m.file_enc_sha256,
+            &m.file_sha256,
+            m.file_length,
+            &m.mimetype,
+            None,
+            (m.width, m.height),
+            None,
+            &None,
+            None,
+        );
+    }
+    let doc = b.document_message.as_option().or_else(|| {
+        b.document_with_caption_message
+            .as_option()
+            .and_then(|f| f.message.as_option())
+            .and_then(|m| m.document_message.as_option())
+    });
+    if let Some(m) = doc {
+        return mk(
+            MessageKind::Document,
+            &m.direct_path,
+            &m.media_key,
+            &m.file_enc_sha256,
+            &m.file_sha256,
+            m.file_length,
+            &m.mimetype,
+            m.file_name.clone(),
+            (None, None),
+            None,
+            &m.jpeg_thumbnail,
+            None,
+        );
+    }
+    None
 }
 
 /// Reação, edição ou apagar-para-todos que chega como mensagem de controle.
@@ -292,6 +435,18 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                         status: st,
                     });
                 }
+                if let Some(media) = hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .and_then(media_of)
+                {
+                    out.push(SyncFact::Media {
+                        chat: m.chat.clone(),
+                        id: m.id.clone(),
+                        media,
+                    });
+                }
                 out.push(SyncFact::Message(m));
             }
         }
@@ -413,6 +568,7 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
                 sub(reactor);
             }
             SyncFact::Edited { chat, .. }
+            | SyncFact::Media { chat, .. }
             | SyncFact::Revoked { chat, .. }
             | SyncFact::DeletedForMe { chat, .. }
             | SyncFact::Starred { chat, .. } => sub(chat),
@@ -444,6 +600,7 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
             visit(reactor);
         }
         SyncFact::Edited { chat, .. }
+        | SyncFact::Media { chat, .. }
         | SyncFact::Revoked { chat, .. }
         | SyncFact::DeletedForMe { chat, .. }
         | SyncFact::Starred { chat, .. } => visit(chat),

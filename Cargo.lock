@@ -3333,6 +3333,7 @@ name = "ponte-desktop"
 version = "0.1.0"
 dependencies = [
  "diesel",
+ "hex",
  "ponte-core-domain",
  "ponte-security",
  "ponte-store",
@@ -3341,6 +3342,7 @@ dependencies = [
  "ponte-wa-adapter",
  "ponte-wa-engine-sim",
  "qrcode",
+ "rand 0.9.5",
  "serde",
  "serde_json",
  "specta",
@@ -3357,6 +3359,8 @@ dependencies = [
 name = "ponte-security"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "ctr",
  "hex",
  "hkdf 0.12.4",
  "rand 0.9.5",
@@ -3384,6 +3388,7 @@ dependencies = [
 name = "ponte-sync"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "diesel",
  "ponte-core-domain",
  "ponte-security",
@@ -3434,6 +3439,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "ponte-core-domain",
+ "ponte-security",
  "ponte-wa-adapter",
  "tokio",
 ]

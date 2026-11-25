@@ -75,3 +75,26 @@ export const MUTE_OPTIONS: { label: string; ms: number | null }[] = [
   { label: "1 semana", ms: 7 * DAY },
   { label: "Sempre", ms: null },
 ];
+
+/** Tamanho de arquivo legível: "820 B", "1,4 MB", "2,1 GB". */
+export function formatSize(bytes: number | null): string {
+  const b = bytes ?? 0;
+  if (b < 1024) return `${b} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = b / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`;
+}
+
+/** Duração de áudio e vídeo: "0:07", "1:15", "1:02:05". */
+export function formatClock(secs: number): string {
+  const s = Math.max(0, Math.round(secs));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}

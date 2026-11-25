@@ -15,6 +15,7 @@ ponte-core-domain.workspace = true
 diesel.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+base64 = "0.22"
 specta = { workspace = true, optional = true }
 
 [dev-dependencies]

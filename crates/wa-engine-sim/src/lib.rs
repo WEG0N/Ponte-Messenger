@@ -470,6 +470,16 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    async fn download_media(
+        &self,
+        _media: &ponte_core_domain::chat::MediaRef,
+        _dest: ponte_security::media_file::EncFile,
+    ) -> Result<ponte_security::media_file::EncFile, EngineError> {
+        Err(EngineError::Rejected(
+            "o motor simulado não tem arquivos de mídia".into(),
+        ))
+    }
+
     /// Simulado: números terminados em 0000 "não têm WhatsApp"; os demais têm.
     async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError> {
         let phone = ponte_wa_adapter::normalize_phone(phone)?;

@@ -10,10 +10,11 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use ponte_core_domain::chat::{
-    Activity, ChatAction, MessageAction, MessageStatus, Quote, SyncFact,
+    Activity, ChatAction, MediaRef, MessageAction, MessageKind, MessageStatus, Quote, SyncFact,
 };
 use ponte_core_domain::{ConnectionState, DomainEvent, Jid as DomainJid, PairingSecret};
 use ponte_security::MasterKey;
+use ponte_security::media_file::EncFile;
 use tokio::sync::broadcast;
 use wacore::store::DevicePropsOverride;
 use whatsapp_rust::pair_code::PairCodeOptions;
@@ -330,6 +331,25 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn download_media(
+        &self,
+        media: &MediaRef,
+        dest: EncFile,
+    ) -> Result<EncFile, EngineError> {
+        let client = self.online().await?;
+        let w = client
+            .download_to_writer(
+                &Dl(media),
+                EncWriter(dest),
+                whatsapp_rust::download::DownloadLimits::default(),
+            )
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        w.0.sync()
+            .map_err(|e| EngineError::Storage(e.to_string()))?;
+        Ok(w.0)
+    }
+
     async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError> {
         let phone = normalize_phone(phone)?;
         let client = self.online().await?;
@@ -404,6 +424,61 @@ async fn apply_blocking(sink: Arc<dyn SyncSink>, facts: Vec<SyncFact>) -> Result
         .await
         .map_err(|e| EngineError::Sink(e.to_string()))?
         .map_err(EngineError::Sink)
+}
+
+/// Descrição de mídia no formato que a biblioteca baixa.
+struct Dl<'a>(&'a MediaRef);
+
+impl whatsapp_rust::download::Downloadable for Dl<'_> {
+    fn direct_path(&self) -> Option<&str> {
+        Some(&self.0.direct_path)
+    }
+    fn media_key(&self) -> Option<&[u8]> {
+        Some(&self.0.media_key)
+    }
+    fn file_enc_sha256(&self) -> Option<&[u8]> {
+        Some(&self.0.file_enc_sha256)
+    }
+    fn file_sha256(&self) -> Option<&[u8]> {
+        Some(&self.0.file_sha256)
+    }
+    fn file_length(&self) -> Option<u64> {
+        Some(self.0.file_length)
+    }
+    fn app_info(&self) -> wacore::download::MediaType {
+        use wacore::download::MediaType as T;
+        match self.0.kind {
+            MessageKind::Image => T::Image,
+            MessageKind::Video => T::Video,
+            MessageKind::Audio | MessageKind::VoiceNote => T::Audio,
+            MessageKind::Sticker => T::Sticker,
+            _ => T::Document,
+        }
+    }
+}
+
+/// O arquivo cifrado como destino do download (a biblioteca grava, reposiciona e trunca).
+struct EncWriter(EncFile);
+
+impl std::io::Write for EncWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl std::io::Seek for EncWriter {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+
+impl whatsapp_rust::download::DownloadWriter for EncWriter {
+    fn truncate(&mut self, len: u64) -> std::io::Result<()> {
+        self.0.set_len(len)
+    }
 }
 
 /// Texto simples, ou texto com citação quando é uma resposta (C03).

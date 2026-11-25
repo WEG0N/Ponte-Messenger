@@ -43,6 +43,10 @@ export const commands = {
 	startChatWithNumber: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary_Serialize>("start_chat_with_number", { phone }, options),
 	/**  Abre uma conversa (por exemplo, a partir de um contato), criando-a se ainda não existir. */
 	openChat: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary_Serialize>("open_chat", { jid }, options),
+	/**  Mídia da mensagem pronta para mostrar (D01–D07, D10): baixa se preciso e devolve a URL `media://`. */
+	mediaUrl: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("media_url", { jid, id }, options),
+	/**  Salva uma cópia (decifrada) em Downloads e mostra no Explorador (D05). Devolve o caminho. */
+	saveMedia: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_media", { jid, id }, options),
 	/**
 	 *  Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
 	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
@@ -286,6 +290,41 @@ export type LastMessage_Serialize = {
 	failed: boolean,
 };
 
+/**  Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`. */
+export type MediaView = MediaView_Serialize | MediaView_Deserialize;
+
+/**  Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`. */
+export type MediaView_Deserialize = {
+	kind: MessageKind,
+	mimetype?: string | null,
+	file_name?: string | null,
+	/**  Tamanho em bytes. */
+	size: number | null,
+	width?: number | null,
+	height?: number | null,
+	duration_secs?: number | null,
+	/**  Miniatura como `data:image/jpeg;base64,…`. */
+	thumbnail?: string | null,
+	waveform?: number[] | null,
+	downloaded: boolean,
+};
+
+/**  Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`. */
+export type MediaView_Serialize = {
+	kind: MessageKind,
+	mimetype: string | null,
+	file_name: string | null,
+	/**  Tamanho em bytes. */
+	size: number | null,
+	width: number | null,
+	height: number | null,
+	duration_secs: number | null,
+	/**  Miniatura como `data:image/jpeg;base64,…`. */
+	thumbnail: string | null,
+	waveform: number[] | null,
+	downloaded: boolean,
+};
+
 /**  Ações sobre uma mensagem (C06–C09, C12), enviadas ao WhatsApp e aplicadas localmente. */
 export type MessageAction = 
 /**  Reagir; `emoji` vazio remove a reação. */
@@ -334,6 +373,7 @@ export type MessageView_Deserialize = {
 	/**  O envio desistiu; a interface oferece "Tentar de novo". */
 	failed: boolean,
 	quoted?: QuotedView_Deserialize | null,
+	media?: MediaView_Deserialize | null,
 	reactions: ReactionView[],
 	edited: boolean,
 	revoked: boolean,
@@ -356,6 +396,7 @@ export type MessageView_Serialize = {
 	/**  O envio desistiu; a interface oferece "Tentar de novo". */
 	failed: boolean,
 	quoted: QuotedView_Serialize | null,
+	media: MediaView_Serialize | null,
 	reactions: ReactionView[],
 	edited: boolean,
 	revoked: boolean,

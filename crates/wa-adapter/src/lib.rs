@@ -11,8 +11,9 @@ pub mod real;
 pub mod testing;
 
 use async_trait::async_trait;
-use ponte_core_domain::chat::{Activity, ChatAction, MessageAction, Quote, SyncFact};
+use ponte_core_domain::chat::{Activity, ChatAction, MediaRef, MessageAction, Quote, SyncFact};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
+use ponte_security::media_file::EncFile;
 use tokio::sync::broadcast;
 
 #[derive(Debug, thiserror::Error)]
@@ -84,6 +85,9 @@ pub trait WaEngine: Send + Sync + 'static {
         target: &MsgRef,
         action: &MessageAction,
     ) -> Result<(), EngineError>;
+    /// Baixa a mídia direto para o arquivo cifrado `dest` (nunca fica aberta no disco) e o devolve.
+    async fn download_media(&self, media: &MediaRef, dest: EncFile)
+    -> Result<EncFile, EngineError>;
     /// O número tem WhatsApp? Devolve o JID da conversa (B13). `phone` só com dígitos, com DDI.
     async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError>;
     /// Confirma a leitura das mensagens recebidas (C13, B05). `sender` é o autor, em grupos.

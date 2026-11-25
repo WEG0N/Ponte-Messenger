@@ -5,6 +5,7 @@
 
 mod appearance;
 mod ipc;
+mod media;
 mod outbox;
 mod session;
 
@@ -176,6 +177,8 @@ async fn start_engine_inner(
                                 .chats_dirty
                                 .store(false, std::sync::atomic::Ordering::Release);
                             let _ = ChatsChangedEvent.emit(&h);
+                            // Mídias apagadas na conversa saem do disco.
+                            media::sweep_trash(&h.state::<Core>()).await;
                         });
                     }
                 }
@@ -290,6 +293,9 @@ pub fn run() {
             open_window(app)
         }))
         .invoke_handler(specta.invoke_handler())
+        .register_asynchronous_uri_scheme_protocol("media", |ctx, req, responder| {
+            media::handle(ctx.app_handle().clone(), req, responder)
+        })
         .setup(move |app| {
             specta.mount_events(app);
             app.manage(boot_core(app.handle()));

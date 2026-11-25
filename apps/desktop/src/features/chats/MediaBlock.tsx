@@ -1,0 +1,183 @@
+// Mídia no balão (Fase 6): miniatura borrada até carregar; imagens e figurinhas visíveis baixam sozinhas (até 8 MB),
+// o resto quando o usuário pede. O arquivo vem cifrado do disco pelo protocolo media:// do núcleo.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { commands, type MessageView } from "../../lib/ipc/bindings";
+import { formatClock, formatSize } from "../../lib/format";
+import { Icon } from "../../ui/Icon";
+
+const AUTO_MAX = 8 * 1024 * 1024;
+
+function Viewer({ url, onClose, onSave }: { url: string; onClose: () => void; onSave: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-label="Imagem" className="fixed inset-0 z-50 flex flex-col bg-black/90" onClick={onClose}>
+      <div className="flex justify-end gap-2 p-3" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-white hover:bg-white/10" onClick={onSave}>
+          <Icon name="archive" size={17} />
+          Salvar
+        </button>
+        <button type="button" aria-label="Fechar" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10" onClick={onClose}>
+          <Icon name="close" size={20} />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+        <img src={url} alt="" className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
+      </div>
+    </div>
+  );
+}
+
+function Waveform({ samples, onOut }: { samples: number[] | null; onOut: boolean }) {
+  const bars = samples && samples.length > 0 ? samples : Array.from({ length: 40 }, () => 20);
+  const step = Math.max(1, Math.floor(bars.length / 40));
+  const picked = bars.filter((_, i) => i % step === 0).slice(0, 40);
+  return (
+    <span className={`flex h-7 flex-1 items-center gap-[2px] ${onOut ? "text-bubble-out-meta" : "text-muted"}`} aria-hidden>
+      {picked.map((v, i) => (
+        <span key={i} className="w-[3px] rounded-full bg-current" style={{ height: `${Math.max(12, Math.min(100, v))}%` }} />
+      ))}
+    </span>
+  );
+}
+
+export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView; onError: (e: string) => void }) {
+  const media = m.media!;
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [viewer, setViewer] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const visual = media.kind === "image" || media.kind === "sticker";
+  const size = media.size ?? 0;
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      setUrl(await commands.mediaUrl(chat, m.id));
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [chat, m.id, onError]);
+
+  const save = async () => {
+    try {
+      setSaved(await commands.saveMedia(chat, m.id));
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+
+  // Imagens e figurinhas: baixa quando aparecem na tela (D01: nada fora da tela).
+  useEffect(() => {
+    if (url || !visual || (!media.downloaded && size > AUTO_MAX) || !ref.current) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e?.isIntersecting) {
+          io.disconnect();
+          void load();
+        }
+      },
+      { rootMargin: "300px" },
+    );
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [url, visual, media.downloaded, size, load]);
+
+  const ratio = media.width && media.height ? media.width / media.height : 4 / 3;
+
+  if (visual) {
+    const sticker = media.kind === "sticker";
+    const w = sticker ? 160 : Math.min(320, Math.round(260 * Math.min(Math.max(ratio, 0.6), 1.6)));
+    return (
+      <div ref={ref} className={`relative mb-1 overflow-hidden ${sticker ? "" : "rounded-xl bg-black/10"}`} style={{ width: w, aspectRatio: sticker ? "1" : String(ratio) }}>
+        {media.thumbnail && !url && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
+        {url && (
+          <button type="button" className="absolute inset-0" aria-label="Abrir imagem" onClick={() => !sticker && setViewer(true)}>
+            <img src={url} alt={sticker ? "Figurinha" : "Foto"} className={`h-full w-full ${sticker ? "object-contain" : "object-cover"}`} />
+          </button>
+        )}
+        {!url && (busy || size <= AUTO_MAX || media.downloaded) && (
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/80 border-t-transparent" aria-label="Carregando" />
+          </span>
+        )}
+        {!url && !busy && size > AUTO_MAX && !media.downloaded && (
+          <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()}>
+            <span className="rounded-full bg-black/60 px-3 py-1.5 text-sm text-white">Baixar {formatSize(media.size)}</span>
+          </button>
+        )}
+        {viewer && url && <Viewer url={url} onClose={() => setViewer(false)} onSave={() => void save()} />}
+      </div>
+    );
+  }
+
+  if (media.kind === "video") {
+    return (
+      <div className="relative mb-1 overflow-hidden rounded-xl bg-black" style={{ width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
+        {url ? (
+          <video src={url} controls autoPlay className="h-full w-full" />
+        ) : (
+          <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()} aria-label="Reproduzir vídeo">
+            {media.thumbnail && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white">
+              {busy ? <span className="h-7 w-7 animate-spin rounded-full border-2 border-white border-t-transparent" /> : "▶"}
+            </span>
+            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 text-xs text-white">
+              {media.duration_secs ? formatClock(media.duration_secs) : formatSize(media.size)}
+            </span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (media.kind === "voice_note" || media.kind === "audio") {
+    return (
+      <div className="mb-1 flex w-[260px] items-center gap-2">
+        {url ? (
+          <audio src={url} controls autoPlay className="h-9 w-full" />
+        ) : (
+          <>
+            <button
+              type="button"
+              aria-label="Ouvir"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${m.from_me ? "bg-white/20" : "bg-accent text-on-accent"}`}
+              onClick={() => void load()}
+            >
+              {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : "▶"}
+            </button>
+            <Waveform samples={media.waveform ?? null} onOut={m.from_me} />
+            <span className="shrink-0 text-xs opacity-80">{media.duration_secs ? formatClock(media.duration_secs) : ""}</span>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // Documento
+  const ext = (media.file_name?.split(".").pop() ?? media.mimetype?.split("/").pop() ?? "").slice(0, 5).toUpperCase();
+  return (
+    <div className={`mb-1 flex w-[280px] items-center gap-3 rounded-xl p-2.5 ${m.from_me ? "bg-black/10" : "bg-surface-2"}`}>
+      <span className="flex h-11 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-[10px] font-bold text-on-accent">{ext || "ARQ"}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{media.file_name ?? "Documento"}</span>
+        <span className="block text-xs opacity-75">{saved ? "Salvo em Downloads" : formatSize(media.size)}</span>
+      </span>
+      <button
+        type="button"
+        title="Salvar em Downloads"
+        aria-label="Salvar em Downloads"
+        className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/10"
+        onClick={() => void save()}
+      >
+        <Icon name="archive" size={17} />
+      </button>
+    </div>
+  );
+}

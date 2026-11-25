@@ -8,9 +8,9 @@
 
 use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
-use diesel::sql_types::{BigInt, Integer, Nullable, Text};
+use diesel::sql_types::{BigInt, Binary, Integer, Nullable, Text};
 use ponte_core_domain::chat::{
-    ChatKind, MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact,
+    ChatKind, MediaRef, MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact,
 };
 use serde::{Deserialize, Serialize};
 
@@ -130,6 +130,32 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<BigInt, _>(*at_ms)
             .bind::<BigInt, _>(*at_ms)
             .bind::<BigInt, _>(i64::from(*failed))
+            .execute(c)?;
+        }
+        SyncFact::Media { chat, id, media } => {
+            if gone(c, chat, id)? {
+                return Ok(());
+            }
+            diesel::sql_query(
+                "INSERT OR IGNORE INTO media (chat, id, kind, direct_path, media_key, enc_sha, sha, length,
+                     mimetype, file_name, width, height, duration, thumb, waveform)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<Text, _>(media.kind.as_str())
+            .bind::<Text, _>(&media.direct_path)
+            .bind::<Binary, _>(&media.media_key)
+            .bind::<Binary, _>(&media.file_enc_sha256)
+            .bind::<Binary, _>(&media.file_sha256)
+            .bind::<BigInt, _>(i64::try_from(media.file_length).unwrap_or(i64::MAX))
+            .bind::<Nullable<Text>, _>(media.mimetype.as_deref())
+            .bind::<Nullable<Text>, _>(media.file_name.as_deref())
+            .bind::<Nullable<BigInt>, _>(media.width.map(i64::from))
+            .bind::<Nullable<BigInt>, _>(media.height.map(i64::from))
+            .bind::<Nullable<BigInt>, _>(media.duration_secs.map(i64::from))
+            .bind::<Nullable<Binary>, _>(media.thumbnail.as_deref())
+            .bind::<Nullable<Binary>, _>(media.waveform.as_deref())
             .execute(c)?;
         }
         SyncFact::Reaction {
@@ -311,6 +337,9 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .execute(c)?;
             // Privacidade: o que foi apagado sai do disco, não só da tela (com reações, edições e favoritas).
             for sql in [
+                "INSERT OR IGNORE INTO media_trash (file) SELECT local_file FROM media WHERE chat = ?1
+                   AND local_file IS NOT NULL AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
+                "DELETE FROM media WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
                 "DELETE FROM reactions WHERE chat = ?1 AND target_id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
                 "DELETE FROM message_edits WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
                 "DELETE FROM message_stars WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
@@ -473,9 +502,12 @@ fn hide_revoked(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
     Ok(())
 }
 
-/// Apaga reações, edição e favorita de uma mensagem.
+/// Apaga reações, edição, favorita e mídia de uma mensagem (o arquivo baixado vai para a lixeira do app).
 fn drop_interactions(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
     for sql in [
+        "INSERT OR IGNORE INTO media_trash (file)
+           SELECT local_file FROM media WHERE chat = ? AND id = ? AND local_file IS NOT NULL",
+        "DELETE FROM media WHERE chat = ? AND id = ?",
         "DELETE FROM reactions WHERE chat = ? AND target_id = ?",
         "DELETE FROM message_edits WHERE chat = ? AND id = ?",
         "DELETE FROM message_stars WHERE chat = ? AND id = ?",
@@ -805,10 +837,29 @@ pub struct MessageView {
     /// O envio desistiu; a interface oferece "Tentar de novo".
     pub failed: bool,
     pub quoted: Option<QuotedView>,
+    pub media: Option<MediaView>,
     pub reactions: Vec<ReactionView>,
     pub edited: bool,
     pub revoked: bool,
     pub starred: bool,
+}
+
+/// Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct MediaView {
+    pub kind: MessageKind,
+    pub mimetype: Option<String>,
+    pub file_name: Option<String>,
+    /// Tamanho em bytes.
+    pub size: f64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_secs: Option<u32>,
+    /// Miniatura como `data:image/jpeg;base64,…`.
+    pub thumbnail: Option<String>,
+    pub waveform: Option<Vec<u8>>,
+    pub downloaded: bool,
 }
 
 #[derive(QueryableByName)]
@@ -843,6 +894,26 @@ struct MsgRow {
     revoked: i64,
     #[diesel(sql_type = BigInt)]
     starred: i64,
+    #[diesel(sql_type = Nullable<Text>)]
+    md_kind: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    md_mime: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    md_name: Option<String>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    md_len: Option<i64>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    md_w: Option<i64>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    md_h: Option<i64>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    md_dur: Option<i64>,
+    #[diesel(sql_type = Nullable<Binary>)]
+    md_thumb: Option<Vec<u8>>,
+    #[diesel(sql_type = Nullable<Binary>)]
+    md_wave: Option<Vec<u8>>,
+    #[diesel(sql_type = Nullable<BigInt>)]
+    md_local: Option<i64>,
 }
 
 #[derive(QueryableByName)]
@@ -867,8 +938,12 @@ pub fn messages(
                 m.ts, m.kind, m.body, s.status, s.failed,
                 m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
                 COALESCE(qe.body, m.quoted_preview) AS quoted_preview,
-                e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred
+                e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred,
+                md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
+                md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
+                md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local
          FROM messages m
+         LEFT JOIN media md ON md.chat = m.chat AND md.id = m.id
          LEFT JOIN contacts ct ON ct.jid = m.sender
          LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
          LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id
@@ -946,6 +1021,27 @@ pub fn messages(
                     from_me: r.quoted_from_me == Some(1),
                     sender_name: r.quoted_sender_name,
                     preview: r.quoted_preview,
+                }),
+                media: r.md_kind.map(|k| {
+                    use base64::Engine as _;
+                    let u = |v: Option<i64>| v.and_then(|x| u32::try_from(x).ok());
+                    MediaView {
+                        kind: MessageKind::parse(&k),
+                        mimetype: r.md_mime,
+                        file_name: r.md_name,
+                        size: r.md_len.unwrap_or(0) as f64,
+                        width: u(r.md_w),
+                        height: u(r.md_h),
+                        duration_secs: u(r.md_dur),
+                        thumbnail: r.md_thumb.map(|t| {
+                            format!(
+                                "data:image/jpeg;base64,{}",
+                                base64::engine::general_purpose::STANDARD.encode(t)
+                            )
+                        }),
+                        waveform: r.md_wave,
+                        downloaded: r.md_local == Some(1),
+                    }
                 }),
                 reactions: rv,
                 edited,
@@ -1144,7 +1240,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash;")?;
     Ok(())
 }
 
@@ -1548,4 +1644,109 @@ pub fn chat_summary(c: &mut SqliteConnection, chat: &str) -> R<Option<ChatSummar
         .bind::<Text, _>(chat)
         .load(c)?;
     Ok(rows.into_iter().next().map(|r| summary(r).0))
+}
+
+// ---------------------------------------------------------------- mídia (Fase 6)
+
+/// Descrição para baixar a mídia da mensagem e o arquivo local, se já baixado.
+pub fn media_ref(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+) -> R<Option<(MediaRef, Option<String>)>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        kind: String,
+        #[diesel(sql_type = Text)]
+        direct_path: String,
+        #[diesel(sql_type = Binary)]
+        media_key: Vec<u8>,
+        #[diesel(sql_type = Binary)]
+        enc_sha: Vec<u8>,
+        #[diesel(sql_type = Binary)]
+        sha: Vec<u8>,
+        #[diesel(sql_type = BigInt)]
+        length: i64,
+        #[diesel(sql_type = Nullable<Text>)]
+        mimetype: Option<String>,
+        #[diesel(sql_type = Nullable<Text>)]
+        file_name: Option<String>,
+        #[diesel(sql_type = Nullable<Text>)]
+        local_file: Option<String>,
+    }
+    let r: Option<Row> = diesel::sql_query(
+        "SELECT kind, direct_path, media_key, enc_sha, sha, length, mimetype, file_name, local_file
+         FROM media WHERE chat = ? AND id = ?",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .get_result(c)
+    .optional()?;
+    Ok(r.map(|r| {
+        (
+            MediaRef {
+                kind: MessageKind::parse(&r.kind),
+                direct_path: r.direct_path,
+                media_key: r.media_key,
+                file_enc_sha256: r.enc_sha,
+                file_sha256: r.sha,
+                file_length: u64::try_from(r.length).unwrap_or(0),
+                mimetype: r.mimetype,
+                file_name: r.file_name,
+                width: None,
+                height: None,
+                duration_secs: None,
+                thumbnail: None,
+                waveform: None,
+            },
+            r.local_file,
+        )
+    }))
+}
+
+/// Registra o arquivo baixado. Se a mensagem foi apagada nesse meio-tempo, o arquivo vai direto para a lixeira.
+pub fn set_media_file(c: &mut SqliteConnection, chat: &str, id: &str, file: &str) -> R<()> {
+    let n = diesel::sql_query("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(file)
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .execute(c)?;
+    if n == 0 {
+        diesel::sql_query("INSERT OR IGNORE INTO media_trash (file) VALUES (?)")
+            .bind::<Text, _>(file)
+            .execute(c)?;
+    }
+    Ok(())
+}
+
+/// Tipo de conteúdo de um arquivo baixado (para o protocolo `media://`). `None` se o arquivo não é conhecido.
+pub fn media_file_mime(c: &mut SqliteConnection, file: &str) -> R<Option<Option<String>>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Nullable<Text>)]
+        mimetype: Option<String>,
+    }
+    let r: Option<Row> =
+        diesel::sql_query("SELECT mimetype FROM media WHERE local_file = ? LIMIT 1")
+            .bind::<Text, _>(file)
+            .get_result(c)
+            .optional()?;
+    Ok(r.map(|r| r.mimetype))
+}
+
+/// Retira da lixeira os arquivos a apagar do disco.
+pub fn take_media_trash(c: &mut SqliteConnection) -> R<Vec<String>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        file: String,
+    }
+    c.immediate_transaction(|c| {
+        let rows: Vec<Row> = diesel::sql_query("SELECT file FROM media_trash").load(c)?;
+        if !rows.is_empty() {
+            c.batch_execute("DELETE FROM media_trash")?;
+        }
+        Ok(rows.into_iter().map(|r| r.file).collect())
+    })
 }

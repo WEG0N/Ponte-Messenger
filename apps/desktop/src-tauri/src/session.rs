@@ -20,6 +20,8 @@ pub const PROTOCOL_DB: &str = "protocol.db";
 pub struct Session {
     pub db: Result<AppDb, String>,
     pub engine: Option<Arc<dyn WaEngine>>,
+    /// Chave mestra (para os arquivos de mídia cifrados).
+    pub key: Option<Arc<MasterKey>>,
 }
 
 /// Qual motor usar: real (padrão), simulado (`PONTE_ENGINE=sim`, desenvolvimento e testes) ou nenhum.
@@ -61,6 +63,7 @@ pub fn open(dir: &Path, kind: EngineKind) -> Session {
             return Session {
                 db: Err(e.to_string()),
                 engine: None,
+                key: None,
             };
         }
     };
@@ -84,7 +87,11 @@ pub fn open(dir: &Path, kind: EngineKind) -> Session {
             sink,
         ))),
     };
-    Session { db, engine }
+    Session {
+        db,
+        engine,
+        key: Some(key),
+    }
 }
 
 /// Apaga com segurança os dados da conta: chave mestra, bancos (com `-wal`/`-shm`) e arquivos temporários.
@@ -119,6 +126,12 @@ pub fn wipe(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
                 }
             }
         }
+    }
+    // Mídia baixada (cifrada com chave derivada da chave mestra, que acabou de ser apagada).
+    match std::fs::remove_dir_all(dir.join("media")) {
+        Ok(()) => removed.push(dir.join("media")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
     }
     Ok(removed)
 }

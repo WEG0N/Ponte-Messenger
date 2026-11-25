@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarHue, formatChatTime, formatDayLabel, initials, isMuted, sameDay } from "./format";
+import { avatarHue, formatChatTime, formatClock, formatDayLabel, formatSize, initials, isMuted, sameDay } from "./format";
 
 const NOW = new Date(2026, 10, 24, 15, 30).getTime(); // 24/11/2026 15:30 (terça)
 
@@ -33,5 +33,19 @@ describe("initials / avatarHue / isMuted", () => {
     expect(isMuted(-1, NOW)).toBe(true);
     expect(isMuted(NOW + 1000, NOW)).toBe(true);
     expect(isMuted(NOW - 1000, NOW)).toBe(false);
+  });
+});
+
+describe("tamanho de arquivo", () => {
+  it("em B, KB, MB e GB", () => {
+    expect(formatSize(820)).toBe("820 B");
+    expect(formatSize(1536)).toBe("1,5 KB");
+    expect(formatSize(1_468_006)).toBe("1,4 MB");
+    expect(formatSize(2 * 1024 ** 3)).toBe("2 GB");
+  });
+  it("duração de áudio e vídeo", () => {
+    expect(formatClock(7)).toBe("0:07");
+    expect(formatClock(75)).toBe("1:15");
+    expect(formatClock(3725)).toBe("1:02:05");
   });
 });
