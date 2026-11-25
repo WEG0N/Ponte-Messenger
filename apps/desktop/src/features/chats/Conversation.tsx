@@ -4,6 +4,7 @@ import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatSummary, type MessageView } from "../../lib/ipc/bindings";
 import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { activityLabel, useActivity } from "../../lib/activity";
+import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { RichText } from "./RichText";
@@ -30,16 +31,32 @@ function Bubble({ m, chat, onError }: { m: MessageView; chat: string; onError: (
   }
   return (
     <div className={`flex flex-col ${m.from_me ? "items-end" : "items-start"}`}>
-      <div className={`max-w-[70%] rounded-card px-3 py-1.5 text-sm ${m.from_me ? "bg-accent text-white" : "bg-surface"}`}>
-        {!m.from_me && m.sender_name && <div className="text-xs font-semibold text-accent">{m.sender_name}</div>}
+      <div
+        className={`max-w-[min(68%,560px)] px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] ${
+          m.from_me
+            ? "rounded-bubble rounded-br-md bg-bubble-out text-bubble-out-text"
+            : "rounded-bubble rounded-bl-md bg-bubble-in text-bubble-in-text"
+        }`}
+      >
+        {!m.from_me && m.sender_name && <div className="mb-0.5 text-xs font-semibold text-accent">{m.sender_name}</div>}
         {m.body ? <RichText text={m.body} /> : <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>}
-        <span className={`float-right ml-2 mt-1 inline-flex items-center gap-1 text-[10px] ${m.from_me ? "text-white/80" : "text-muted"}`}>
+        <span
+          className={`float-right ml-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] ${
+            m.from_me ? "text-bubble-out-meta" : "text-muted"
+          }`}
+        >
           {formatMessageTime(m.ts_ms)}
-          {m.from_me && m.status && <StatusIcon status={m.status} failed={m.failed} onAccent />}
+          {m.from_me && m.status && <StatusIcon status={m.status} failed={m.failed} onOut />}
         </span>
       </div>
       {m.failed && (
-        <button type="button" className="mt-0.5 text-xs text-danger underline disabled:opacity-50" disabled={retrying} onClick={() => void retry()}>
+        <button
+          type="button"
+          className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-danger hover:bg-danger/10 disabled:opacity-50"
+          disabled={retrying}
+          onClick={() => void retry()}
+        >
+          <Icon name="refresh" size={13} />
           Não enviada. Tentar de novo
         </button>
       )}
@@ -110,12 +127,14 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b border-border px-4 py-2">
-        <Avatar id={chat.jid} name={chat.title} size={36} />
+    <div className="flex h-full flex-col bg-chat">
+      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-5">
+        <Avatar id={chat.jid} name={chat.title} size={40} group={chat.kind === "group"} />
         <div className="min-w-0">
           <h2 className="m-0 truncate text-base font-semibold">{chat.title}</h2>
-          {activity && <p className="m-0 text-xs text-accent">{activityLabel(activity)}</p>}
+          <p className={`m-0 truncate text-xs ${activity ? "font-medium text-accent" : "text-muted"}`}>
+            {activity ? activityLabel(activity) : chat.kind === "group" ? "Grupo" : "Conversa"}
+          </p>
         </div>
       </header>
       {error && (
@@ -124,7 +143,9 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
         </p>
       )}
       {msgs.length === 0 && !error ? (
-        <p className="flex-1 px-4 py-6 text-center text-sm text-muted">Nenhuma mensagem nesta conversa ainda.</p>
+        <div className="flex flex-1 items-center justify-center p-6">
+          <p className="m-0 rounded-full bg-surface px-4 py-2 text-sm text-muted">Nenhuma mensagem nesta conversa ainda.</p>
+        </div>
       ) : (
         <Virtuoso
           ref={list}
@@ -140,10 +161,12 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
             const prev = idx > 0 ? msgs[idx - 1] : undefined;
             const showDay = !prev || !sameDay(prev.ts_ms, m.ts_ms);
             return (
-              <div className="px-4 py-0.5">
+              <div className={`px-[6%] ${prev && prev.from_me === m.from_me && !showDay ? "pt-0.5" : "pt-2"}`}>
                 {showDay && (
-                  <div className="my-2 text-center text-xs text-muted">
-                    <span className="rounded-full bg-surface px-3 py-1">{formatDayLabel(m.ts_ms)}</span>
+                  <div className="my-3 flex justify-center">
+                    <span className="rounded-lg bg-surface px-3 py-1 text-xs font-medium text-muted shadow-[0_1px_1px_rgb(0_0_0/0.05)]">
+                      {formatDayLabel(m.ts_ms)}
+                    </span>
                   </div>
                 )}
                 <Bubble m={m} chat={chat.jid} onError={setError} />

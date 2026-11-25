@@ -36,21 +36,22 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
     }
   }
 
-  const item = "block w-full px-4 py-2 text-left text-sm hover:bg-bg disabled:opacity-50";
+  const item = "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2 disabled:opacity-50";
   const muted = isMuted(chat.muted_until_ms);
   const unread = chat.unread > 0 || chat.marked_unread;
 
   return (
-    <div ref={ref} role="menu" className="absolute right-2 top-10 z-20 w-60 rounded-card border border-border bg-surface py-1 shadow-lg">
+    <div ref={ref} role="menu" className="absolute right-2 top-14 z-20 w-60 rounded-xl border border-border bg-surface p-1 shadow-xl"
+      onClick={(e) => e.stopPropagation()}>
       {confirm ? (
         <div className="flex flex-col gap-2 px-4 py-2 text-sm">
           <p className="m-0 font-medium">{confirm.title}</p>
           <p className="m-0 text-muted">{confirm.text}</p>
           <div className="flex gap-3">
-            <button type="button" className="rounded-card bg-danger px-3 py-1 text-white" disabled={busy} onClick={() => void run(confirm.action)}>
+            <button type="button" className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white" disabled={busy} onClick={() => void run(confirm.action)}>
               Confirmar
             </button>
-            <button type="button" className="underline" onClick={() => setConfirm(null)}>
+            <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setConfirm(null)}>
               Cancelar
             </button>
           </div>

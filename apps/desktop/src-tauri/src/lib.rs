@@ -3,6 +3,7 @@
 //! O núcleo (chave mestra, banco cifrado, motor, logs) sobe antes de qualquer janela e continua vivo com o WebView
 //! destruído na bandeja (ADR 0002). A interface só lê estado e pede ações via IPC tipado (tauri-specta).
 
+mod appearance;
 mod ipc;
 mod outbox;
 mod session;
@@ -260,7 +261,7 @@ pub(crate) fn open_window(app: &AppHandle) {
         return;
     }
     if let Err(e) = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("Ponte")
+        .title("Ponte Messenger")
         .inner_size(1100.0, 760.0)
         .min_inner_size(420.0, 520.0)
         .on_page_load(|_w, p| {
@@ -294,11 +295,12 @@ pub fn run() {
             app.manage(boot_core(app.handle()));
             tracing::info!(ms = uptime_ms(), "marco: núcleo pronto");
 
-            let show = MenuItem::with_id(app, "show", "Mostrar o Ponte", true, None::<&str>)?;
+            let show =
+                MenuItem::with_id(app, "show", "Mostrar o Ponte Messenger", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
             let mut tray = TrayIconBuilder::with_id("ponte")
-                .tooltip("Ponte")
+                .tooltip("Ponte Messenger")
                 .menu(&menu)
                 .show_menu_on_left_click(false);
             if let Some(icon) = app.default_window_icon() {

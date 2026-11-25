@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { commands, events, type PairingQr } from "../../lib/ipc/bindings";
 import { formatDuration, isPlausiblePhone } from "../../lib/status";
+import { Icon } from "../../ui/Icon";
 
 function useCountdown(seconds: number | null, key: unknown): number | null {
   const [left, setLeft] = useState(seconds);
@@ -53,7 +54,7 @@ function QrPanel({ deviceName }: { deviceName: string }) {
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="flex h-[280px] w-[280px] items-center justify-center rounded-card border border-border bg-white p-2">
+      <div className="flex h-[284px] w-[284px] items-center justify-center rounded-2xl border border-border bg-white p-2 shadow-sm">
         {qr && !exhausted && (
           // SVG gerado no núcleo (crate qrcode), sem conteúdo externo.
           <div aria-label="QR de vinculação" role="img" dangerouslySetInnerHTML={{ __html: qr.svg }} />
@@ -64,10 +65,11 @@ function QrPanel({ deviceName }: { deviceName: string }) {
             <p className="text-sm text-muted">O QR expirou sem ser lido.</p>
             <button
               type="button"
-              className="rounded-card bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-60"
               onClick={() => void regenerate()}
               disabled={busy}
             >
+              <Icon name="refresh" size={16} />
               {busy ? "Gerando…" : "Gerar novo QR"}
             </button>
           </div>
@@ -122,7 +124,7 @@ function PhonePanel() {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm">No celular, toque em <b>Conectar com número de telefone</b> e digite:</p>
-        <p className="font-mono text-3xl font-semibold tracking-widest" aria-label="código de vinculação">
+        <p className="m-0 rounded-xl bg-accent-soft px-4 py-3 text-center font-mono text-3xl font-semibold tracking-[0.25em] text-accent" aria-label="código de vinculação">
           {code}
         </p>
         <p className="text-xs text-muted">O código vale por cerca de 3 minutos.</p>
@@ -141,13 +143,13 @@ function PhonePanel() {
         inputMode="tel"
         autoComplete="off"
         placeholder="+55 11 99999-0000"
-        className="rounded-card border border-border bg-surface px-3 py-2 text-sm"
+        className="rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm outline-none focus:border-accent"
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
       />
       <button
         type="submit"
-        className="self-start rounded-card bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+        className="self-start rounded-xl bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-60"
         disabled={busy || !isPlausiblePhone(phone)}
       >
         {busy ? "Pedindo código…" : "Pedir código"}
@@ -157,30 +159,51 @@ function PhonePanel() {
   );
 }
 
+const STEPS = (mode: "qr" | "phone") => [
+  <>Abra o WhatsApp no celular.</>,
+  <>
+    Toque em <b>Mais opções ⋮</b> (Android) ou <b>Configurações</b> (iPhone).
+  </>,
+  <>
+    Toque em <b>Dispositivos conectados</b> e depois em <b>Conectar dispositivo</b>.
+  </>,
+  mode === "qr" ? <>Aponte a câmera do celular para o QR.</> : <>Toque em <b>Conectar com número de telefone</b>.</>,
+];
+
 export function Pairing({ deviceName }: { deviceName: string }) {
   const [mode, setMode] = useState<"qr" | "phone">("qr");
   return (
-    <section className="grid gap-8 rounded-card border border-border bg-surface p-6 md:grid-cols-[1fr_auto]">
-      <div className="flex flex-col gap-4">
-        <h2 className="m-0 text-lg font-semibold">Vincular sua conta</h2>
-        <ol className="m-0 flex list-decimal flex-col gap-2 pl-5 text-sm">
-          <li>Abra o WhatsApp no celular.</li>
-          <li>
-            Toque em <b>Mais opções ⋮</b> (Android) ou <b>Configurações</b> (iPhone).
-          </li>
-          <li>
-            Toque em <b>Dispositivos conectados</b> e depois em <b>Conectar dispositivo</b>.
-          </li>
-          <li>{mode === "qr" ? "Aponte a câmera para o QR ao lado." : "Siga as instruções abaixo."}</li>
+    <section className="grid w-full max-w-3xl gap-10 rounded-3xl border border-border bg-surface p-8 shadow-sm md:grid-cols-[1fr_auto]">
+      <div className="flex flex-col gap-5">
+        <div>
+          <h2 className="m-0 text-2xl font-semibold tracking-tight">Use o Ponte Messenger no computador</h2>
+          <p className="m-0 mt-1 text-sm text-muted">Vincule sua conta do WhatsApp em quatro passos.</p>
+        </div>
+        <ol className="m-0 flex list-none flex-col gap-3.5 p-0 text-[14.5px]">
+          {STEPS(mode).map((s, i) => (
+            <li key={i} className="flex gap-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent">
+                {i + 1}
+              </span>
+              <span className="pt-0.5 leading-relaxed">{s}</span>
+            </li>
+          ))}
         </ol>
         {mode === "phone" && <PhonePanel />}
-        <button
-          type="button"
-          className="self-start text-sm text-accent underline"
-          onClick={() => setMode((m) => (m === "qr" ? "phone" : "qr"))}
-        >
-          {mode === "qr" ? "Vincular com número de telefone" : "Voltar para o QR"}
-        </button>
+        <div className="mt-auto flex flex-col gap-3 border-t border-border pt-4">
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 self-start text-sm font-medium text-accent hover:underline"
+            onClick={() => setMode((m) => (m === "qr" ? "phone" : "qr"))}
+          >
+            <Icon name={mode === "qr" ? "phone" : "qr"} size={17} />
+            {mode === "qr" ? "Vincular com número de telefone" : "Vincular com QR code"}
+          </button>
+          <p className="m-0 inline-flex items-center gap-1.5 text-xs text-muted">
+            <Icon name="lock" size={14} />
+            As mensagens continuam com criptografia de ponta a ponta.
+          </p>
+        </div>
       </div>
       {mode === "qr" && <QrPanel deviceName={deviceName} />}
     </section>

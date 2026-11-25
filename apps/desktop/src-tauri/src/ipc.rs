@@ -392,6 +392,49 @@ async fn set_draft(core: State<'_, Core>, jid: String, text: String) -> Result<(
     .await
 }
 
+/// Paleta e tema escolhidos (Conta → Aparência).
+#[tauri::command]
+#[specta::specta]
+async fn get_appearance(core: State<'_, Core>) -> Result<crate::appearance::Appearance, String> {
+    Ok(crate::appearance::load(&core.dir))
+}
+
+/// `false` na primeira abertura: a interface mostra as boas-vindas com a escolha da aparência.
+#[tauri::command]
+#[specta::specta]
+async fn appearance_chosen(core: State<'_, Core>) -> Result<bool, String> {
+    Ok(crate::appearance::chosen(&core.dir))
+}
+
+/// Barra de título da janela no mesmo tema da interface (`system` segue o Windows).
+#[tauri::command]
+#[specta::specta]
+async fn sync_window_theme(
+    app: AppHandle,
+    theme: crate::appearance::ThemeMode,
+) -> Result<(), String> {
+    use crate::appearance::ThemeMode;
+    use tauri::Manager;
+    let t = match theme {
+        ThemeMode::System => None,
+        ThemeMode::Light => Some(tauri::Theme::Light),
+        ThemeMode::Dark => Some(tauri::Theme::Dark),
+    };
+    if let Some(w) = app.get_webview_window("main") {
+        w.set_theme(t).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn set_appearance(
+    core: State<'_, Core>,
+    appearance: crate::appearance::Appearance,
+) -> Result<(), String> {
+    crate::appearance::save(&core.dir, appearance).map_err(|e| e.to_string())
+}
+
 /// A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra.
 #[tauri::command]
 #[specta::specta]
@@ -429,6 +472,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_activity,
             get_draft,
             set_draft,
+            get_appearance,
+            set_appearance,
+            appearance_chosen,
+            sync_window_theme,
             ui_ready
         ])
         .events(tauri_specta::collect_events![
@@ -485,6 +532,8 @@ mod tests {
             "getDraft",
             "setDraft",
             "activityEvent",
+            "getAppearance",
+            "Palette",
             "MessageStatus",
             "ChatSummary",
             "ConnectionState",

@@ -2,6 +2,7 @@
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
 import { useEffect, useRef, useState } from "react";
 import { commands } from "../../lib/ipc/bindings";
+import { Icon } from "../../ui/Icon";
 
 const MAX_CHARS = 65_536;
 const TYPING_REPEAT_MS = 8_000;
@@ -90,21 +91,21 @@ export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }
 
   const tooLong = text.length > MAX_CHARS;
   return (
-    <footer className="border-t border-border bg-surface px-3 py-2">
+    <footer className="shrink-0 px-[6%] pb-4 pt-2">
       {error && (
-        <p className="m-0 mb-1 text-xs text-danger" role="alert">
+        <p className="m-0 mb-1.5 text-xs text-danger" role="alert">
           {error}
         </p>
       )}
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
         <textarea
           ref={ref}
           rows={1}
           value={text}
           disabled={!loaded}
-          placeholder="Digite uma mensagem"
+          placeholder="Escreva uma mensagem"
           aria-label="Mensagem"
-          className="max-h-[180px] min-h-[38px] flex-1 resize-none rounded-card border border-border bg-bg px-3 py-2 text-sm leading-5"
+          className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:text-muted"
           onChange={(e) => {
             setText(e.target.value);
             latest.current = e.target.value;
@@ -119,11 +120,13 @@ export function Composer({ chat, onSent }: { chat: string; onSent?: () => void }
         />
         <button
           type="button"
-          className="h-[38px] rounded-card bg-accent px-4 text-sm font-medium text-white disabled:opacity-50"
+          aria-label="Enviar"
+          title="Enviar (Enter)"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted"
           disabled={!text.trim() || sending || tooLong}
           onClick={() => void send()}
         >
-          Enviar
+          <Icon name="send" size={18} />
         </button>
       </div>
       {tooLong && <p className="m-0 mt-1 text-xs text-danger">Mensagem longa demais (máximo de 65 536 caracteres).</p>}

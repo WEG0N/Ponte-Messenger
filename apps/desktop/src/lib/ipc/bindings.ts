@@ -45,6 +45,13 @@ export const commands = {
 	/**  Rascunho salvo da conversa (B11). */
 	getDraft: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_draft", { jid }, options),
 	setDraft: (jid: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_draft", { jid, text }, options),
+	/**  Paleta e tema escolhidos (Conta → Aparência). */
+	getAppearance: (options?: InvokeOptions) => __TAURI_INVOKE<Appearance>("get_appearance", undefined, options),
+	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_appearance", { appearance }, options),
+	/**  `false` na primeira abertura: a interface mostra as boas-vindas com a escolha da aparência. */
+	appearanceChosen: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("appearance_chosen", undefined, options),
+	/**  Barra de título da janela no mesmo tema da interface (`system` segue o Windows). */
+	syncWindowTheme: (theme: ThemeMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_window_theme", { theme }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
@@ -100,6 +107,11 @@ export type AppStatus_Serialize = {
 	db_cipher_version: string,
 	/**  Nome com que este computador aparece no celular, em "Dispositivos conectados". */
 	device_name: string,
+};
+
+export type Appearance = {
+	palette: Palette,
+	theme: ThemeMode,
 };
 
 /**  Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente). */
@@ -344,8 +356,16 @@ export type PairingQrEvent = PairingQr;
 /**  Os QRs se esgotaram sem leitura: a interface oferece "Gerar novo QR". */
 export type PairingQrExhaustedEvent = null;
 
+export type Palette = 
+/**  Padrão. */
+"salvia" | "floresta" | "esmeralda";
+
 /**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */
 export type SessionWipedEvent = null;
+
+export type ThemeMode = 
+/**  Segue o tema claro/escuro do Windows. */
+"system" | "light" | "dark";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

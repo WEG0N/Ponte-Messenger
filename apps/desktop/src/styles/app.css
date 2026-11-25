@@ -1,62 +1,215 @@
 @import "tailwindcss";
 
 /*
- * Tokens de design do Ponte (identidade própria, sem a paleta do WhatsApp — ADR 0007).
- * Provisórios até a Fase 12; toda cor da interface sai daqui.
+ * Tokens de design do Ponte. Três paletas verdes (Sálvia, a padrão; Floresta; Esmeralda), cada uma com tema claro e escuro.
+ * Identidade própria: os verdes não são os do WhatsApp (#25D366, #00A884) e não há papel de parede de conversa
+ * imitando o oficial (ADR 0007). Toda cor da interface sai daqui; o núcleo escolhe a paleta e o tema
+ * (`data-palette`, `data-theme` no <html>).
  */
-:root {
-  --color-bg: #f6f7f9;
-  --color-surface: #ffffff;
-  --color-text: #14181f;
-  --color-text-muted: #5b6472;
-  --color-border: #e1e4ea;
-  --color-accent: #2f5bd3;
-  --color-ok: #1f8a4c;
-  --color-warn: #b26b00;
-  --color-danger: #c23a3a;
-  --radius: 10px;
+:root[data-palette="floresta"][data-theme="light"] {
+  --bg: #eaf0eb;
+  --surface: #ffffff;
+  --surface-2: #f2f6f3;
+  --chat-bg: #eef3ef;
+  --rail: #173a28;
+  --rail-fg: #9cc2ab;
+  --rail-active: #ffffff;
+  --rail-active-bg: #24533a;
+  --text: #16211a;
+  --muted: #607468;
+  --border: #dbe5dd;
+  --accent: #2f7d4f;
+  --accent-strong: #266a42;
+  --on-accent: #ffffff;
+  --accent-soft: #e1efe6;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #16211a;
+  --bubble-out: #2f7d4f;
+  --bubble-out-text: #ffffff;
+  --bubble-out-meta: rgb(255 255 255 / 0.78);
+  --read: #1f8f55;
+  --read-on-out: #b8f5d2;
+  --ok: #2f8a4f;
+  --warn: #a96500;
+  --danger: #c0392f;
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --color-bg: #0f1216;
-    --color-surface: #171b21;
-    --color-text: #e8ebf0;
-    --color-text-muted: #9aa3b2;
-    --color-border: #262c35;
-    --color-accent: #7c9cff;
-    --color-ok: #4cc47f;
-    --color-warn: #e0a33a;
-    --color-danger: #ef6b6b;
-    color-scheme: dark;
-  }
+:root[data-palette="floresta"][data-theme="dark"] {
+  --bg: #0b110d;
+  --surface: #121a15;
+  --surface-2: #19241d;
+  --chat-bg: #0e1511;
+  --rail: #080d0a;
+  --rail-fg: #7d9a89;
+  --rail-active: #6fd69b;
+  --rail-active-bg: #16271d;
+  --text: #e3ece6;
+  --muted: #8fa398;
+  --border: #213028;
+  --accent: #4fb47a;
+  --accent-strong: #63c48b;
+  --on-accent: #06150c;
+  --accent-soft: #19301f;
+  --bubble-in: #19241d;
+  --bubble-in-text: #e3ece6;
+  --bubble-out: #245f3e;
+  --bubble-out-text: #eef8f1;
+  --bubble-out-meta: rgb(238 248 241 / 0.72);
+  --read: #6fd69b;
+  --read-on-out: #9df2c2;
+  --ok: #5cc485;
+  --warn: #e0a33a;
+  --danger: #ef6b6b;
+  color-scheme: dark;
 }
 
-:root[data-theme="dark"] {
-  --color-bg: #0f1216;
-  --color-surface: #171b21;
-  --color-text: #e8ebf0;
-  --color-text-muted: #9aa3b2;
-  --color-border: #262c35;
-  --color-accent: #7c9cff;
-  --color-ok: #4cc47f;
-  --color-warn: #e0a33a;
-  --color-danger: #ef6b6b;
+/* Sálvia claro é o padrão (antes de a aparência salva ser lida). */
+:root,
+:root[data-palette="salvia"][data-theme="light"] {
+  --bg: #eff1ea;
+  --surface: #fbfbf8;
+  --surface-2: #f2f4ed;
+  --chat-bg: #f3f5ef;
+  --rail: #e4e9dc;
+  --rail-fg: #77836c;
+  --rail-active: #3e623b;
+  --rail-active-bg: #d5e0cc;
+  --text: #24291f;
+  --muted: #687360;
+  --border: #dfe4d6;
+  --accent: #4a7347;
+  --accent-strong: #3e623b;
+  --on-accent: #ffffff;
+  --accent-soft: #e2ebdb;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #24291f;
+  --bubble-out: #dae8d1;
+  --bubble-out-text: #1f2a1b;
+  --bubble-out-meta: #5b6b53;
+  --read: #3a8a4a;
+  --read-on-out: #2f7d3f;
+  --ok: #3f7f45;
+  --warn: #9a6a12;
+  --danger: #b5483a;
+  color-scheme: light;
+}
+
+:root[data-palette="salvia"][data-theme="dark"] {
+  --bg: #111410;
+  --surface: #171b15;
+  --surface-2: #1f241c;
+  --chat-bg: #141812;
+  --rail: #0e110d;
+  --rail-fg: #828d77;
+  --rail-active: #b6d4ab;
+  --rail-active-bg: #222a1e;
+  --text: #e4e8df;
+  --muted: #99a38f;
+  --border: #283023;
+  --accent: #8fb886;
+  --accent-strong: #a3c99a;
+  --on-accent: #12200e;
+  --accent-soft: #243021;
+  --bubble-in: #1f241c;
+  --bubble-in-text: #e4e8df;
+  --bubble-out: #2f4229;
+  --bubble-out-text: #e9f1e5;
+  --bubble-out-meta: #aab9a1;
+  --read: #a9e6a0;
+  --read-on-out: #b3eea9;
+  --ok: #8fc98a;
+  --warn: #d9a64a;
+  --danger: #e57a6c;
+  color-scheme: dark;
+}
+
+:root[data-palette="esmeralda"][data-theme="light"] {
+  --bg: #e9f2ee;
+  --surface: #ffffff;
+  --surface-2: #f1f7f4;
+  --chat-bg: #edf4f0;
+  --rail: #0f1d18;
+  --rail-fg: #7d978b;
+  --rail-active: #4fdba4;
+  --rail-active-bg: #1a3029;
+  --text: #10201a;
+  --muted: #587066;
+  --border: #d8e5de;
+  --accent: #0e8461;
+  --accent-strong: #0b6f51;
+  --on-accent: #ffffff;
+  --accent-soft: #daf0e6;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #10201a;
+  --bubble-out: #0e8461;
+  --bubble-out-text: #ffffff;
+  --bubble-out-meta: rgb(255 255 255 / 0.8);
+  --read: #0e8461;
+  --read-on-out: #b9f5dc;
+  --ok: #138a5b;
+  --warn: #a36700;
+  --danger: #c23a3a;
+  color-scheme: light;
+}
+
+:root[data-palette="esmeralda"][data-theme="dark"] {
+  --bg: #0a0f0d;
+  --surface: #111916;
+  --surface-2: #18221e;
+  --chat-bg: #0d1411;
+  --rail: #060a08;
+  --rail-fg: #6f857b;
+  --rail-active: #34c28a;
+  --rail-active-bg: #12261d;
+  --text: #e2ece7;
+  --muted: #8ea399;
+  --border: #1e2a25;
+  --accent: #34c28a;
+  --accent-strong: #4fd39c;
+  --on-accent: #04241a;
+  --accent-soft: #14301f;
+  --bubble-in: #18221e;
+  --bubble-in-text: #e2ece7;
+  --bubble-out: #1d5a43;
+  --bubble-out-text: #f2fbf7;
+  --bubble-out-meta: rgb(242 251 247 / 0.72);
+  --read: #5fe3ae;
+  --read-on-out: #8ff3c9;
+  --ok: #4fd39c;
+  --warn: #e0a33a;
+  --danger: #ef6b6b;
   color-scheme: dark;
 }
 
 @theme inline {
-  --color-bg: var(--color-bg);
-  --color-surface: var(--color-surface);
-  --color-text: var(--color-text);
-  --color-muted: var(--color-text-muted);
-  --color-border: var(--color-border);
-  --color-accent: var(--color-accent);
-  --color-ok: var(--color-ok);
-  --color-warn: var(--color-warn);
-  --color-danger: var(--color-danger);
-  --radius-card: var(--radius);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-chat: var(--chat-bg);
+  --color-rail: var(--rail);
+  --color-rail-fg: var(--rail-fg);
+  --color-rail-active: var(--rail-active);
+  --color-rail-active-bg: var(--rail-active-bg);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-bubble-in: var(--bubble-in);
+  --color-bubble-in-text: var(--bubble-in-text);
+  --color-bubble-out: var(--bubble-out);
+  --color-bubble-out-text: var(--bubble-out-text);
+  --color-bubble-out-meta: var(--bubble-out-meta);
+  --color-read: var(--read);
+  --color-read-on-out: var(--read-on-out);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --radius-card: 14px;
+  --radius-bubble: 16px;
 }
 
 html,
@@ -67,7 +220,39 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Barras de rolagem discretas, da cor do tema. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* Avatar sem foto: matiz estável por conversa (--h), ajustado ao tema. */
+.avatar {
+  background: hsl(var(--h) 42% 88%);
+  color: hsl(var(--h) 45% 28%);
+}
+:root[data-theme="dark"] .avatar {
+  background: hsl(var(--h) 26% 24%);
+  color: hsl(var(--h) 55% 82%);
 }

@@ -22,7 +22,7 @@ export function connectionLabel(state: ConnectionState): { text: string; tone: T
     case "replaced":
       return { text: "Sessão aberta em outro lugar", tone: "danger" };
     case "client_outdated":
-      return { text: "Versão do Ponte recusada pelo WhatsApp", tone: "danger" };
+      return { text: "Versão do Ponte Messenger recusada pelo WhatsApp", tone: "danger" };
     case "temporarily_banned":
       return { text: "Conta restrita temporariamente", tone: "danger" };
     default: {

@@ -2,7 +2,7 @@
 //!
 //! - A sessão fica em `protocol.db`, cifrado com a chave mestra (ADR 0003).
 //! - A reconexão automática é da biblioteca; este motor só traduz os eventos.
-//! - No celular, este computador aparece como "Ponte" em "Dispositivos conectados" (identidade própria, ADR 0007).
+//! - No celular, este computador aparece como "Ponte Messenger" em "Dispositivos conectados" (identidade própria, ADR 0007).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -28,7 +28,7 @@ use crate::{
 type Inflight = Arc<Mutex<HashMap<String, String>>>;
 
 /// Nome do dispositivo mostrado no celular.
-pub const DEVICE_NAME: &str = "Ponte";
+pub const DEVICE_NAME: &str = "Ponte Messenger";
 
 struct Running {
     handle: BotHandle,
