@@ -1,0 +1,26 @@
+[package]
+name = "ponte-sync"
+description = "Materializador: aplica fatos de sincronização no app.db (o mais recente vence) e responde às consultas da interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+specta = ["dep:specta", "ponte-core-domain/specta"]
+
+[dependencies]
+ponte-core-domain.workspace = true
+diesel.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+specta = { workspace = true, optional = true }
+
+[dev-dependencies]
+ponte-store.workspace = true
+ponte-security.workspace = true
+proptest = "1"
+
+[lints]
+workspace = true

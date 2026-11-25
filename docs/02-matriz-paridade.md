@@ -35,7 +35,7 @@ Interface existente não conta como concluído.
 | A05 | Desvinculação remota | Celular remove o dispositivo → app volta ao QR e apaga dados sensíveis | ✅ | ✅ `LoggedOut` | Rotina de limpeza segura (chaves, banco, mídia opcional) | K12 | Remover no celular → app limpo em < 5 s | 🟨 implementado (Fase 3); validação real na Fase 15 |
 | A06 | Sessão substituída / conflito | Aviso quando a sessão é aberta em outro lugar | ✅ | ✅ `StreamReplaced` | Diálogo "usar aqui" | A04 | Não entra em loop de reconexão | 🟨 implementado (Fase 3); validação real na Fase 15 |
 | A07 | Cliente desatualizado / restrição de conta | Avisar versão rejeitada, banimento temporário, restrição 463 | ✅ | ✅ `ClientOutdated`, `TemporaryBan`, `ReachoutTimelockUpdate` | Telas de estado, link para atualização do nosso app | M10 | Mensagem clara, sem crash, sem reenvio agressivo | 🟨 implementado (Fase 3); validação real na Fase 15 |
-| A08 | Sincronização inicial e offline | Carregar conversas recentes e mensagens recebidas offline | ✅ | ✅ `HistorySync`, `OfflineSync*` | Materialização em banco próprio, barra de progresso | S (sync) | 1ª sincronização usável em < 60 s com 1 000 conversas | ⬜ |
+| A08 | Sincronização inicial e offline | Carregar conversas recentes e mensagens recebidas offline | ✅ | ✅ `HistorySync`, `OfflineSync*` | Materialização em banco próprio, barra de progresso | S (sync) | 1ª sincronização usável em < 60 s com 1 000 conversas | 🟨 implementado (Fase 4); validação real na Fase 15 |
 | A09 | Vinculação por passkey | Vincular com passkey do celular | 🔎 | ◐ feature `passkey` (exige autenticador do app) | Integração Windows Hello/WebAuthn | — | Avaliar após A01/A02 | ⬜ |
 | A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | ⬜ |
 
@@ -43,13 +43,13 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| B01 | Lista de conversas | Ordenada por atividade; prévia, horário, ícone de recibo, contador de não lidas, digitando | ✅ | 🧩 (eventos brutos; chat-store não incluso) | Materializador de conversas, lista virtualizada | S, store | 5 000 conversas rolam a 60 fps; atualização < 100 ms após evento | ⬜ |
-| B02 | Fixar conversa | Até 3 fixadas no topo, sincronizado | ✅ | ✅ `PinUpdate` + ação | — | B01 | Fixar no app reflete no celular e vice-versa | ⬜ |
-| B03 | Arquivar | Arquivar/desarquivar; opção "manter arquivadas" | ✅ | ✅ `ArchiveUpdate`, `UnarchiveChatsSettingUpdate` | Tela "Arquivadas" | B01 | Sincroniza nos dois sentidos | ⬜ |
-| B04 | Silenciar conversa | 8 h / 1 semana / sempre | ✅ | ✅ `MuteUpdate` | Supressão de notificação/badge | M01 | Conversa silenciada não notifica; expira no prazo | ⬜ |
-| B05 | Marcar como lida/não lida | Manualmente e ao abrir | ✅ | ✅ `MarkChatAsReadUpdate` | Respeitar confirmação de leitura (K04) | C13 | Estado igual em todos os dispositivos | ⬜ |
-| B06 | Apagar / limpar conversa | Apagar conversa ou só mensagens (manter favoritas opcional) | ✅ | ✅ `DeleteChatUpdate`, `ClearChatUpdate` | Limpeza de mídia associada | D16 | Sincroniza; mídia removida do disco | ⬜ |
-| B07 | Filtros | Tudo · Não lidas · Favoritos · Grupos | ✅ | 🧩 (dados locais) | Consultas indexadas | B01, B09 | Troca de filtro < 50 ms | ⬜ |
+| B01 | Lista de conversas | Ordenada por atividade; prévia, horário, ícone de recibo, contador de não lidas, digitando | ✅ | 🧩 (eventos brutos; chat-store não incluso) | Materializador de conversas, lista virtualizada | S, store | 5 000 conversas rolam a 60 fps; atualização < 100 ms após evento | 🟨 implementado (Fase 4), sem recibo/digitando (Fase 5); validação real na Fase 15 |
+| B02 | Fixar conversa | Até 3 fixadas no topo, sincronizado | ✅ | ✅ `PinUpdate` + ação | — | B01 | Fixar no app reflete no celular e vice-versa | 🟨 implementado (Fase 4); validação real na Fase 15 |
+| B03 | Arquivar | Arquivar/desarquivar; opção "manter arquivadas" | ✅ | ✅ `ArchiveUpdate`, `UnarchiveChatsSettingUpdate` | Tela "Arquivadas" | B01 | Sincroniza nos dois sentidos | 🟨 implementado (Fase 4); "manter arquivadas" na Fase 11; validação real na Fase 15 |
+| B04 | Silenciar conversa | 8 h / 1 semana / sempre | ✅ | ✅ `MuteUpdate` | Supressão de notificação/badge | M01 | Conversa silenciada não notifica; expira no prazo | 🟨 implementado (Fase 4); supressão de notificação na Fase 7; validação real na Fase 15 |
+| B05 | Marcar como lida/não lida | Manualmente e ao abrir | ✅ | ✅ `MarkChatAsReadUpdate` | Respeitar confirmação de leitura (K04) | C13 | Estado igual em todos os dispositivos | 🟨 implementado (Fase 4); marcar ao abrir na Fase 5; validação real na Fase 15 |
+| B06 | Apagar / limpar conversa | Apagar conversa ou só mensagens (manter favoritas opcional) | ✅ | ✅ `DeleteChatUpdate`, `ClearChatUpdate` | Limpeza de mídia associada | D16 | Sincroniza; mídia removida do disco | 🟨 implementado (Fase 4); limpeza de mídia na Fase 6; validação real na Fase 15 |
+| B07 | Filtros | Tudo · Não lidas · Favoritos · Grupos | ✅ | 🧩 (dados locais) | Consultas indexadas | B01, B09 | Troca de filtro < 50 ms | 🟨 Tudo/Não lidas/Grupos (Fase 4); Favoritos depende de B09 |
 | B08 | Listas personalizadas | Criar listas próprias de conversas | 🔎 | ? | Depende de existir sincronização no protocolo | B07 | Confirmar oficial + protocolo | ⬜ |
 | B09 | Favoritos | Contatos/grupos favoritos | ✅ | ✅ `FavoritesUpdate` | — | B07 | Sincroniza | ⬜ |
 | B10 | Conversas trancadas | Pasta de conversas trancadas com código secreto | 🔎 | ✅ `LockChatUpdate` (estado) | Desbloqueio com código secreto | K10 | Confirmar comportamento no desktop | ⬜ |
@@ -119,8 +119,8 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| E01 | Lista de contatos | Contatos sincronizados do celular | ✅ | ✅ `ContactUpdated`, `ContactUpdate` | Agenda local indexada | store | Bate com o celular | ⬜ |
-| E02 | Pesquisa de contatos | Nome, número, recado | ✅ | 🧩 | FTS | E01 | < 50 ms | ⬜ |
+| E01 | Lista de contatos | Contatos sincronizados do celular | ✅ | ✅ `ContactUpdated`, `ContactUpdate` | Agenda local indexada | store | Bate com o celular | 🟨 implementado (Fase 4); validação real na Fase 15 |
+| E02 | Pesquisa de contatos | Nome, número, recado | ✅ | 🧩 | FTS | E01 | < 50 ms | 🟨 nome e número (Fase 4); recado com E04 |
 | E03 | Fotos de perfil | Exibir e atualizar ao mudar | ✅ | ✅ `PictureUpdate` | Cache com expiração, lazy load | D | Não baixa foto fora da tela | ⬜ |
 | E04 | Dados do contato | Recado, número, mídia/grupos em comum, mensagens temporárias, bloquear, denunciar | ✅ | ✅ `UserAboutUpdate` | Painel lateral | E01 | — | ⬜ |
 | E05 | Bloquear/desbloquear | A partir da conversa e da lista de bloqueados | ✅ | ✅ (blocking) | — | K07 | Sincroniza | ⬜ |

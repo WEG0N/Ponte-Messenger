@@ -1,0 +1,129 @@
+//! Teste de propriedade (critério da Fase 4): aplicar os mesmos fatos em qualquer ordem, com repetições,
+//! leva sempre ao mesmo estado visível. Carimbos num intervalo pequeno forçam empates (testa os desempates).
+//!
+//! Casos: `PONTE_PROPTEST_CASES` (padrão 1 000; o critério da fase é rodado com 10 000).
+
+// Funções auxiliares de teste: falhar com pânico é o comportamento desejado.
+#![allow(clippy::unwrap_used)]
+
+use diesel::{Connection, SqliteConnection};
+use ponte_core_domain::chat::{MessageKind, MessageRecord, Mute, SyncFact};
+use ponte_sync::{ChatFilter, apply, contacts, list_chats, messages};
+use proptest::prelude::*;
+
+const CHATS: [&str; 3] = [
+    "5511900000001@s.whatsapp.net",
+    "5511900000002@s.whatsapp.net",
+    "120363000000000001@g.us",
+];
+
+fn chat() -> impl Strategy<Value = String> {
+    prop::sample::select(&CHATS[..]).prop_map(str::to_owned)
+}
+
+fn at() -> impl Strategy<Value = i64> {
+    1i64..12
+}
+
+/// Mensagens com o mesmo (chat, id, from_me) são sempre idênticas — como na vida real.
+fn message() -> impl Strategy<Value = SyncFact> {
+    (chat(), 0u8..6, any::<bool>()).prop_map(|(chat, id, from_me)| {
+        SyncFact::Message(MessageRecord {
+            ts_ms: i64::from(id) * 2 + 1,
+            text: Some(format!("texto {id}")),
+            kind: if id % 3 == 0 {
+                MessageKind::Image
+            } else {
+                MessageKind::Text
+            },
+            sender: None,
+            id: format!("M{id}"),
+            from_me,
+            chat,
+        })
+    })
+}
+
+fn fact() -> impl Strategy<Value = SyncFact> {
+    prop_oneof![
+        3 => message(),
+        1 => (chat(), prop::option::of(prop::sample::select(vec!["Ana", "Bia", "Grupo X"])), at())
+            .prop_map(|(chat, n, at_ms)| SyncFact::ChatSeen { chat, name: n.map(str::to_owned), at_ms }),
+        1 => (chat(), 0u32..7, at()).prop_map(|(chat, count, at_ms)| SyncFact::UnreadHint { chat, count, at_ms }),
+        1 => (chat(), any::<bool>(), at()).prop_map(|(chat, pinned, at_ms)| SyncFact::Pinned { chat, pinned, at_ms }),
+        1 => (chat(), any::<bool>(), at()).prop_map(|(chat, archived, at_ms)| SyncFact::Archived { chat, archived, at_ms }),
+        1 => (chat(), prop_oneof![Just(Mute::Off), Just(Mute::Forever), (1i64..50).prop_map(Mute::Until)], at())
+            .prop_map(|(chat, mute, at_ms)| SyncFact::Muted { chat, mute, at_ms }),
+        1 => (chat(), any::<bool>(), at()).prop_map(|(chat, read, at_ms)| SyncFact::MarkedRead { chat, read, at_ms }),
+        1 => (chat(), at()).prop_map(|(chat, at_ms)| SyncFact::ChatDeleted { chat, at_ms }),
+        1 => (chat(), at()).prop_map(|(chat, at_ms)| SyncFact::ChatCleared { chat, at_ms }),
+        1 => (chat(), prop::option::of(prop::sample::select(vec!["Ana Souza", "Ana S."])), at()).prop_map(
+            |(jid, full_name, at_ms)| SyncFact::ContactName {
+                jid,
+                full_name: full_name.map(str::to_owned),
+                first_name: None,
+                at_ms
+            }
+        ),
+        1 => (chat(), prop::sample::select(vec!["ana", "Ana!", "bia"]), at())
+            .prop_map(|(jid, n, at_ms)| SyncFact::PushName { jid, name: n.to_owned(), at_ms }),
+    ]
+}
+
+/// Estado visível completo: todas as listas, todas as mensagens e os contatos.
+fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
+    let mut c = SqliteConnection::establish(":memory:").unwrap();
+    ponte_store::run_migrations(&mut c).unwrap();
+    if one_by_one {
+        for f in facts {
+            apply(&mut c, std::slice::from_ref(f)).unwrap();
+        }
+    } else {
+        apply(&mut c, facts).unwrap();
+    }
+    let mut out = String::new();
+    for filter in [
+        ChatFilter::All,
+        ChatFilter::Unread,
+        ChatFilter::Groups,
+        ChatFilter::Archived,
+    ] {
+        out += &format!(
+            "{filter:?}: {:?}\n",
+            list_chats(&mut c, filter, None).unwrap()
+        );
+    }
+    for ch in CHATS {
+        out += &format!("{ch}: {:?}\n", messages(&mut c, ch, None, 500).unwrap());
+    }
+    out += &format!("contatos: {:?}\n", contacts(&mut c, None).unwrap());
+    out
+}
+
+fn cases() -> u32 {
+    std::env::var("PONTE_PROPTEST_CASES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1_000)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: cases(), ..ProptestConfig::default() })]
+
+    #[test]
+    fn same_facts_any_order_with_duplicates_converge(
+        (original, reordered) in prop::collection::vec(fact(), 0..40).prop_flat_map(|v| {
+            let n = v.len();
+            let dups = prop::collection::vec(0..n.max(1), 0..=n);
+            (Just(v.clone()), (Just(v), dups).prop_map(|(mut v, d)| {
+                let extra: Vec<_> = d.into_iter().filter_map(|i| v.get(i).cloned()).collect();
+                v.extend(extra);
+                v
+            }).prop_shuffle())
+        })
+    ) {
+        let a = visible_state(&original, false);
+        let b = visible_state(&reordered, true);
+        prop_assert_eq!(a, b);
+    }
+}

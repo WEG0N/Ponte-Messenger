@@ -1,0 +1,287 @@
+//! Conversas, contatos e mensagens como fatos de sincronização (Fase 4).
+//!
+//! Cada fato tem um carimbo de tempo (`at_ms`). O materializador (`ponte-sync`) aplica a regra
+//! "o mais recente vence" campo a campo, o que torna o resultado independente da ordem de chegada e de repetições.
+//! O histórico, o app-state e as mensagens ao vivo chegam fora de ordem e às vezes duplicados.
+
+use serde::{Deserialize, Serialize};
+
+/// Tipo de conversa, derivado do servidor do identificador.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum ChatKind {
+    Direct,
+    Group,
+    Newsletter,
+    Broadcast,
+    Other,
+}
+
+impl ChatKind {
+    pub fn from_server(server: &str) -> Self {
+        match server {
+            "s.whatsapp.net" | "c.us" | "lid" | "hosted" | "hosted.lid" => Self::Direct,
+            "g.us" => Self::Group,
+            "newsletter" => Self::Newsletter,
+            "broadcast" => Self::Broadcast,
+            _ => Self::Other,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Group => "group",
+            Self::Newsletter => "newsletter",
+            Self::Broadcast => "broadcast",
+            Self::Other => "other",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "direct" => Self::Direct,
+            "group" => Self::Group,
+            "newsletter" => Self::Newsletter,
+            "broadcast" => Self::Broadcast,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// Tipo de mensagem, para prévia e ícone na lista (o conteúdo completo é da Fase 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum MessageKind {
+    Text,
+    Image,
+    Video,
+    Audio,
+    VoiceNote,
+    Document,
+    Sticker,
+    Location,
+    Contact,
+    Poll,
+    System,
+    Other,
+}
+
+impl MessageKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Image => "image",
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::VoiceNote => "voice_note",
+            Self::Document => "document",
+            Self::Sticker => "sticker",
+            Self::Location => "location",
+            Self::Contact => "contact",
+            Self::Poll => "poll",
+            Self::System => "system",
+            Self::Other => "other",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "text" => Self::Text,
+            "image" => Self::Image,
+            "video" => Self::Video,
+            "audio" => Self::Audio,
+            "voice_note" => Self::VoiceNote,
+            "document" => Self::Document,
+            "sticker" => Self::Sticker,
+            "location" => Self::Location,
+            "contact" => Self::Contact,
+            "poll" => Self::Poll,
+            "system" => Self::System,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// Uma mensagem, como chega do histórico ou ao vivo. Identidade: (chat, id, from_me) — o mesmo id pode existir
+/// nos dois sentidos em casos raros.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct MessageRecord {
+    pub chat: String,
+    pub id: String,
+    /// Autor em grupos (participante); `None` em conversas diretas.
+    pub sender: Option<String>,
+    pub from_me: bool,
+    pub ts_ms: i64,
+    pub kind: MessageKind,
+    /// Texto ou legenda, quando houver.
+    pub text: Option<String>,
+}
+
+impl std::fmt::Debug for MessageRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Sem chat, autor nem texto: dados pessoais.
+        f.debug_struct("MessageRecord")
+            .field("from_me", &self.from_me)
+            .field("ts_ms", &self.ts_ms)
+            .field("kind", &self.kind)
+            .field("has_text", &self.text.is_some())
+            .finish()
+    }
+}
+
+/// Silêncio de uma conversa.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Mute {
+    Off,
+    Until(i64),
+    Forever,
+}
+
+/// Fatos de sincronização. Os carimbos `at_ms` vêm do app-state (horário da ação) ou do histórico.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum SyncFact {
+    /// A conversa existe; nome opcional (do histórico ou do grupo).
+    ChatSeen {
+        chat: String,
+        name: Option<String>,
+        at_ms: i64,
+    },
+    /// Retrato do histórico: não lidas segundo o celular naquele momento.
+    UnreadHint {
+        chat: String,
+        count: u32,
+        at_ms: i64,
+    },
+    Message(MessageRecord),
+    Pinned {
+        chat: String,
+        pinned: bool,
+        at_ms: i64,
+    },
+    Archived {
+        chat: String,
+        archived: bool,
+        at_ms: i64,
+    },
+    Muted {
+        chat: String,
+        mute: Mute,
+        at_ms: i64,
+    },
+    /// `read = true`: tudo até `at_ms` foi lido. `read = false`: marcada como não lida.
+    MarkedRead {
+        chat: String,
+        read: bool,
+        at_ms: i64,
+    },
+    /// Apaga a conversa e as mensagens até `at_ms`. Mensagens posteriores a fazem reaparecer.
+    ChatDeleted {
+        chat: String,
+        at_ms: i64,
+    },
+    /// Limpa as mensagens até `at_ms`; a conversa continua.
+    ChatCleared {
+        chat: String,
+        at_ms: i64,
+    },
+    /// Nome salvo na agenda do celular.
+    ContactName {
+        jid: String,
+        full_name: Option<String>,
+        first_name: Option<String>,
+        at_ms: i64,
+    },
+    /// Nome que a própria pessoa definiu no WhatsApp.
+    PushName {
+        jid: String,
+        name: String,
+        at_ms: i64,
+    },
+}
+
+impl std::fmt::Debug for SyncFact {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let k = match self {
+            Self::ChatSeen { .. } => "ChatSeen",
+            Self::UnreadHint { .. } => "UnreadHint",
+            Self::Message(m) => return write!(f, "Message({m:?})"),
+            Self::Pinned { .. } => "Pinned",
+            Self::Archived { .. } => "Archived",
+            Self::Muted { .. } => "Muted",
+            Self::MarkedRead { .. } => "MarkedRead",
+            Self::ChatDeleted { .. } => "ChatDeleted",
+            Self::ChatCleared { .. } => "ChatCleared",
+            Self::ContactName { .. } => "ContactName",
+            Self::PushName { .. } => "PushName",
+        };
+        f.write_str(k)
+    }
+}
+
+/// Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ChatAction {
+    Pin {
+        pinned: bool,
+    },
+    Archive {
+        archived: bool,
+    },
+    /// `until_ms = None`: silenciar para sempre; `Some(0)`: reativar o som.
+    Mute {
+        // Milissegundos Unix cabem com folga no inteiro exato de um `number` do JavaScript.
+        #[cfg_attr(feature = "specta", specta(type = Option<f64>))]
+        until_ms: Option<i64>,
+    },
+    MarkRead {
+        read: bool,
+    },
+    Delete,
+    Clear,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kind_from_server_and_roundtrip() {
+        assert_eq!(ChatKind::from_server("g.us"), ChatKind::Group);
+        assert_eq!(ChatKind::from_server("lid"), ChatKind::Direct);
+        assert_eq!(ChatKind::from_server("newsletter"), ChatKind::Newsletter);
+        for k in [
+            ChatKind::Direct,
+            ChatKind::Group,
+            ChatKind::Newsletter,
+            ChatKind::Broadcast,
+            ChatKind::Other,
+        ] {
+            assert_eq!(ChatKind::parse(k.as_str()), k);
+        }
+        for k in [
+            MessageKind::Text,
+            MessageKind::VoiceNote,
+            MessageKind::Poll,
+            MessageKind::Other,
+        ] {
+            assert_eq!(MessageKind::parse(k.as_str()), k);
+        }
+    }
+
+    #[test]
+    fn debug_hides_personal_data() {
+        let m = MessageRecord {
+            chat: "5511999990000@s.whatsapp.net".into(),
+            id: "ABC".into(),
+            sender: None,
+            from_me: false,
+            ts_ms: 1,
+            kind: MessageKind::Text,
+            text: Some("segredo".into()),
+        };
+        let s = format!("{:?}", SyncFact::Message(m));
+        assert!(!s.contains("5511") && !s.contains("segredo"), "{s}");
+    }
+}

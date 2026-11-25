@@ -1,0 +1,356 @@
+//! Conversão de mensagens, histórico e app-state do whatsapp-rust para [`SyncFact`]s (camada anti-corrupção).
+//! Funções puras: testáveis com protos montados à mão, sem rede.
+
+use ponte_core_domain::chat::{MessageKind, MessageRecord, Mute, SyncFact};
+use wacore::proto_helpers::MessageExt;
+use waproto::whatsapp as wa;
+use whatsapp_rust::prelude::{Event, InboundMessage};
+
+/// "5511…:12@s.whatsapp.net" → "5511…@s.whatsapp.net" (sem o número do dispositivo).
+pub(crate) fn strip_device(jid: &str) -> String {
+    match jid.split_once('@') {
+        Some((user, server)) => format!("{}@{server}", user.split(':').next().unwrap_or(user)),
+        None => jid.to_owned(),
+    }
+}
+
+/// Tipo e texto de uma mensagem. `None` para mensagens de controle (reações, revogações, edições, chaves…),
+/// tratadas em fases próprias. Conteúdo de visualização única nunca é guardado (C16).
+pub(crate) fn classify(msg: &wa::Message) -> Option<(MessageKind, Option<String>)> {
+    let view_once = msg.is_view_once();
+    let b = msg.get_base_message();
+    let text = |s: Option<&str>| {
+        if view_once {
+            None
+        } else {
+            s.filter(|t| !t.trim().is_empty()).map(str::to_owned)
+        }
+    };
+    if b.protocol_message.is_set() || b.reaction_message.is_set() {
+        return None;
+    }
+    if let Some(t) = b.text_content() {
+        return Some((MessageKind::Text, text(Some(t))));
+    }
+    let caption = b.get_caption();
+    let r = if b.image_message.is_set() {
+        (MessageKind::Image, text(caption))
+    } else if b.ptv_message.is_set() {
+        (MessageKind::Video, None)
+    } else if b.video_message.is_set() {
+        (MessageKind::Video, text(caption))
+    } else if let Some(a) = b.audio_message.as_option() {
+        (
+            if a.ptt == Some(true) {
+                MessageKind::VoiceNote
+            } else {
+                MessageKind::Audio
+            },
+            None,
+        )
+    } else if b.document_message.is_set() || b.document_with_caption_message.is_set() {
+        (MessageKind::Document, text(caption))
+    } else if b.sticker_message.is_set() {
+        (MessageKind::Sticker, None)
+    } else if b.location_message.is_set() || b.live_location_message.is_set() {
+        (MessageKind::Location, None)
+    } else if b.contact_message.is_set() || b.contacts_array_message.is_set() {
+        (MessageKind::Contact, None)
+    } else {
+        // Enquete, ou um tipo que esta versão ainda não classifica (sem fato).
+        let p = b
+            .poll_creation_message
+            .as_option()
+            .or(b.poll_creation_message_v3.as_option())?;
+        (MessageKind::Poll, text(p.name.as_deref()))
+    };
+    Some(r)
+}
+
+/// Mensagem ao vivo (via gancho de durabilidade) → fatos: a mensagem e o nome do autor.
+pub(crate) fn from_inbound(m: &InboundMessage) -> Vec<SyncFact> {
+    let info = &m.info;
+    let Some((kind, text)) = classify(&m.message) else {
+        return vec![];
+    };
+    let chat = strip_device(&info.source.chat.to_string());
+    let sender = strip_device(&info.source.sender.to_string());
+    let ts_ms = info.timestamp.as_millis();
+    let mut out = vec![SyncFact::Message(MessageRecord {
+        sender: info.source.is_group.then(|| sender.clone()),
+        id: info.id.to_string(),
+        from_me: info.source.is_from_me,
+        ts_ms,
+        kind,
+        text,
+        chat,
+    })];
+    if !info.source.is_from_me && !info.push_name.is_empty() {
+        out.push(SyncFact::PushName {
+            jid: sender,
+            name: info.push_name.to_string(),
+            at_ms: ts_ms,
+        });
+    }
+    out
+}
+
+fn secs_to_ms(s: u64) -> i64 {
+    i64::try_from(s)
+        .unwrap_or(i64::MAX / 1000)
+        .saturating_mul(1000)
+}
+
+/// Mensagem de histórico (WebMessageInfo) da conversa `chat`.
+pub(crate) fn from_history_message(w: &wa::WebMessageInfo, chat: &str) -> Option<MessageRecord> {
+    let key = w.key.as_option()?;
+    let (kind, text) = classify(w.message.as_option()?)?;
+    Some(MessageRecord {
+        chat: chat.to_owned(),
+        id: key.id.clone()?,
+        from_me: key.from_me.unwrap_or(false),
+        sender: key
+            .participant
+            .as_deref()
+            .or(w.participant.as_deref())
+            .map(strip_device),
+        ts_ms: secs_to_ms(w.message_timestamp.unwrap_or(0)),
+        kind,
+        text,
+    })
+}
+
+/// Um bloco de histórico → fatos. Carimbos do histórico são o horário da conversa: perdem para ações de
+/// app-state mais recentes, como deve ser.
+pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
+    let mut out = Vec::new();
+    for c in &h.conversations {
+        let chat = strip_device(&c.id);
+        let at = secs_to_ms(
+            c.conversation_timestamp
+                .or(c.last_msg_timestamp)
+                .unwrap_or(0),
+        );
+        out.push(SyncFact::ChatSeen {
+            chat: chat.clone(),
+            name: c.name.clone(),
+            at_ms: at,
+        });
+        if let Some(n) = c.unread_count {
+            out.push(SyncFact::UnreadHint {
+                chat: chat.clone(),
+                count: n,
+                at_ms: at,
+            });
+        }
+        if let Some(p) = c.pinned {
+            out.push(SyncFact::Pinned {
+                chat: chat.clone(),
+                pinned: p > 0,
+                at_ms: if p > 0 { secs_to_ms(u64::from(p)) } else { at },
+            });
+        }
+        if let Some(a) = c.archived {
+            out.push(SyncFact::Archived {
+                chat: chat.clone(),
+                archived: a,
+                at_ms: at,
+            });
+        }
+        if let Some(m) = c.mute_end_time {
+            // O histórico traz segundos em versões antigas e milissegundos nas novas.
+            let until = i64::try_from(m).unwrap_or(i64::MAX);
+            let until = if until > 0 && until < 100_000_000_000 {
+                until * 1000
+            } else {
+                until
+            };
+            let mute = if m == 0 {
+                Mute::Off
+            } else {
+                Mute::Until(until)
+            };
+            out.push(SyncFact::Muted {
+                chat: chat.clone(),
+                mute,
+                at_ms: at,
+            });
+        }
+        if c.marked_as_unread == Some(true) {
+            out.push(SyncFact::MarkedRead {
+                chat: chat.clone(),
+                read: false,
+                at_ms: at,
+            });
+        }
+        for hm in &c.messages {
+            if let Some(m) = hm
+                .message
+                .as_option()
+                .and_then(|w| from_history_message(w, &chat))
+            {
+                out.push(SyncFact::Message(m));
+            }
+        }
+    }
+    for p in &h.pushnames {
+        if let (Some(id), Some(name)) = (&p.id, &p.pushname) {
+            out.push(SyncFact::PushName {
+                jid: strip_device(id),
+                name: name.clone(),
+                at_ms: 1,
+            });
+        }
+    }
+    out
+}
+
+/// Eventos de app-state (ações feitas no celular ou em outro dispositivo) → fatos.
+pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
+    fn at(ts: &whatsapp_rust::Timestamp, action: &Option<whatsapp_rust::Timestamp>) -> i64 {
+        action.unwrap_or(*ts).as_millis()
+    }
+    let f = match ev {
+        Event::PinUpdate(u) => SyncFact::Pinned {
+            chat: strip_device(&u.jid.to_string()),
+            pinned: u.action.pinned.unwrap_or(false),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::ArchiveUpdate(u) => SyncFact::Archived {
+            chat: strip_device(&u.jid.to_string()),
+            archived: u.action.archived.unwrap_or(false),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::MuteUpdate(u) => {
+            let mute = match (u.action.muted, u.action.mute_end_timestamp) {
+                (Some(true), Some(end)) if end > 0 => Mute::Until(end),
+                (Some(true), _) => Mute::Forever,
+                _ => Mute::Off,
+            };
+            SyncFact::Muted {
+                chat: strip_device(&u.jid.to_string()),
+                mute,
+                at_ms: at(&u.timestamp, &u.action_timestamp),
+            }
+        }
+        Event::MarkChatAsReadUpdate(u) => SyncFact::MarkedRead {
+            chat: strip_device(&u.jid.to_string()),
+            read: u.action.read.unwrap_or(true),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::DeleteChatUpdate(u) => SyncFact::ChatDeleted {
+            chat: strip_device(&u.jid.to_string()),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::ClearChatUpdate(u) => SyncFact::ChatCleared {
+            chat: strip_device(&u.jid.to_string()),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::ContactUpdate(u) => SyncFact::ContactName {
+            jid: strip_device(&u.jid.to_string()),
+            full_name: u.action.full_name.clone().filter(|s| !s.is_empty()),
+            first_name: u.action.first_name.clone().filter(|s| !s.is_empty()),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        _ => return vec![],
+    };
+    vec![f]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text_msg(t: &str) -> wa::Message {
+        let mut m = wa::Message::default();
+        m.conversation = Some(t.into());
+        m
+    }
+
+    #[test]
+    fn classify_text_media_and_control() {
+        assert_eq!(
+            classify(&text_msg("oi")),
+            Some((MessageKind::Text, Some("oi".into())))
+        );
+
+        let mut img = wa::Message::default();
+        let mut im = wa::message::ImageMessage::default();
+        im.caption = Some("praia".into());
+        img.image_message = buffa::MessageField::some(im);
+        assert_eq!(
+            classify(&img),
+            Some((MessageKind::Image, Some("praia".into())))
+        );
+
+        let mut voice = wa::Message::default();
+        let mut au = wa::message::AudioMessage::default();
+        au.ptt = Some(true);
+        voice.audio_message = buffa::MessageField::some(au);
+        assert_eq!(classify(&voice), Some((MessageKind::VoiceNote, None)));
+
+        let mut reaction = wa::Message::default();
+        reaction.reaction_message =
+            buffa::MessageField::some(wa::message::ReactionMessage::default());
+        assert_eq!(
+            classify(&reaction),
+            None,
+            "reação não vira mensagem na lista"
+        );
+        assert_eq!(classify(&wa::Message::default()), None);
+    }
+
+    #[test]
+    fn history_conversation_becomes_facts() {
+        let mut h = wa::HistorySync::default();
+        let mut c = wa::Conversation::default();
+        c.id = "5511900000001:3@s.whatsapp.net".into();
+        c.conversation_timestamp = Some(1_700_000_000);
+        c.unread_count = Some(2);
+        c.pinned = Some(1_700_000_100);
+        c.archived = Some(false);
+        let mut hm = wa::HistorySyncMsg::default();
+        let mut w = wa::WebMessageInfo::default();
+        let mut key = wa::MessageKey::default();
+        key.id = Some("ABC".into());
+        key.from_me = Some(false);
+        w.key = buffa::MessageField::some(key);
+        w.message = buffa::MessageField::some(text_msg("olá"));
+        w.message_timestamp = Some(1_700_000_050);
+        hm.message = buffa::MessageField::some(w);
+        c.messages.push(hm);
+        h.conversations.push(c);
+        let mut p = wa::Pushname::default();
+        p.id = Some("5511900000001@s.whatsapp.net".into());
+        p.pushname = Some("Ana".into());
+        h.pushnames.push(p);
+
+        let facts = history_facts(&h);
+        let chat = "5511900000001@s.whatsapp.net";
+        assert!(facts.contains(&SyncFact::UnreadHint {
+            chat: chat.into(),
+            count: 2,
+            at_ms: 1_700_000_000_000
+        }));
+        assert!(facts.contains(&SyncFact::Pinned {
+            chat: chat.into(),
+            pinned: true,
+            at_ms: 1_700_000_100_000
+        }));
+        assert!(facts.iter().any(|f| matches!(f, SyncFact::Message(m) if m.id == "ABC" && m.ts_ms == 1_700_000_050_000 && m.chat == chat)));
+        assert!(
+            facts
+                .iter()
+                .any(|f| matches!(f, SyncFact::PushName { name, .. } if name == "Ana"))
+        );
+    }
+
+    #[test]
+    fn strip_device_keeps_user_and_server() {
+        assert_eq!(
+            strip_device("5511:12@s.whatsapp.net"),
+            "5511@s.whatsapp.net"
+        );
+        assert_eq!(strip_device("120363@g.us"), "120363@g.us");
+    }
+}

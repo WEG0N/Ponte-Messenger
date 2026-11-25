@@ -18,6 +18,7 @@ ponte-security = { path = "crates/security" }
 ponte-store = { path = "crates/store" }
 ponte-wa-adapter = { path = "crates/wa-adapter" }
 ponte-wa-engine-sim = { path = "crates/wa-engine-sim" }
+ponte-sync = { path = "crates/sync" }
 
 # Motor (ADR 0001): fonte vendorizada, commit em vendor/WHATSAPP_RUST_REV. Nunca usar versões publicadas ≤ 0.7.0 (AGPL, ADR 0007).
 whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, features = [
@@ -28,6 +29,8 @@ whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, featu
     "tokio-native",
 ] }
 wacore = { path = "vendor/whatsapp-rust/wacore" }
+waproto = { path = "vendor/whatsapp-rust/waproto" }
+buffa = "0.9"
 whatsapp-rust-sqlite-storage = { path = "vendor/whatsapp-rust/storages/sqlite-storage", default-features = false }
 
 # Persistência (ADR 0003): SQLCipher via o mesmo libsqlite3-sys da biblioteca.
@@ -38,6 +41,7 @@ diesel_migrations = { version = "2.4.0", default-features = false, features = ["
 # Base
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 async-trait = "0.1"
+anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -17,13 +17,26 @@ export const commands = {
 	restartEngine: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_engine", undefined, options),
 	/**  "Desconectar este computador": desvincula no servidor; o núcleo então apaga os dados locais. */
 	logout: (options?: InvokeOptions) => __TAURI_INVOKE<null>("logout", undefined, options),
+	/**  Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas. */
+	listChats: (filter: ChatFilter, query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatList_Serialize>("list_chats", { filter, query }, options),
+	/**  Mensagens sincronizadas de uma conversa (leitura). `before_ms` pagina para trás. */
+	chatMessages: (jid: string, beforeMs: number | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<MessageView_Serialize[]>("chat_messages", { jid, beforeMs, limit }, options),
+	/**  Contatos sincronizados do celular (E01, E02). */
+	listContacts: (query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ContactView_Serialize[]>("list_contacts", { query }, options),
+	/**
+	 *  Fixar, arquivar, silenciar, marcar como lida/não lida, apagar ou limpar (B02–B06): vai para o WhatsApp
+	 *  (sincroniza com o celular) e para o banco local.
+	 */
+	chatAction: (jid: string, action: ChatAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_action", { jid, action }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
 
 /** Events */
 export const events = {
+	chatsChangedEvent: makeEvent<ChatsChangedEvent, ChatsChangedEvent>("chats-changed-event"),
 	connectionChangedEvent: makeEvent<ConnectionChangedEvent_Serialize, ConnectionChangedEvent_Deserialize>("connection-changed-event"),
+	historySyncProgressEvent: makeEvent<HistorySyncProgressEvent, HistorySyncProgressEvent>("history-sync-progress-event"),
 	pairingCodeFailedEvent: makeEvent<PairingCodeFailedEvent_Serialize, PairingCodeFailedEvent_Deserialize>("pairing-code-failed-event"),
 	pairingQrEvent: makeEvent<PairingQrEvent, PairingQrEvent>("pairing-qr-event"),
 	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
@@ -50,6 +63,71 @@ export type AppStatus_Serialize = {
 	/**  Nome com que este computador aparece no celular, em "Dispositivos conectados". */
 	device_name: string,
 };
+
+/**  Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente). */
+export type ChatAction = ChatAction_Serialize | ChatAction_Deserialize;
+
+/**  Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente). */
+export type ChatAction_Deserialize = { kind: "pin"; pinned: boolean } | { kind: "archive"; archived: boolean } | 
+/**  `until_ms = None`: silenciar para sempre; `Some(0)`: reativar o som. */
+{ kind: "mute"; until_ms?: number | null } | { kind: "mark_read"; read: boolean } | { kind: "delete" } | { kind: "clear" };
+
+/**  Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente). */
+export type ChatAction_Serialize = { kind: "pin"; pinned: boolean } | { kind: "archive"; archived: boolean } | 
+/**  `until_ms = None`: silenciar para sempre; `Some(0)`: reativar o som. */
+{ kind: "mute"; until_ms: number | null } | { kind: "mark_read"; read: boolean } | { kind: "delete" } | { kind: "clear" };
+
+export type ChatFilter = "all" | "unread" | "groups" | "archived";
+
+/**  Tipo de conversa, derivado do servidor do identificador. */
+export type ChatKind = "direct" | "group" | "newsletter" | "broadcast" | "other";
+
+export type ChatList = ChatList_Serialize | ChatList_Deserialize;
+
+export type ChatList_Deserialize = {
+	chats: ChatSummary_Deserialize[],
+	archived_count: number,
+	unread_chats: number,
+};
+
+export type ChatList_Serialize = {
+	chats: ChatSummary_Serialize[],
+	archived_count: number,
+	unread_chats: number,
+};
+
+export type ChatSummary = ChatSummary_Serialize | ChatSummary_Deserialize;
+
+export type ChatSummary_Deserialize = {
+	jid: string,
+	kind: ChatKind,
+	title: string,
+	last_message?: LastMessage_Deserialize | null,
+	last_activity_ms: number | null,
+	unread: number,
+	marked_unread: boolean,
+	pinned: boolean,
+	archived: boolean,
+	/**  0 = som ativo; -1 = para sempre; > 0 = até (ms). */
+	muted_until_ms: number | null,
+};
+
+export type ChatSummary_Serialize = {
+	jid: string,
+	kind: ChatKind,
+	title: string,
+	last_message: LastMessage_Serialize | null,
+	last_activity_ms: number | null,
+	unread: number,
+	marked_unread: boolean,
+	pinned: boolean,
+	archived: boolean,
+	/**  0 = som ativo; -1 = para sempre; > 0 = até (ms). */
+	muted_until_ms: number | null,
+};
+
+/**  Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo). */
+export type ChatsChangedEvent = null;
 
 /**  Emitido sempre que o estado da conexão muda. */
 export type ConnectionChangedEvent = ConnectionChangedEvent_Serialize | ConnectionChangedEvent_Deserialize;
@@ -97,6 +175,24 @@ export type ConnectionState_Serialize =
 /**  Restrição temporária da conta imposta pelo WhatsApp (A07). */
 { kind: "temporarily_banned"; retry_in_secs: number | null };
 
+export type ContactView = ContactView_Serialize | ContactView_Deserialize;
+
+export type ContactView_Deserialize = {
+	jid: string,
+	name: string,
+	/**  Nome que a própria pessoa definiu, quando difere do nome da agenda. */
+	push_name?: string | null,
+	has_chat: boolean,
+};
+
+export type ContactView_Serialize = {
+	jid: string,
+	name: string,
+	/**  Nome que a própria pessoa definiu, quando difere do nome da agenda. */
+	push_name: string | null,
+	has_chat: boolean,
+};
+
 export type EngineKind = 
 /**  Nenhum motor (`PONTE_ENGINE=none`): só para diagnóstico. */
 "none" | 
@@ -104,6 +200,56 @@ export type EngineKind =
 "simulated" | 
 /**  Motor real (whatsapp-rust). */
 "real";
+
+/**  Progresso da sincronização inicial do histórico (0–100). */
+export type HistorySyncProgressEvent = {
+	percent: number,
+};
+
+export type LastMessage = LastMessage_Serialize | LastMessage_Deserialize;
+
+export type LastMessage_Deserialize = {
+	from_me: boolean,
+	kind: MessageKind,
+	preview?: string | null,
+	ts_ms: number | null,
+};
+
+export type LastMessage_Serialize = {
+	from_me: boolean,
+	kind: MessageKind,
+	preview: string | null,
+	ts_ms: number | null,
+};
+
+/**  Tipo de mensagem, para prévia e ícone na lista (o conteúdo completo é da Fase 5). */
+export type MessageKind = "text" | "image" | "video" | "audio" | "voice_note" | "document" | "sticker" | "location" | "contact" | "poll" | "system" | "other";
+
+export type MessageView = MessageView_Serialize | MessageView_Deserialize;
+
+export type MessageView_Deserialize = {
+	id: string,
+	from_me: boolean,
+	/**  Nome do autor em grupos. */
+	sender_name?: string | null,
+	ts_ms: number | null,
+	kind: MessageKind,
+	body?: string | null,
+	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…). */
+	placeholder?: string | null,
+};
+
+export type MessageView_Serialize = {
+	id: string,
+	from_me: boolean,
+	/**  Nome do autor em grupos. */
+	sender_name: string | null,
+	ts_ms: number | null,
+	kind: MessageKind,
+	body: string | null,
+	/**  Texto de reserva para mídia sem legenda ("Foto", "Mensagem de voz"…). */
+	placeholder: string | null,
+};
 
 /**  O pedido de código por número falhou. */
 export type PairingCodeFailedEvent = PairingCodeFailedEvent_Serialize | PairingCodeFailedEvent_Deserialize;

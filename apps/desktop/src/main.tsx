@@ -6,6 +6,10 @@ import "./styles/app.css";
 import { commands, events, type AppStatus, type ConnectionState } from "./lib/ipc/bindings";
 import { connectionLabel, engineLabel, formatDuration, type Tone } from "./lib/status";
 import { Pairing } from "./features/pairing/Pairing";
+import { ChatList } from "./features/chats/ChatList";
+import { Conversation } from "./features/chats/Conversation";
+import { Contacts } from "./features/chats/Contacts";
+import type { ChatSummary, ChatList as ChatListData } from "./lib/ipc/bindings";
 
 const toneClass: Record<Tone, string> = {
   ok: "bg-ok",
@@ -136,9 +140,14 @@ function Body({ status }: { status: AppStatus }) {
           conexão durante esse período.
         </Notice>
       );
-    default: {
-      const label = connectionLabel(c);
-      return (
+    default:
+      return <Workspace status={status} />;
+  }
+}
+
+function Account({ status }: { status: AppStatus }) {
+  const label = connectionLabel(status.connection);
+  return (
         <section className="rounded-card border border-border bg-surface px-5 py-2" aria-live="polite">
           <dl className="m-0">
             <Row label="Conexão">
@@ -154,9 +163,71 @@ function Body({ status }: { status: AppStatus }) {
             <LogoutButton />
           </div>
         </section>
-      );
+  );
+}
+
+type Pane = "chats" | "contacts" | "account";
+
+function Workspace({ status }: { status: AppStatus }) {
+  const [pane, setPane] = useState<Pane>("chats");
+  const [open, setOpen] = useState<ChatSummary | null>(null);
+  const label = connectionLabel(status.connection);
+
+  async function openByJid(jid: string) {
+    const all = (await commands.listChats("all", null)) as ChatListData;
+    const arch = (await commands.listChats("archived", null)) as ChatListData;
+    const found = [...all.chats, ...arch.chats].find((c) => c.jid === jid);
+    if (found) {
+      setOpen(found);
+      setPane("chats");
     }
   }
+
+  const tab = (id: Pane, text: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={pane === id}
+      className={`px-3 py-2 text-sm ${pane === id ? "border-b-2 border-accent font-medium" : "text-muted"}`}
+      onClick={() => setPane(id)}
+    >
+      {text}
+    </button>
+  );
+
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(300px,380px)_1fr] overflow-hidden rounded-card border border-border bg-surface">
+      <aside className="flex min-h-0 flex-col border-r border-border">
+        <div className="flex items-center justify-between border-b border-border pr-3">
+          <nav className="flex" role="tablist">
+            {tab("chats", "Conversas")}
+            {tab("contacts", "Contatos")}
+            {tab("account", "Conta")}
+          </nav>
+          <span className={`inline-block h-2 w-2 rounded-full ${toneClass[label.tone]}`} title={label.text} aria-label={label.text} />
+        </div>
+        <div className="min-h-0 flex-1">
+          {pane === "chats" && <ChatList selected={open?.jid ?? null} onOpen={setOpen} />}
+          {pane === "contacts" && <Contacts onOpenChat={(j) => void openByJid(j)} />}
+          {pane === "account" && (
+            <div className="p-3">
+              <Account status={status} />
+            </div>
+          )}
+        </div>
+      </aside>
+      <section className="min-h-0 bg-bg">
+        {open ? (
+          <Conversation key={open.jid} chat={open} />
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted">
+            <p className="m-0 text-lg font-medium text-text">Ponte</p>
+            <p className="m-0">{label.text}. Escolha uma conversa para ver o histórico.</p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
 }
 
 function App() {
@@ -182,7 +253,11 @@ function App() {
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-full max-w-3xl flex-col justify-center gap-4 px-4 py-8">
+    <main
+      className={`mx-auto flex h-full flex-col gap-3 px-4 py-4 ${
+        status && ["connected", "connecting", "disconnected"].includes(status.connection.kind) ? "max-w-none" : "max-w-3xl justify-center"
+      }`}
+    >
       <header>
         <h1 className="m-0 text-2xl font-semibold">Ponte</h1>
         <p className="m-0 text-sm text-muted">Cliente independente. Não é um produto oficial do WhatsApp ou da Meta.</p>

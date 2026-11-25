@@ -4,6 +4,8 @@
 //! Comandos são assíncronos: rodam no runtime do Tokio, nunca na thread principal da janela.
 
 use ponte_core_domain::ConnectionState;
+use ponte_core_domain::chat::ChatAction;
+use ponte_sync::{ChatFilter, ChatList, ContactView, MessageView};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -53,6 +55,16 @@ pub struct PairingQrExhaustedEvent;
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 pub struct PairingCodeFailedEvent {
     pub retry_in_secs: Option<u32>,
+}
+
+/// Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct ChatsChangedEvent;
+
+/// Progresso da sincronização inicial do histórico (0–100).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct HistorySyncProgressEvent {
+    pub percent: u32,
 }
 
 /// A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou.
@@ -142,6 +154,91 @@ async fn logout(core: State<'_, Core>) -> Result<(), String> {
     engine.logout().await.map_err(|e| e.to_string())
 }
 
+async fn with_db<T: Send + 'static>(
+    core: &Core,
+    f: impl FnOnce(&mut diesel::SqliteConnection) -> Result<T, ponte_sync::SyncError> + Send + 'static,
+) -> Result<T, String> {
+    let db = core
+        .session
+        .read()
+        .await
+        .db
+        .clone()
+        .map_err(|e| format!("banco local indisponível: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = db.conn().map_err(|e| e.to_string())?;
+        f(&mut conn).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas.
+#[tauri::command]
+#[specta::specta]
+async fn list_chats(
+    core: State<'_, Core>,
+    filter: ChatFilter,
+    query: Option<String>,
+) -> Result<ChatList, String> {
+    with_db(&core, move |c| {
+        ponte_sync::list_chats(c, filter, query.as_deref())
+    })
+    .await
+}
+
+/// Mensagens sincronizadas de uma conversa (leitura). `before_ms` pagina para trás.
+#[tauri::command]
+#[specta::specta]
+async fn chat_messages(
+    core: State<'_, Core>,
+    jid: String,
+    before_ms: Option<f64>,
+    limit: u32,
+) -> Result<Vec<MessageView>, String> {
+    with_db(&core, move |c| {
+        ponte_sync::messages(c, &jid, before_ms.map(|b| b as i64), limit)
+    })
+    .await
+}
+
+/// Contatos sincronizados do celular (E01, E02).
+#[tauri::command]
+#[specta::specta]
+async fn list_contacts(
+    core: State<'_, Core>,
+    query: Option<String>,
+) -> Result<Vec<ContactView>, String> {
+    with_db(&core, move |c| ponte_sync::contacts(c, query.as_deref())).await
+}
+
+/// Fixar, arquivar, silenciar, marcar como lida/não lida, apagar ou limpar (B02–B06): vai para o WhatsApp
+/// (sincroniza com o celular) e para o banco local.
+#[tauri::command]
+#[specta::specta]
+async fn chat_action(core: State<'_, Core>, jid: String, action: ChatAction) -> Result<(), String> {
+    let engine = core
+        .session
+        .read()
+        .await
+        .engine
+        .clone()
+        .ok_or("nenhum motor ativo")?;
+    if let ChatAction::Pin { pinned: true } = action {
+        let n = with_db(&core, ponte_sync::pinned_count).await?;
+        if n >= ponte_sync::MAX_PINNED {
+            return Err(format!(
+                "Só é possível fixar até {} conversas. Desafixe uma para fixar esta.",
+                ponte_sync::MAX_PINNED
+            ));
+        }
+    }
+    engine
+        .chat_action(&jid, action)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra.
 #[tauri::command]
 #[specta::specta]
@@ -169,6 +266,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             request_pair_code,
             restart_engine,
             logout,
+            list_chats,
+            chat_messages,
+            list_contacts,
+            chat_action,
             ui_ready
         ])
         .events(tauri_specta::collect_events![
@@ -176,6 +277,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PairingQrEvent,
             PairingQrExhaustedEvent,
             PairingCodeFailedEvent,
+            ChatsChangedEvent,
+            HistorySyncProgressEvent,
             SessionWipedEvent
         ])
 }
@@ -210,6 +313,12 @@ mod tests {
             "connectionChangedEvent",
             "pairingQrEvent",
             "sessionWipedEvent",
+            "listChats",
+            "chatMessages",
+            "listContacts",
+            "chatAction",
+            "chatsChangedEvent",
+            "ChatSummary",
             "ConnectionState",
             "EngineKind",
         ] {

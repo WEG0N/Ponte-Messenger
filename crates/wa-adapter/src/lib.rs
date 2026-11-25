@@ -3,6 +3,7 @@
 //! O restante do núcleo conversa só com [`WaEngine`] e com os tipos de `ponte-core-domain`.
 //! Implementações: [`real::WhatsAppRustEngine`] (produção) e `ponte-wa-engine-sim` (testes, ADR 0009).
 
+mod convert;
 mod map;
 pub mod protocol_db;
 pub mod real;
@@ -10,6 +11,7 @@ pub mod real;
 pub mod testing;
 
 use async_trait::async_trait;
+use ponte_core_domain::chat::{ChatAction, SyncFact};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
 use tokio::sync::broadcast;
 
@@ -27,6 +29,10 @@ pub enum EngineError {
     InvalidPhone,
     #[error("já existe uma conta vinculada")]
     AlreadyLinked,
+    #[error("identificador de conversa inválido")]
+    InvalidChat,
+    #[error("falha ao gravar no banco local: {0}")]
+    Sink(String),
     #[error("falha do motor: {0}")]
     Engine(String),
 }
@@ -49,6 +55,61 @@ pub trait WaEngine: Send + Sync + 'static {
     /// Desvincula este computador da conta (remove o dispositivo no servidor) e para o motor.
     /// Depois disso o motor emite `ConnectionChanged(LoggedOut)`; apagar os dados locais é tarefa de quem o usa.
     async fn logout(&self) -> Result<(), EngineError>;
+    /// Ação sobre uma conversa (fixar, arquivar, silenciar, marcar como lida, apagar, limpar), enviada ao WhatsApp
+    /// para sincronizar com o celular e aplicada no banco local pelo [`SyncSink`].
+    async fn chat_action(&self, chat: &str, action: ChatAction) -> Result<(), EngineError>;
+}
+
+/// Destino dos fatos de sincronização: grava no `app.db` (implementado pelo app sobre `ponte-sync`).
+///
+/// Chamado fora do runtime assíncrono (`spawn_blocking`). Para mensagens ao vivo, o motor só confirma o
+/// recebimento ao servidor depois que `apply` retorna `Ok` — nenhuma mensagem se perde se o app cair.
+pub trait SyncSink: Send + Sync + 'static {
+    fn apply(&self, facts: Vec<SyncFact>) -> Result<(), String>;
+}
+
+/// Fatos locais correspondentes a uma ação do usuário, com carimbo `at_ms` (agora).
+pub fn facts_for_action(chat: &str, action: ChatAction, at_ms: i64) -> Vec<SyncFact> {
+    use ponte_core_domain::chat::Mute;
+    let chat = chat.to_owned();
+    vec![match action {
+        ChatAction::Pin { pinned } => SyncFact::Pinned {
+            chat,
+            pinned,
+            at_ms,
+        },
+        ChatAction::Archive { archived } => SyncFact::Archived {
+            chat,
+            archived,
+            at_ms,
+        },
+        ChatAction::Mute { until_ms: None } => SyncFact::Muted {
+            chat,
+            mute: Mute::Forever,
+            at_ms,
+        },
+        ChatAction::Mute { until_ms: Some(0) } => SyncFact::Muted {
+            chat,
+            mute: Mute::Off,
+            at_ms,
+        },
+        ChatAction::Mute { until_ms: Some(t) } => SyncFact::Muted {
+            chat,
+            mute: Mute::Until(t),
+            at_ms,
+        },
+        ChatAction::MarkRead { read } => SyncFact::MarkedRead { chat, read, at_ms },
+        ChatAction::Delete => SyncFact::ChatDeleted { chat, at_ms },
+        ChatAction::Clear => SyncFact::ChatCleared { chat, at_ms },
+    }]
+}
+
+/// Milissegundos desde a época Unix, agora.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
 }
 
 /// Normaliza e valida o número para vinculação por código: só dígitos, 10 a 15 (E.164 sem "+").

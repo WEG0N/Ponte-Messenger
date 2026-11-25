@@ -19,7 +19,8 @@ use tauri_specta::Event as _;
 
 pub use ipc::{AppStatus, ConnectionChangedEvent, EngineKind};
 use ipc::{
-    PairingCodeFailedEvent, PairingQr, PairingQrEvent, PairingQrExhaustedEvent, SessionWipedEvent,
+    ChatsChangedEvent, HistorySyncProgressEvent, PairingCodeFailedEvent, PairingQr, PairingQrEvent,
+    PairingQrExhaustedEvent, SessionWipedEvent,
 };
 
 static PROCESS_START: OnceLock<Instant> = OnceLock::new();
@@ -30,6 +31,8 @@ pub struct Core {
     pub session: tokio::sync::RwLock<session::Session>,
     pub engine_kind: EngineKind,
     pub last_qr: Mutex<Option<PairingQr>>,
+    /// Há um aviso "conversas mudaram" agendado (agrupamento de rajadas).
+    pub chats_dirty: std::sync::atomic::AtomicBool,
     pub smoke_out: Option<PathBuf>,
     _telemetry: Mutex<Option<ponte_telemetry::TelemetryGuard>>,
 }
@@ -58,6 +61,7 @@ fn boot_core(app: &AppHandle) -> Core {
         session: tokio::sync::RwLock::new(s),
         engine_kind,
         last_qr: Mutex::new(None),
+        chats_dirty: std::sync::atomic::AtomicBool::new(false),
         smoke_out: std::env::var_os("PONTE_SMOKE_OUT").map(PathBuf::from),
         _telemetry: Mutex::new(Some(telemetry)),
     }
@@ -148,6 +152,26 @@ async fn start_engine_inner(
                 }
                 DomainEvent::PairingCodeFailed { retry_in_secs } => {
                     let _ = PairingCodeFailedEvent { retry_in_secs }.emit(&handle);
+                }
+                DomainEvent::ChatsChanged => {
+                    // Agrupa rajadas (histórico chega em muitos blocos): no máximo um aviso a cada 150 ms.
+                    let core = handle.state::<Core>();
+                    if !core
+                        .chats_dirty
+                        .swap(true, std::sync::atomic::Ordering::AcqRel)
+                    {
+                        let h = handle.clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                            h.state::<Core>()
+                                .chats_dirty
+                                .store(false, std::sync::atomic::Ordering::Release);
+                            let _ = ChatsChangedEvent.emit(&h);
+                        });
+                    }
+                }
+                DomainEvent::HistorySyncProgress { percent } => {
+                    let _ = HistorySyncProgressEvent { percent }.emit(&handle);
                 }
                 DomainEvent::PairingCode { .. } | DomainEvent::PairingSucceeded => {}
             }

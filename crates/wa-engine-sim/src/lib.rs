@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use ponte_core_domain::chat::{ChatAction, SyncFact};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
-use ponte_wa_adapter::{EngineError, WaEngine};
+use ponte_wa_adapter::{EngineError, SyncSink, WaEngine, facts_for_action, now_ms};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
@@ -16,6 +17,8 @@ use tokio::task::JoinHandle;
 pub enum Step {
     Emit(DomainEvent),
     Wait(Duration),
+    /// Grava fatos no banco (pelo `SyncSink`) e avisa `ChatsChanged`, como o motor real faz com o histórico.
+    Sync(Vec<SyncFact>),
 }
 
 /// Roteiros prontos.
@@ -57,6 +60,14 @@ pub mod scripts {
         s
     }
 
+    /// Conectado e com conversas sintéticas sincronizadas (para desenvolver a interface sem conta real).
+    /// Todos os nomes e números são fictícios e o motor simulado é sinalizado na interface.
+    pub fn linked_with_chats() -> Vec<Step> {
+        let mut s = linked();
+        s.push(Step::Sync(synthetic::chats(40)));
+        s
+    }
+
     /// Conecta, cai e reconecta.
     pub fn flaky_network() -> Vec<Step> {
         let mut s = linked();
@@ -75,8 +86,102 @@ pub mod scripts {
     }
 }
 
+/// Dados sintéticos de desenvolvimento (fictícios; números da faixa reservada 5500900000xxx).
+pub mod synthetic {
+    use ponte_core_domain::chat::{MessageKind, MessageRecord, Mute, SyncFact};
+
+    const NAMES: [&str; 10] = [
+        "Ana Teste",
+        "Bruno Exemplo",
+        "Carla Fictícia",
+        "Davi Demo",
+        "Elisa Amostra",
+        "Fábio Simulado",
+        "Gabi Protótipo",
+        "Heitor Ensaio",
+        "Íris Modelo",
+        "João Fictício",
+    ];
+
+    pub fn chats(n: usize) -> Vec<SyncFact> {
+        let base = 1_764_000_000_000i64;
+        let mut out = vec![];
+        for i in 0..n {
+            let group = i % 7 == 3;
+            let chat = if group {
+                format!("1203630000000{i:05}@g.us")
+            } else {
+                format!("5500900000{i:03}@s.whatsapp.net")
+            };
+            let name = if group {
+                Some(format!("Grupo de teste {i}"))
+            } else {
+                None
+            };
+            out.push(SyncFact::ChatSeen {
+                chat: chat.clone(),
+                name,
+                at_ms: base + i as i64 * 60_000,
+            });
+            if !group {
+                out.push(SyncFact::ContactName {
+                    jid: chat.clone(),
+                    full_name: Some(format!("{} {i}", NAMES[i % NAMES.len()])),
+                    first_name: None,
+                    at_ms: 1,
+                });
+            }
+            for k in 0..4i64 {
+                out.push(SyncFact::Message(MessageRecord {
+                    chat: chat.clone(),
+                    id: format!("SIM{i}-{k}"),
+                    sender: None,
+                    from_me: k % 2 == 1,
+                    ts_ms: base + i as i64 * 60_000 + k * 1_000,
+                    kind: if k == 2 && i % 3 == 0 {
+                        MessageKind::Image
+                    } else {
+                        MessageKind::Text
+                    },
+                    text: Some(format!("Mensagem de teste {k} da conversa {i}")),
+                }));
+            }
+            if i % 5 == 0 {
+                out.push(SyncFact::UnreadHint {
+                    chat: chat.clone(),
+                    count: (i % 4) as u32 + 1,
+                    at_ms: base + i as i64 * 60_000 + 10_000,
+                });
+            }
+            if i == 1 || i == 8 {
+                out.push(SyncFact::Pinned {
+                    chat: chat.clone(),
+                    pinned: true,
+                    at_ms: base + i as i64,
+                });
+            }
+            if i % 11 == 10 {
+                out.push(SyncFact::Archived {
+                    chat: chat.clone(),
+                    archived: true,
+                    at_ms: base + i as i64 * 60_000 + 20_000,
+                });
+            }
+            if i % 9 == 4 {
+                out.push(SyncFact::Muted {
+                    chat,
+                    mute: Mute::Forever,
+                    at_ms: base,
+                });
+            }
+        }
+        out
+    }
+}
+
 pub struct SimulatedEngine {
     script: Vec<Step>,
+    sink: Option<Arc<dyn SyncSink>>,
     tx: broadcast::Sender<DomainEvent>,
     state: Arc<Mutex<ConnectionState>>,
     task: Mutex<Option<JoinHandle<()>>>,
@@ -87,10 +192,17 @@ impl SimulatedEngine {
         let (tx, _) = broadcast::channel(256);
         Self {
             script,
+            sink: None,
             tx,
             state: Arc::new(Mutex::new(ConnectionState::NotLinked)),
             task: Mutex::new(None),
         }
+    }
+
+    /// Liga o motor ao banco local (para roteiros com `Step::Sync` e para ações de conversa).
+    pub fn with_sink(mut self, sink: Arc<dyn SyncSink>) -> Self {
+        self.sink = Some(sink);
+        self
     }
 
     fn set_state(state: &Mutex<ConnectionState>, s: ConnectionState) {
@@ -105,11 +217,24 @@ impl WaEngine for SimulatedEngine {
         if task.as_ref().is_some_and(|t| !t.is_finished()) {
             return Err(EngineError::AlreadyRunning);
         }
-        let (script, tx, state) = (self.script.clone(), self.tx.clone(), self.state.clone());
+        let (script, tx, state, sink) = (
+            self.script.clone(),
+            self.tx.clone(),
+            self.state.clone(),
+            self.sink.clone(),
+        );
         *task = Some(tokio::spawn(async move {
             for step in script {
                 match step {
                     Step::Wait(d) => tokio::time::sleep(d).await,
+                    Step::Sync(facts) => {
+                        if let Some(sink) = sink.clone() {
+                            let ok = tokio::task::spawn_blocking(move || sink.apply(facts)).await;
+                            if matches!(ok, Ok(Ok(()))) {
+                                let _ = tx.send(DomainEvent::ChatsChanged);
+                            }
+                        }
+                    }
                     Step::Emit(ev) => {
                         if let DomainEvent::ConnectionChanged(s) = &ev {
                             Self::set_state(&state, s.clone());
@@ -164,6 +289,26 @@ impl WaEngine for SimulatedEngine {
         Ok(code)
     }
 
+    async fn chat_action(&self, chat: &str, action: ChatAction) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        if self.state() != ConnectionState::Connected {
+            return Err(EngineError::NotRunning);
+        }
+        let sink = self
+            .sink
+            .clone()
+            .ok_or_else(|| EngineError::Sink("sem banco local".into()))?;
+        let facts = facts_for_action(chat, action, now_ms());
+        tokio::task::spawn_blocking(move || sink.apply(facts))
+            .await
+            .map_err(|e| EngineError::Sink(e.to_string()))?
+            .map_err(EngineError::Sink)?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
+    }
+
     async fn logout(&self) -> Result<(), EngineError> {
         let handle = self.task.lock().unwrap_or_else(|p| p.into_inner()).take();
         match handle {
@@ -197,6 +342,47 @@ mod tests {
         let mut script = scripts::pairing_then_connected();
         script.truncate(2); // fica em vinculação: QR emitido, ninguém lê
         pair_code_contract(&SimulatedEngine::new(script)).await;
+    }
+
+    struct MemSink(Mutex<Vec<SyncFact>>);
+    impl SyncSink for MemSink {
+        fn apply(&self, facts: Vec<SyncFact>) -> Result<(), String> {
+            self.0.lock().unwrap().extend(facts);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn chat_action_is_applied_locally_and_announced() {
+        let sink = Arc::new(MemSink(Mutex::new(vec![])));
+        let e = SimulatedEngine::new(scripts::linked_with_chats()).with_sink(sink.clone());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ChatsChanged
+        })
+        .await
+        .expect("sync inicial");
+        assert!(
+            sink.0.lock().unwrap().len() > 100,
+            "roteiro sintético não gravou conversas"
+        );
+        let chat = "5500900000001@s.whatsapp.net";
+        e.chat_action(chat, ChatAction::Pin { pinned: true })
+            .await
+            .unwrap();
+        assert!(
+            sink.0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|f| matches!(f, SyncFact::Pinned { chat: c, pinned: true, .. } if c == chat))
+        );
+        assert!(matches!(
+            e.chat_action("sem-arroba", ChatAction::Delete).await,
+            Err(EngineError::InvalidChat)
+        ));
+        e.stop().await.unwrap();
     }
 
     #[tokio::test]

@@ -4,10 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ponte_core_domain::chat::SyncFact;
 use ponte_security::MasterKey;
 use ponte_store::AppDb;
-use ponte_wa_adapter::WaEngine;
 use ponte_wa_adapter::real::WhatsAppRustEngine;
+use ponte_wa_adapter::{SyncSink, WaEngine};
 use ponte_wa_engine_sim::{SimulatedEngine, scripts};
 
 use crate::ipc::EngineKind;
@@ -35,7 +36,18 @@ fn sim_script() -> Vec<ponte_wa_engine_sim::Step> {
         Ok("pairing") => scripts::pairing_then_connected(),
         Ok("flaky") => scripts::flaky_network(),
         Ok("logout") => scripts::logged_out_by_phone(),
-        _ => scripts::linked(),
+        Ok("empty") => scripts::linked(),
+        _ => scripts::linked_with_chats(),
+    }
+}
+
+/// Grava os fatos de sincronização no `app.db` (materializador `ponte-sync`), numa transação por lote.
+pub struct DbSink(pub AppDb);
+
+impl SyncSink for DbSink {
+    fn apply(&self, facts: Vec<SyncFact>) -> Result<(), String> {
+        let mut conn = self.0.conn().map_err(|e| e.to_string())?;
+        ponte_sync::apply(&mut conn, &facts).map_err(|e| e.to_string())
     }
 }
 
@@ -56,12 +68,20 @@ pub fn open(dir: &Path, kind: EngineKind) -> Session {
     if let Err(e) = &db {
         tracing::error!(erro = %e, "falha ao abrir o banco local");
     }
-    let engine: Option<Arc<dyn WaEngine>> = match kind {
-        EngineKind::None => None,
-        EngineKind::Simulated => Some(Arc::new(SimulatedEngine::new(sim_script()))),
-        EngineKind::Real => Some(Arc::new(WhatsAppRustEngine::new(
+    // Sem banco, sem motor: não há onde gravar mensagens com segurança.
+    let sink: Option<Arc<dyn SyncSink>> = db
+        .as_ref()
+        .ok()
+        .map(|d| Arc::new(DbSink(d.clone())) as Arc<dyn SyncSink>);
+    let engine: Option<Arc<dyn WaEngine>> = match (kind, sink) {
+        (EngineKind::None, _) | (_, None) => None,
+        (EngineKind::Simulated, Some(sink)) => {
+            Some(Arc::new(SimulatedEngine::new(sim_script()).with_sink(sink)))
+        }
+        (EngineKind::Real, Some(sink)) => Some(Arc::new(WhatsAppRustEngine::new(
             dir.join(PROTOCOL_DB),
             key.clone(),
+            sink,
         ))),
     };
     Session { db, engine }

@@ -73,6 +73,15 @@ struct Row {
     value: String,
 }
 
+/// Aplica as migrações numa conexão qualquer (usado em testes com bancos em memória).
+pub fn run_migrations(conn: &mut SqliteConnection) -> Result<(), StoreError> {
+    conn.run_pending_migrations(MIGRATIONS)
+        .map(|_| ())
+        .map_err(|e| StoreError::Migration(e.to_string()))
+}
+
+/// Barato de clonar: compartilha o mesmo pool de conexões.
+#[derive(Clone)]
 pub struct AppDb {
     pool: Pool<ConnectionManager<SqliteConnection>>,
 }
@@ -116,7 +125,10 @@ impl AppDb {
         db.conn()?
             .run_pending_migrations(MIGRATIONS)
             .map_err(|e| StoreError::Migration(e.to_string()))?;
-        tracing::info!(ms = t0.elapsed().as_millis() as u64, "app.db aberto e migrado");
+        tracing::info!(
+            ms = t0.elapsed().as_millis() as u64,
+            "app.db aberto e migrado"
+        );
         Ok(db)
     }
 
@@ -200,7 +212,9 @@ mod tests {
             #[diesel(sql_type = Text)]
             journal_mode: String,
         }
-        let j: Vec<J> = diesel::sql_query("PRAGMA journal_mode;").load(&mut db.conn().unwrap()).unwrap();
+        let j: Vec<J> = diesel::sql_query("PRAGMA journal_mode;")
+            .load(&mut db.conn().unwrap())
+            .unwrap();
         assert_eq!(j[0].journal_mode.to_lowercase(), "wal");
         assert!(took < Duration::from_millis(250), "reabrir levou {took:?}");
         let _ = std::fs::remove_dir_all(&d);

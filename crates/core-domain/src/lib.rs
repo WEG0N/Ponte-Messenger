@@ -3,6 +3,8 @@
 //! Este crate não faz IO e não conhece a biblioteca do WhatsApp: o `wa-adapter` traduz os tipos dela para estes
 //! (camada anti-corrupção, ADR 0001). A interface recebe estes tipos via IPC.
 
+pub mod chat;
+
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -100,6 +102,13 @@ pub enum DomainEvent {
     /// O pedido de código por número falhou; `retry_in_secs` quando o servidor pediu para esperar.
     PairingCodeFailed {
         retry_in_secs: Option<u32>,
+    },
+    /// Conversas foram alteradas no banco local (sincronização ou ação). Aviso para a interface recarregar;
+    /// os dados em si nunca passam por este canal, que pode perder eventos.
+    ChatsChanged,
+    /// Progresso da sincronização inicial do histórico (0–100), quando o servidor informa.
+    HistorySyncProgress {
+        percent: u32,
     },
 }
 
