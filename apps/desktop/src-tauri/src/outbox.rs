@@ -136,6 +136,17 @@ async fn send_one(
     let media = blocking(db, move |x| ponte_sync::media_ref(x, &c, &i))
         .await
         .map_err(EngineError::Sink)?;
+    let (c2, i2) = (it.chat.clone(), it.id.clone());
+    if blocking(db, move |x| ponte_sync::is_forwarded(x, &c2, &i2))
+        .await
+        .map_err(EngineError::Sink)?
+    {
+        // Encaminhada: mídia já no servidor, rótulo "Encaminhada".
+        let text = Some(it.body.as_str()).filter(|b| !b.trim().is_empty());
+        return engine
+            .send_forward(&it.chat, &it.id, text, media.as_ref().map(|(m, _)| m))
+            .await;
+    }
     let caption = Some(it.body.as_str()).filter(|b| !b.trim().is_empty());
     let Some((mut m, local)) = media else {
         return engine

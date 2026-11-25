@@ -325,6 +325,40 @@ pub fn prepare(
     })
 }
 
+/// Imagem colada da área de transferência (C27): os bytes vão direto para um arquivo cifrado.
+pub fn prepare_bytes(
+    name: &str,
+    bytes: &[u8],
+    dir: &Path,
+    key: &ponte_security::MasterKey,
+) -> Result<PreparedMedia, String> {
+    use std::io::Write;
+    if bytes.is_empty() || bytes.len() > 16 * 1024 * 1024 {
+        return Err("imagem colada vazia ou grande demais (até 16 MB)".into());
+    }
+    let (kind, mime) = classify_path(Path::new(name));
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = hex::encode(rand::random::<[u8; 16]>());
+    let dest = dir.join(&file);
+    let write = || -> std::io::Result<()> {
+        let mut enc = EncFile::create(&dest, key, &file)?;
+        enc.write_all(bytes)?;
+        enc.sync()
+    };
+    write().map_err(|e| {
+        let _ = std::fs::remove_file(&dest);
+        e.to_string()
+    })?;
+    Ok(PreparedMedia {
+        url: url_for(&file),
+        file,
+        kind,
+        mimetype: mime.to_owned(),
+        name: name.to_owned(),
+        size: bytes.len() as f64,
+    })
+}
+
 /// Seletor de arquivos nativo do Windows (vários de uma vez). Lista vazia = cancelado.
 #[cfg(windows)]
 pub fn pick_files_blocking(owner: Option<isize>) -> Result<Vec<String>, String> {

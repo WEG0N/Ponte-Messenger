@@ -46,6 +46,9 @@ pub static AVATAR_MINUTE: RateLimit = RateLimit::new(30, 60_000);
 /// Conversas novas abertas (com quem ainda não há conversa) por hora.
 pub static NEW_CHATS_HOUR: RateLimit = RateLimit::new(20, 60 * 60 * 1000);
 
+/// Encaminhar para no máximo 5 conversas de uma vez, como no app oficial.
+pub const FORWARD_MAX_CHATS: usize = 5;
+
 /// Mensagem para a interface quando um limite é atingido.
 pub fn too_fast(what: &str, wait_secs: u64) -> String {
     format!(

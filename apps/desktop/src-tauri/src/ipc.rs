@@ -566,6 +566,74 @@ async fn voice_send(
     Ok(id)
 }
 
+/// Encaminhar uma mensagem para até 5 conversas (C05). Devolve os ids das mensagens novas.
+#[tauri::command]
+#[specta::specta]
+async fn forward_message(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    id: String,
+    targets: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let mut targets = targets;
+    targets.sort();
+    targets.dedup();
+    if targets.is_empty() {
+        return Err("escolha pelo menos uma conversa".into());
+    }
+    if targets.len() > crate::limits::FORWARD_MAX_CHATS {
+        return Err(format!(
+            "dá para encaminhar para até {} conversas de uma vez",
+            crate::limits::FORWARD_MAX_CHATS
+        ));
+    }
+    if targets
+        .iter()
+        .any(|t| ponte_core_domain::Jid::parse(t).is_err())
+    {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    let eng = engine(&core).await?;
+    let mut ids = vec![];
+    for to in targets {
+        let new_id = eng.new_message_id().await.map_err(|e| e.to_string())?;
+        let (j, i, n) = (jid.clone(), id.clone(), new_id.clone());
+        with_db(&core, move |c| {
+            ponte_sync::enqueue_forward(c, &to, &n, &j, &i, now_ms())
+        })
+        .await?
+        .map_err(str::to_owned)?;
+        ids.push(new_id);
+    }
+    core.outbox_wake.notify_one();
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(ids)
+}
+
+/// Imagem colada (C27): prepara como um arquivo escolhido.
+#[tauri::command]
+#[specta::specta]
+async fn prepare_media_bytes(
+    core: State<'_, Core>,
+    name: String,
+    bytes: Vec<u8>,
+) -> Result<crate::media::PreparedMedia, String> {
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave indisponível")?;
+    let dir = crate::media::media_dir(&core);
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::media::prepare_bytes(&name, &bytes, &dir, &key)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Escolher arquivos para anexar (seletor do Windows).
 #[tauri::command]
 #[specta::specta]
@@ -954,6 +1022,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             avatar_url,
             set_presence,
             voice_start,
+            forward_message,
+            prepare_media_bytes,
             voice_chunk,
             voice_cancel,
             voice_send,
@@ -1028,6 +1098,7 @@ mod tests {
             "prepareMedia",
             "avatarUrl",
             "voiceStart",
+            "forwardMessage",
             "voiceSend",
             "sendMedia",
             "markChatRead",

@@ -55,6 +55,10 @@ export const commands = {
 	setPresence: (available: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_presence", { available }, options),
 	/**  Começa a gravar uma mensagem de voz (D06). Uma gravação anterior não enviada é descartada. */
 	voiceStart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_start", undefined, options),
+	/**  Encaminhar uma mensagem para até 5 conversas (C05). Devolve os ids das mensagens novas. */
+	forwardMessage: (jid: string, id: string, targets: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("forward_message", { jid, id, targets }, options),
+	/**  Imagem colada (C27): prepara como um arquivo escolhido. */
+	prepareMediaBytes: (name: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media_bytes", { name, bytes }, options),
 	/**  Áudio capturado (PCM 16 bits, 48 kHz, mono), em pedaços de ~100 ms. */
 	voiceChunk: (samples: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_chunk", { samples }, options),
 	/**  Descarta a gravação (o arquivo é apagado). */
@@ -398,6 +402,7 @@ export type MessageView_Deserialize = {
 	edited: boolean,
 	revoked: boolean,
 	starred: boolean,
+	forwarded: boolean,
 };
 
 export type MessageView_Serialize = {
@@ -421,6 +426,7 @@ export type MessageView_Serialize = {
 	edited: boolean,
 	revoked: boolean,
 	starred: boolean,
+	forwarded: boolean,
 };
 
 /**  O pedido de código por número falhou. */

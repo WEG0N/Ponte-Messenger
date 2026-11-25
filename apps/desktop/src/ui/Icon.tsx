@@ -151,6 +151,12 @@ const PATHS = {
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  forward: (
+    <>
+      <path d="M14.5 6l5.5 5.5-5.5 5.5" />
+      <path d="M19.5 11.5H10a6 6 0 0 0-6 6V19" />
+    </>
+  ),
   mic: (
     <>
       <rect x="9" y="3" width="6" height="11.5" rx="3" />

@@ -50,6 +50,8 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [speed, setSpeed] = useState(1);
   const ref = useRef<HTMLDivElement>(null);
   const visual = media.kind === "image" || media.kind === "sticker";
   const size = media.size ?? 0;
@@ -141,7 +143,22 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
     return (
       <div className="mb-1 flex w-[260px] items-center gap-2">
         {url ? (
-          <audio src={url} controls autoPlay className="h-9 w-full" />
+          <>
+            <audio ref={audio} src={url} controls autoPlay className="h-9 w-full" />
+            <button
+              type="button"
+              title="Velocidade"
+              aria-label={`Velocidade ${speed}×`}
+              className="shrink-0 rounded-full bg-black/10 px-2 py-1 text-xs font-semibold"
+              onClick={() => {
+                const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+                setSpeed(next);
+                if (audio.current) audio.current.playbackRate = next;
+              }}
+            >
+              {speed.toLocaleString("pt-BR")}×
+            </button>
+          </>
         ) : (
           <>
             <button

@@ -427,6 +427,73 @@ impl WaEngine for WhatsAppRustEngine {
         }
     }
 
+    async fn send_forward(
+        &self,
+        chat: &str,
+        id: &str,
+        text: Option<&str>,
+        media: Option<&MediaRef>,
+    ) -> Result<(), EngineError> {
+        use buffa::MessageField;
+        use waproto::whatsapp as wa;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let mut fwd = wa::ContextInfo::default();
+        fwd.is_forwarded = Some(true);
+        fwd.forwarding_score = Some(1);
+        let msg = match media {
+            Some(m) => {
+                let mut msg = media_message(&client, &jid, m, text, None);
+                for ctx in [
+                    msg.image_message
+                        .as_option_mut()
+                        .map(|x| &mut x.context_info),
+                    msg.video_message
+                        .as_option_mut()
+                        .map(|x| &mut x.context_info),
+                    msg.audio_message
+                        .as_option_mut()
+                        .map(|x| &mut x.context_info),
+                    msg.document_message
+                        .as_option_mut()
+                        .map(|x| &mut x.context_info),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    *ctx = MessageField::some(fwd.clone());
+                }
+                msg
+            }
+            None => {
+                let mut ext = wa::message::ExtendedTextMessage::default();
+                ext.text = text.map(str::to_owned);
+                ext.context_info = MessageField::some(fwd);
+                let mut msg = wa::Message::default();
+                msg.extended_text_message = MessageField::some(ext);
+                msg
+            }
+        };
+        self.inflight
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.to_owned(), chat.to_owned());
+        let req = whatsapp_rust::SendRequest::new(&jid, msg)
+            .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
+        match client.send(req).await {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                self.inflight
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .remove(id);
+                Err(send_error(e))
+            }
+        }
+    }
+
     async fn download_media(
         &self,
         media: &MediaRef,

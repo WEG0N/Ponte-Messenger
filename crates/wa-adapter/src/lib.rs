@@ -102,6 +102,14 @@ pub trait WaEngine: Send + Sync + 'static {
         caption: Option<&str>,
         quote: Option<&Quote>,
     ) -> Result<(), EngineError>;
+    /// Envia uma mensagem encaminhada (texto e/ou mídia já no servidor), com o rótulo "Encaminhada" (C05).
+    async fn send_forward(
+        &self,
+        chat: &str,
+        id: &str,
+        text: Option<&str>,
+        media: Option<&MediaRef>,
+    ) -> Result<(), EngineError>;
     /// Baixa a mídia direto para o arquivo cifrado `dest` (nunca fica aberta no disco) e o devolve.
     async fn download_media(&self, media: &MediaRef, dest: EncFile)
     -> Result<EncFile, EngineError>;

@@ -286,6 +286,11 @@ pub enum SyncFact {
         id: String,
         media: MediaRef,
     },
+    /// A mensagem é encaminhada (C05): mostra o rótulo "Encaminhada".
+    Forwarded {
+        chat: String,
+        id: String,
+    },
     /// A foto de perfil de `jid` mudou: a guardada deixa de valer (E03).
     AvatarChanged {
         jid: String,
@@ -380,6 +385,7 @@ impl std::fmt::Debug for SyncFact {
             Self::SendFailed { failed, .. } => return write!(f, "SendFailed({failed})"),
             Self::Media { media, .. } => return write!(f, "Media({:?})", media.kind),
             Self::AvatarChanged { .. } => "AvatarChanged",
+            Self::Forwarded { .. } => "Forwarded",
             Self::Reaction { .. } => "Reaction",
             Self::Edited { .. } => "Edited",
             Self::Revoked { .. } => "Revoked",

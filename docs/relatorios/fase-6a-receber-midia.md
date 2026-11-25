@@ -73,7 +73,6 @@ a gravação de voz e o critério de 2 GB sem +50 MB de RAM no envio ficam para 
 - pedir de novo ao celular mídia expirada no servidor (D16);
 - transcodificação de vídeo;
 - álbuns;
-- colar imagem da área de transferência;
 - medir a memória enviando um arquivo de 2 GB real (o caminho é em fluxo, mas a medição em conta real fica para a
   Fase 15).
 
@@ -108,4 +107,15 @@ a gravação de voz e o critério de 2 GB sem +50 MB de RAM no envio ficam para 
 - **Teste:** grava 2 s de áudio, relê (decifrando), confere `OpusHead`/`OpusTags`, decodifica cada pacote com a
   libopus e confere a posição final exata.
 - Na primeira gravação, o WebView pede permissão para usar o microfone.
+
+## Etapa 6e — Encaminhar, colar imagem e velocidade (25/11/2026)
+
+- **Encaminhar (C05).** Pelo menu da mensagem, para até 5 conversas (limite do app oficial, conferido também no
+  núcleo, ADR 0011).
+  - A cópia sai pela fila de saída com o rótulo "Encaminhada" e o texto atual (com edição).
+  - A mídia reaproveita o arquivo que já está no servidor, sem novo upload.
+  - Mensagens recebidas como encaminhadas também mostram o rótulo.
+  - Apagadas e mídia ainda não enviada não podem ser encaminhadas.
+- **Colar imagem (C27).** Ctrl+V de uma imagem no campo de mensagem abre a prévia de envio (até 16 MB).
+- **Velocidade de áudio (D07).** 1×, 1,5× e 2× nos áudios e mensagens de voz.
 

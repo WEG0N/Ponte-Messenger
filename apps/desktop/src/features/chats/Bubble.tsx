@@ -5,6 +5,7 @@ import { commands, type MessageAction, type MessageView } from "../../lib/ipc/bi
 import { formatMessageTime } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon, type IconName } from "../../ui/Icon";
+import { ForwardDialog } from "./ForwardDialog";
 import { MediaBlock } from "./MediaBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
@@ -56,6 +57,7 @@ export function Bubble({
 }) {
   const [retrying, setRetrying] = useState(false);
   const [menu, setMenu] = useState<null | "actions" | "react" | "delete">(null);
+  const [forwarding, setForwarding] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const can = availableActions(m);
 
@@ -108,6 +110,12 @@ export function Bubble({
           }`}
         >
           {!m.from_me && m.sender_name && <div className="mb-0.5 text-xs font-semibold text-accent">{m.sender_name}</div>}
+          {m.forwarded && (
+            <div className="mb-0.5 inline-flex items-center gap-1 text-xs italic opacity-75">
+              <Icon name="forward" size={13} />
+              Encaminhada
+            </div>
+          )}
           {m.quoted && (
             <div className="mb-1.5 rounded-lg border-l-4 border-accent bg-black/5 px-2 py-1 text-[13px]">
               <div className="font-semibold text-accent">{m.quoted.from_me ? "Você" : (m.quoted.sender_name ?? "Contato")}</div>
@@ -186,6 +194,9 @@ export function Bubble({
                 }}
               />
             )}
+            {can.reply && (m.body || m.media) && (
+              <MenuItem icon="forward" label="Encaminhar" onClick={() => (setMenu(null), setForwarding(true))} />
+            )}
             {can.edit && <MenuItem icon="edit" label="Editar" onClick={() => (setMenu(null), onEdit(m))} />}
             {can.star && (
               <MenuItem icon="star" label={m.starred ? "Desfavoritar" : "Favoritar"} onClick={() => void act({ kind: "star", starred: !m.starred })} />
@@ -204,6 +215,7 @@ export function Bubble({
         )}
       </div>
 
+      {forwarding && <ForwardDialog chat={chat} id={m.id} onClose={() => setForwarding(false)} />}
       {m.reactions.length > 0 && (
         <div className={`-mt-1.5 flex flex-wrap gap-1 ${m.from_me ? "mr-2 justify-end" : "ml-2"}`}>
           {m.reactions.map((r) => (

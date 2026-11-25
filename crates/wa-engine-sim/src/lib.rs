@@ -513,6 +513,16 @@ impl WaEngine for SimulatedEngine {
         self.send_text(chat, id, caption.unwrap_or(""), quote).await
     }
 
+    async fn send_forward(
+        &self,
+        chat: &str,
+        id: &str,
+        text: Option<&str>,
+        _media: Option<&ponte_core_domain::chat::MediaRef>,
+    ) -> Result<(), EngineError> {
+        self.send_text(chat, id, text.unwrap_or(""), None).await
+    }
+
     async fn download_media(
         &self,
         _media: &ponte_core_domain::chat::MediaRef,

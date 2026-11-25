@@ -85,6 +85,10 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
     };
     let quoted = quote_of(&m.message, &chat, own);
     let media = media_of(&m.message);
+    let forwarded = m
+        .message
+        .context_info()
+        .is_some_and(|c| c.is_forwarded == Some(true));
     let mut out = vec![SyncFact::Message(MessageRecord {
         sender: info.source.is_group.then(|| sender.clone()),
         id: info.id.to_string(),
@@ -95,6 +99,12 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         chat: chat.clone(),
         quoted,
     })];
+    if forwarded {
+        out.push(SyncFact::Forwarded {
+            chat: chat.clone(),
+            id: info.id.to_string(),
+        });
+    }
     if let Some(media) = media {
         out.push(SyncFact::Media {
             chat: chat.clone(),
@@ -574,6 +584,7 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             }
             SyncFact::Edited { chat, .. }
             | SyncFact::Media { chat, .. }
+            | SyncFact::Forwarded { chat, .. }
             | SyncFact::Revoked { chat, .. }
             | SyncFact::DeletedForMe { chat, .. }
             | SyncFact::Starred { chat, .. } => sub(chat),
@@ -608,6 +619,7 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         }
         SyncFact::Edited { chat, .. }
         | SyncFact::Media { chat, .. }
+        | SyncFact::Forwarded { chat, .. }
         | SyncFact::Revoked { chat, .. }
         | SyncFact::DeletedForMe { chat, .. }
         | SyncFact::Starred { chat, .. } => visit(chat),

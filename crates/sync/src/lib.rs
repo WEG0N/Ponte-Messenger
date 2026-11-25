@@ -161,6 +161,15 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<Nullable<BigInt>, _>(media.key_timestamp)
             .execute(c)?;
         }
+        SyncFact::Forwarded { chat, id } => {
+            if gone(c, chat, id)? {
+                return Ok(());
+            }
+            diesel::sql_query("INSERT OR IGNORE INTO message_forwarded (chat, id) VALUES (?, ?)")
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .execute(c)?;
+        }
         SyncFact::AvatarChanged { jid } => {
             diesel::sql_query(
                 "INSERT OR IGNORE INTO media_trash (file) SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL",
@@ -353,6 +362,7 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
                 "INSERT OR IGNORE INTO media_trash (file) SELECT local_file FROM media WHERE chat = ?1
                    AND local_file IS NOT NULL AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
                 "DELETE FROM media WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
+                "DELETE FROM message_forwarded WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
                 "DELETE FROM reactions WHERE chat = ?1 AND target_id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
                 "DELETE FROM message_edits WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
                 "DELETE FROM message_stars WHERE chat = ?1 AND id IN (SELECT id FROM messages WHERE chat = ?1 AND ts <= ?2)",
@@ -521,6 +531,7 @@ fn drop_interactions(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
         "INSERT OR IGNORE INTO media_trash (file)
            SELECT local_file FROM media WHERE chat = ? AND id = ? AND local_file IS NOT NULL",
         "DELETE FROM media WHERE chat = ? AND id = ?",
+        "DELETE FROM message_forwarded WHERE chat = ? AND id = ?",
         "DELETE FROM reactions WHERE chat = ? AND target_id = ?",
         "DELETE FROM message_edits WHERE chat = ? AND id = ?",
         "DELETE FROM message_stars WHERE chat = ? AND id = ?",
@@ -855,6 +866,7 @@ pub struct MessageView {
     pub edited: bool,
     pub revoked: bool,
     pub starred: bool,
+    pub forwarded: bool,
 }
 
 /// Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`.
@@ -927,6 +939,8 @@ struct MsgRow {
     md_wave: Option<Vec<u8>>,
     #[diesel(sql_type = Nullable<BigInt>)]
     md_local: Option<i64>,
+    #[diesel(sql_type = BigInt)]
+    fwd: i64,
 }
 
 #[derive(QueryableByName)]
@@ -954,9 +968,11 @@ pub fn messages(
                 e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred,
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
-                md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local
+                md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local,
+                (fw.id IS NOT NULL) AS fwd
          FROM messages m
          LEFT JOIN media md ON md.chat = m.chat AND md.id = m.id
+         LEFT JOIN message_forwarded fw ON fw.chat = m.chat AND fw.id = m.id
          LEFT JOIN contacts ct ON ct.jid = m.sender
          LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
          LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id
@@ -1060,6 +1076,7 @@ pub fn messages(
                 edited,
                 revoked,
                 starred: r.starred == 1,
+                forwarded: r.fwd == 1,
                 id: r.id,
                 from_me,
                 sender_name: r.sender_name,
@@ -1253,7 +1270,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded;")?;
     Ok(())
 }
 
@@ -1906,5 +1923,92 @@ pub fn set_avatar(c: &mut SqliteConnection, jid: &str, file: Option<&str>, now_m
         .bind::<BigInt, _>(now_ms)
         .execute(c)?;
         Ok::<_, SyncError>(())
+    })
+}
+
+/// A mensagem está marcada como encaminhada.
+pub fn is_forwarded(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    let r: N = diesel::sql_query(
+        "SELECT EXISTS (SELECT 1 FROM message_forwarded WHERE chat = ? AND id = ?) AS n",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .get_result(c)?;
+    Ok(r.n == 1)
+}
+
+/// Encaminhar (C05): nova mensagem pendente em `to`, com o texto atual e a mídia da original. A mídia reaproveita o
+/// arquivo que já está no servidor (como o app oficial: nada é enviado de novo). `Err` se não dá para encaminhar.
+pub fn enqueue_forward(
+    c: &mut SqliteConnection,
+    to: &str,
+    new_id: &str,
+    from_chat: &str,
+    from_id: &str,
+    now_ms: i64,
+) -> R<Result<(), &'static str>> {
+    let Some(t) = message_target(c, from_chat, from_id)? else {
+        return Ok(Err("mensagem não encontrada"));
+    };
+    if t.revoked {
+        return Ok(Err("esta mensagem foi apagada"));
+    }
+    let media = media_ref(c, from_chat, from_id)?.map(|(m, _)| m);
+    if media.as_ref().is_some_and(|m| !m.uploaded()) {
+        return Ok(Err("a mídia ainda não foi enviada"));
+    }
+    if media.is_none() && t.body.as_deref().is_none_or(|b| b.trim().is_empty()) {
+        return Ok(Err("esta mensagem não pode ser encaminhada"));
+    }
+    c.immediate_transaction(|c| {
+        apply_one(
+            c,
+            &SyncFact::Message(MessageRecord {
+                chat: to.to_owned(),
+                id: new_id.to_owned(),
+                sender: None,
+                from_me: true,
+                ts_ms: now_ms,
+                kind: t.kind,
+                text: t.body.clone(),
+                quoted: None,
+            }),
+        )?;
+        if let Some(m) = media {
+            apply_one(
+                c,
+                &SyncFact::Media {
+                    chat: to.to_owned(),
+                    id: new_id.to_owned(),
+                    media: m,
+                },
+            )?;
+        }
+        for f in [
+            SyncFact::Forwarded {
+                chat: to.to_owned(),
+                id: new_id.to_owned(),
+            },
+            SyncFact::Status {
+                chat: to.to_owned(),
+                id: new_id.to_owned(),
+                status: MessageStatus::Pending,
+            },
+        ] {
+            apply_one(c, &f)?;
+        }
+        diesel::sql_query(
+            "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at) VALUES (?, ?, ?, 0, 0)",
+        )
+        .bind::<Text, _>(to)
+        .bind::<Text, _>(new_id)
+        .bind::<BigInt, _>(now_ms)
+        .execute(c)?;
+        Ok::<_, SyncError>(Ok(()))
     })
 }

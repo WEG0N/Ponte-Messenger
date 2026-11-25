@@ -311,6 +311,20 @@ export function Composer({
             if (!editing) latest.current = e.target.value;
             if (e.target.value && !editing) typing();
           }}
+          onPaste={(e) => {
+            // Imagem colada da área de transferência (C27): vai para a prévia de envio.
+            const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
+            if (!file || editing) return;
+            e.preventDefault();
+            const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+            setPreparing(true);
+            void file
+              .arrayBuffer()
+              .then((b) => commands.prepareMediaBytes(`imagem colada.${ext}`, Array.from(new Uint8Array(b))))
+              .then((p) => setAttachments([p]))
+              .catch((err: unknown) => setError(String(err)))
+              .finally(() => setPreparing(false));
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape" && (replyTo || editing)) {
               e.preventDefault();
