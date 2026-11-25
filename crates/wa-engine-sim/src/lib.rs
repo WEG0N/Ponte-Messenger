@@ -523,6 +523,16 @@ impl WaEngine for SimulatedEngine {
         ))
     }
 
+    async fn set_presence(&self, _available: bool) -> Result<(), EngineError> {
+        self.connected()
+    }
+
+    /// Simulado: ninguém tem foto (as iniciais aparecem no lugar).
+    async fn profile_picture(&self, _jid: &str) -> Result<Option<Vec<u8>>, EngineError> {
+        self.connected()?;
+        Ok(None)
+    }
+
     /// Simulado: números terminados em 0000 "não têm WhatsApp"; os demais têm.
     async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError> {
         let phone = ponte_wa_adapter::normalize_phone(phone)?;

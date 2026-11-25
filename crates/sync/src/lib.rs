@@ -161,6 +161,16 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<Nullable<BigInt>, _>(media.key_timestamp)
             .execute(c)?;
         }
+        SyncFact::AvatarChanged { jid } => {
+            diesel::sql_query(
+                "INSERT OR IGNORE INTO media_trash (file) SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL",
+            )
+            .bind::<Text, _>(jid)
+            .execute(c)?;
+            diesel::sql_query("DELETE FROM avatars WHERE jid = ?")
+                .bind::<Text, _>(jid)
+                .execute(c)?;
+        }
         SyncFact::Reaction {
             chat,
             target_id,
@@ -1243,7 +1253,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars;")?;
     Ok(())
 }
 
@@ -1751,11 +1761,13 @@ pub fn media_file_mime(c: &mut SqliteConnection, file: &str) -> R<Option<Option<
         #[diesel(sql_type = Nullable<Text>)]
         mimetype: Option<String>,
     }
-    let r: Option<Row> =
-        diesel::sql_query("SELECT mimetype FROM media WHERE local_file = ? LIMIT 1")
-            .bind::<Text, _>(file)
-            .get_result(c)
-            .optional()?;
+    let r: Option<Row> = diesel::sql_query(
+        "SELECT mimetype FROM media WHERE local_file = ?1
+         UNION ALL SELECT 'image/jpeg' FROM avatars WHERE file = ?1 LIMIT 1",
+    )
+    .bind::<Text, _>(file)
+    .get_result(c)
+    .optional()?;
     Ok(r.map(|r| r.mimetype))
 }
 
@@ -1853,4 +1865,46 @@ pub fn set_media_uploaded(c: &mut SqliteConnection, chat: &str, id: &str, up: &M
     .bind::<Text, _>(id)
     .execute(c)?;
     Ok(())
+}
+
+/// Validade da foto de perfil guardada (e da resposta "sem foto").
+pub const AVATAR_TTL_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Foto guardada e ainda válida: `Some(Some(arquivo))`, `Some(None)` = sem foto; `None` = buscar de novo.
+pub fn avatar(c: &mut SqliteConnection, jid: &str, now_ms: i64) -> R<Option<Option<String>>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Nullable<Text>)]
+        file: Option<String>,
+        #[diesel(sql_type = BigInt)]
+        fetched_at: i64,
+    }
+    let r: Option<Row> = diesel::sql_query("SELECT file, fetched_at FROM avatars WHERE jid = ?")
+        .bind::<Text, _>(jid)
+        .get_result(c)
+        .optional()?;
+    Ok(r.filter(|r| now_ms - r.fetched_at < AVATAR_TTL_MS)
+        .map(|r| r.file))
+}
+
+/// Guarda o resultado da busca (arquivo novo ou "sem foto"); o arquivo anterior vai para a lixeira.
+pub fn set_avatar(c: &mut SqliteConnection, jid: &str, file: Option<&str>, now_ms: i64) -> R<()> {
+    c.immediate_transaction(|c| {
+        diesel::sql_query(
+            "INSERT OR IGNORE INTO media_trash (file)
+               SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL AND file IS NOT ?",
+        )
+        .bind::<Text, _>(jid)
+        .bind::<Nullable<Text>, _>(file)
+        .execute(c)?;
+        diesel::sql_query(
+            "INSERT INTO avatars (jid, file, fetched_at) VALUES (?, ?, ?)
+             ON CONFLICT (jid) DO UPDATE SET file = excluded.file, fetched_at = excluded.fetched_at",
+        )
+        .bind::<Text, _>(jid)
+        .bind::<Nullable<Text>, _>(file)
+        .bind::<BigInt, _>(now_ms)
+        .execute(c)?;
+        Ok::<_, SyncError>(())
+    })
 }

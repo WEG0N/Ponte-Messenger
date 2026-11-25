@@ -334,6 +334,11 @@ async fn start_chat_with_number(
     core: State<'_, Core>,
     phone: String,
 ) -> Result<ponte_sync::ChatSummary, String> {
+    let now = now_ms();
+    crate::limits::NUMBER_CHECK_MINUTE
+        .take(now)
+        .and_then(|()| crate::limits::NUMBER_CHECK_DAY.take(now))
+        .map_err(|w| crate::limits::too_fast("Verificações de número", w))?;
     let jid = engine(&core)
         .await?
         .check_number(&phone)
@@ -362,6 +367,15 @@ async fn open_chat_inner(
     core: &Core,
     jid: String,
 ) -> Result<ponte_sync::ChatSummary, String> {
+    let (j, now) = (jid.clone(), now_ms());
+    if with_db(core, move |c| ponte_sync::chat_summary(c, &j))
+        .await?
+        .is_none()
+    {
+        crate::limits::NEW_CHATS_HOUR
+            .take(now)
+            .map_err(|w| crate::limits::too_fast("Conversas novas", w))?;
+    }
     let summary = with_db(core, move |c| {
         if ponte_sync::chat_summary(c, &jid)?.is_none() {
             ponte_sync::touch_chat(c, &jid, now_ms())?;
@@ -422,6 +436,26 @@ async fn save_media(
         .arg(format!("/select,{}", out.display()))
         .spawn();
     Ok(out.display().to_string())
+}
+
+/// Foto de perfil de uma pessoa ou grupo (E03), ou `null` se não há (ou ainda não dá para buscar).
+#[tauri::command]
+#[specta::specta]
+async fn avatar_url(core: State<'_, Core>, jid: String) -> Result<Option<String>, String> {
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    crate::media::avatar_url(&core, &jid).await
+}
+
+/// Presença desta conta conforme o uso da janela (foco), como o WhatsApp Web.
+#[tauri::command]
+#[specta::specta]
+async fn set_presence(core: State<'_, Core>, available: bool) -> Result<(), String> {
+    match engine(&core).await?.set_presence(available).await {
+        Ok(()) | Err(EngineError::Offline | EngineError::NotRunning) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// Escolher arquivos para anexar (seletor do Windows).
@@ -809,6 +843,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             media_url,
             save_media,
             pick_files,
+            avatar_url,
+            set_presence,
             prepare_media,
             discard_prepared,
             send_media,
@@ -878,6 +914,7 @@ mod tests {
             "mediaUrl",
             "saveMedia",
             "prepareMedia",
+            "avatarUrl",
             "sendMedia",
             "markChatRead",
             "setActivity",

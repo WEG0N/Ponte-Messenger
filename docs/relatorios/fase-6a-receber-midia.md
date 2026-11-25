@@ -70,11 +70,27 @@ a gravação de voz e o critério de 2 GB sem +50 MB de RAM no envio ficam para 
 **Pendente na Fase 6:**
 
 - gravar mensagem de voz (OGG/Opus) e marcar como reproduzida;
-- fotos de perfil (E03);
 - pedir de novo ao celular mídia expirada no servidor (D16);
 - transcodificação de vídeo;
 - álbuns;
 - colar imagem da área de transferência;
 - medir a memória enviando um arquivo de 2 GB real (o caminho é em fluxo, mas a medição em conta real fica para a
   Fase 15).
+
+## Etapa 6c — Fotos de perfil e proteção da conta (25/11/2026)
+
+- **Fotos de perfil (E03).** A miniatura é buscada só quando o avatar aparece na tela e baixada apenas do CDN do
+  WhatsApp, por https.
+  - Fica guardada cifrada, como as mídias, e vale por 24 h ("sem foto" também fica guardado).
+  - Quando o WhatsApp avisa que a foto mudou, a antiga vai para a lixeira.
+- **Proteção contra restrição da conta (ADR 0011):**
+  - limites de ritmo no núcleo: verificação de número (10/min e 60/dia), fotos de perfil (30/min) e conversas novas
+    (20/h);
+  - presença "online" só com a janela em uso, como o WhatsApp Web;
+  - aviso de risco na primeira abertura, com "Entendi, continuar";
+  - rotina de atualização da biblioteca e guia para os testes com números reais.- **Fumaça:**
+  - 6c sem as proteções: 1,15 s e 82 MB.
+  - Com as proteções: 1,7–2,5 s e 82–108 MB, medidos com um jogo aberto disputando CPU e GPU (a bateria inteira
+    também levou o dobro do tempo).
+  - A memória ficou igual; a medição da 1ª pintura será repetida com a máquina livre.
 

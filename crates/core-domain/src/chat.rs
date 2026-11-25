@@ -286,6 +286,10 @@ pub enum SyncFact {
         id: String,
         media: MediaRef,
     },
+    /// A foto de perfil de `jid` mudou: a guardada deixa de valer (E03).
+    AvatarChanged {
+        jid: String,
+    },
     /// Reação (C09). `reactor = "me"` para esta conta; `emoji = None` remove. A mais recente de cada pessoa vence.
     Reaction {
         chat: String,
@@ -375,6 +379,7 @@ impl std::fmt::Debug for SyncFact {
             Self::Status { status, .. } => return write!(f, "Status({status:?})"),
             Self::SendFailed { failed, .. } => return write!(f, "SendFailed({failed})"),
             Self::Media { media, .. } => return write!(f, "Media({:?})", media.kind),
+            Self::AvatarChanged { .. } => "AvatarChanged",
             Self::Reaction { .. } => "Reaction",
             Self::Edited { .. } => "Edited",
             Self::Revoked { .. } => "Revoked",

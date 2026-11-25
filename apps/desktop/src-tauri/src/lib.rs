@@ -5,6 +5,7 @@
 
 mod appearance;
 mod ipc;
+mod limits;
 mod media;
 mod outbox;
 mod session;
@@ -125,6 +126,17 @@ async fn start_engine_inner(
                         *core.last_qr.lock().unwrap_or_else(|p| p.into_inner()) = None;
                     }
                     let _ = ConnectionChangedEvent(s.clone()).emit(&handle);
+                    if s == ConnectionState::Connected {
+                        // Conectou: "online" só se a janela está em uso (como o WhatsApp Web).
+                        let focused = handle
+                            .get_webview_window("main")
+                            .and_then(|w| w.is_focused().ok())
+                            .unwrap_or(false);
+                        let e = handle.state::<Core>().session.read().await.engine.clone();
+                        if let Some(e) = e {
+                            let _ = e.set_presence(focused).await;
+                        }
+                    }
                     if s == ConnectionState::LoggedOut {
                         wipe_and_restart(&handle).await;
                         break; // o motor novo tem o próprio encaminhador
@@ -305,6 +317,18 @@ pub fn run() {
             open_window(app)
         }))
         .invoke_handler(specta.invoke_handler())
+        .on_window_event(|window, event| {
+            // Janela fechada para a bandeja: "indisponível".
+            if let tauri::WindowEvent::Destroyed = event {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let e = app.state::<Core>().session.read().await.engine.clone();
+                    if let Some(e) = e {
+                        let _ = e.set_presence(false).await;
+                    }
+                });
+            }
+        })
         .register_asynchronous_uri_scheme_protocol("media", |ctx, req, responder| {
             media::handle(ctx.app_handle().clone(), req, responder)
         })

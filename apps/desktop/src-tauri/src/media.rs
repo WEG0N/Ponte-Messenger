@@ -375,6 +375,64 @@ pub fn pick_files_blocking(owner: Option<isize>) -> Result<Vec<String>, String> 
     }
 }
 
+/// Foto de perfil (E03): guardada cifrada e reaproveitada por 24 h; no máximo 3 buscas ao mesmo tempo.
+pub async fn avatar_url(core: &Core, jid: &str) -> Result<Option<String>, String> {
+    static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let j = jid.to_owned();
+    let now = ponte_wa_adapter::now_ms();
+    if let Some(cached) = crate::ipc::with_db(core, move |c| ponte_sync::avatar(c, &j, now)).await?
+    {
+        return Ok(cached.map(|f| url_for(&f)));
+    }
+    // Ritmo de busca no servidor: acima do limite, fica com as iniciais por enquanto (sem guardar "sem foto").
+    if crate::limits::AVATAR_MINUTE.take(now).is_err() {
+        return Ok(None);
+    }
+    let _permit = LIMIT.acquire().await.map_err(|e| e.to_string())?;
+    let (engine, key) = {
+        let s = core.session.read().await;
+        (s.engine.clone(), s.key.clone())
+    };
+    let (engine, key) = (
+        engine.ok_or("nenhum motor ativo")?,
+        key.ok_or("chave indisponível")?,
+    );
+    let bytes = match engine.profile_picture(jid).await {
+        Ok(b) => b,
+        // Sem conexão: tenta de novo mais tarde, sem guardar "sem foto".
+        Err(ponte_wa_adapter::EngineError::Offline | ponte_wa_adapter::EngineError::NotRunning) => {
+            return Ok(None);
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    let file = match bytes {
+        Some(b) => {
+            let dir = media_dir(core);
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let file = hex::encode(rand::random::<[u8; 16]>());
+            let path = dir.join(&file);
+            let f2 = file.clone();
+            tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
+                use std::io::Write;
+                let mut enc = EncFile::create(&path, &key, &f2)?;
+                enc.write_all(&b)?;
+                enc.sync()
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+            Some(file)
+        }
+        None => None,
+    };
+    let (j, f) = (jid.to_owned(), file.clone());
+    crate::ipc::with_db(core, move |c| {
+        ponte_sync::set_avatar(c, &j, f.as_deref(), now)
+    })
+    .await?;
+    Ok(file.map(|f| url_for(&f)))
+}
+
 /// Extensão sugerida a partir do tipo de conteúdo (para salvar sem nome original).
 pub fn ext_for(mime: Option<&str>) -> &'static str {
     match mime.unwrap_or("").split(';').next().unwrap_or("") {

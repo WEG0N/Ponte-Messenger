@@ -121,7 +121,7 @@ Interface existente não conta como concluído.
 |---|---|---|---|---|---|---|---|---|
 | E01 | Lista de contatos | Contatos sincronizados do celular | ✅ | ✅ `ContactUpdated`, `ContactUpdate` | Agenda local indexada | store | Bate com o celular | 🟨 implementado (Fase 4); validação real na Fase 15 |
 | E02 | Pesquisa de contatos | Nome, número, recado | ✅ | 🧩 | FTS | E01 | < 50 ms | 🟨 nome e número (Fase 4); recado com E04 |
-| E03 | Fotos de perfil | Exibir e atualizar ao mudar | ✅ | ✅ `PictureUpdate` | Cache com expiração, lazy load | D | Não baixa foto fora da tela | ⬜ |
+| E03 | Fotos de perfil | Exibir e atualizar ao mudar | ✅ | ✅ `PictureUpdate` | Cache com expiração, lazy load | D | Não baixa foto fora da tela | 🟨 miniatura da foto de perfil sob demanda, cifrada, cache de 24 h, atualiza quando muda (Fase 6c) |
 | E04 | Dados do contato | Recado, número, mídia/grupos em comum, mensagens temporárias, bloquear, denunciar | ✅ | ✅ `UserAboutUpdate` | Painel lateral | E01 | — | ⬜ |
 | E05 | Bloquear/desbloquear | A partir da conversa e da lista de bloqueados | ✅ | ✅ (blocking) | — | K07 | Sincroniza | ⬜ |
 | E06 | Adicionar/editar contato pelo desktop | Salvar contato no WhatsApp | 🔎 | ? | Depende do protocolo | E01 | Confirmar | ⬜ |

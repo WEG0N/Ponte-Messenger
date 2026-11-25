@@ -105,6 +105,10 @@ pub trait WaEngine: Send + Sync + 'static {
     /// Baixa a mídia direto para o arquivo cifrado `dest` (nunca fica aberta no disco) e o devolve.
     async fn download_media(&self, media: &MediaRef, dest: EncFile)
     -> Result<EncFile, EngineError>;
+    /// Miniatura da foto de perfil (JPEG) de uma pessoa ou grupo; `None` se não tem ou não permite ver (E03).
+    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, EngineError>;
+    /// Presença desta conta: "online" só com a janela em uso, como o WhatsApp Web.
+    async fn set_presence(&self, available: bool) -> Result<(), EngineError>;
     /// O número tem WhatsApp? Devolve o JID da conversa (B13). `phone` só com dígitos, com DDI.
     async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError>;
     /// Confirma a leitura das mensagens recebidas (C13, B05). `sender` é o autor, em grupos.

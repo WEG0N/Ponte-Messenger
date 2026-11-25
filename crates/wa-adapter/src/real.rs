@@ -446,6 +446,63 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(w.0)
     }
 
+    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, EngineError> {
+        use whatsapp_rust::features::{ProfilePictureLookup, ProfilePictureType};
+        let target: Jid = jid.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let req = if jid.ends_with("@g.us") {
+            whatsapp_rust::ProfilePictureRequest::new(
+                whatsapp_rust::ProfilePictureTarget::Group(&target),
+                ProfilePictureType::Preview,
+            )
+        } else {
+            whatsapp_rust::ProfilePictureRequest::new(
+                whatsapp_rust::ProfilePictureTarget::Contact(&target),
+                ProfilePictureType::Preview,
+            )
+        };
+        let found = match client.pictures().lookup(req).await {
+            Ok(ProfilePictureLookup::Found(p)) => p,
+            Ok(_) => return Ok(None),
+            Err(e) => return Err(EngineError::Engine(e.to_string())),
+        };
+        // Só o CDN do WhatsApp, por https: nada de buscar endereços arbitrários.
+        let host = found
+            .url
+            .strip_prefix("https://")
+            .and_then(|r| r.split('/').next())
+            .unwrap_or("");
+        if !(host == "whatsapp.net" || host.ends_with(".whatsapp.net")) {
+            return Err(EngineError::Rejected("endereço de foto inesperado".into()));
+        }
+        let resp = client
+            .http_client()
+            .execute(wacore::net::HttpRequest::get(found.url))
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        if resp.status_code != 200 || resp.body.is_empty() || resp.body.len() > 2 * 1024 * 1024 {
+            return Err(EngineError::Engine(format!(
+                "foto indisponível ({})",
+                resp.status_code
+            )));
+        }
+        Ok(Some(resp.body))
+    }
+
+    async fn set_presence(&self, available: bool) -> Result<(), EngineError> {
+        use whatsapp_rust::features::PresenceStatus;
+        let client = self.online().await?;
+        client
+            .presence()
+            .set(if available {
+                PresenceStatus::Available
+            } else {
+                PresenceStatus::Unavailable
+            })
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
     async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError> {
         let phone = normalize_phone(phone)?;
         let client = self.online().await?;

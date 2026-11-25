@@ -565,7 +565,9 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             | SyncFact::MarkedRead { chat, .. }
             | SyncFact::ChatDeleted { chat, .. }
             | SyncFact::ChatCleared { chat, .. } => sub(chat),
-            SyncFact::ContactName { jid, .. } | SyncFact::PushName { jid, .. } => sub(jid),
+            SyncFact::ContactName { jid, .. }
+            | SyncFact::PushName { jid, .. }
+            | SyncFact::AvatarChanged { jid } => sub(jid),
             SyncFact::Reaction { chat, reactor, .. } => {
                 sub(chat);
                 sub(reactor);
@@ -597,7 +599,9 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         | SyncFact::MarkedRead { chat, .. }
         | SyncFact::ChatDeleted { chat, .. }
         | SyncFact::ChatCleared { chat, .. } => visit(chat),
-        SyncFact::ContactName { jid, .. } | SyncFact::PushName { jid, .. } => visit(jid),
+        SyncFact::ContactName { jid, .. }
+        | SyncFact::PushName { jid, .. }
+        | SyncFact::AvatarChanged { jid } => visit(jid),
         SyncFact::Reaction { chat, reactor, .. } => {
             visit(chat);
             visit(reactor);
@@ -642,6 +646,9 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
             chat: strip_device(&u.jid.to_string()),
             read: u.action.read.unwrap_or(true),
             at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::PictureUpdate(u) => SyncFact::AvatarChanged {
+            jid: strip_device(&u.jid.to_string()),
         },
         Event::StarUpdate(u) => SyncFact::Starred {
             chat: strip_device(&u.chat_jid.to_string()),

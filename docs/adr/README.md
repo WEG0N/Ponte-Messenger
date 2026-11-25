@@ -15,3 +15,4 @@ Status possíveis: **Proposto**, **Aceito**, **Substituído**. Os ADRs 0001–00
 | [0008](0008-ambiente-de-build.md) | Ambiente de build: toolchain fixada, caminho ASCII, cache do OpenSSL | Aceito | S1, S4 |
 | [0009](0009-validacao-com-conta-real-no-final.md) | Validação com conta real do WhatsApp só na fase final | Aceito | — |
 | [0010](0010-licenca-mit.md) | Licença do código: MIT | Aceito | — |
+| [0011](0011-reduzir-risco-de-restricao.md) | Medidas para reduzir o risco de restrição da conta | Aceito | — |

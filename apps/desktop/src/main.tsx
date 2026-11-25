@@ -144,6 +144,17 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
         <p className="m-0 mt-1 text-sm text-muted">Escolha como o app vai ficar. Dá para mudar depois em Configurações.</p>
       </div>
       <AppearancePicker value={value} onChange={preview} />
+      <div className="flex gap-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs leading-relaxed">
+        <span className="text-warn">
+          <Icon name="alert" size={18} />
+        </span>
+        <p className="m-0">
+          O Ponte Messenger é um cliente independente, não oficial. Os termos do WhatsApp não permitem clientes de
+          terceiros, e o WhatsApp pode restringir ou banir contas que os usam. O app se comporta como uma pessoa usaria
+          (sem envio em massa nem automação), mas o risco não pode ser eliminado. Evite usar com uma conta essencial
+          para o seu trabalho.
+        </p>
+      </div>
       {error && <p className="m-0 text-sm text-danger">{error}</p>}
       <button
         type="button"
@@ -151,7 +162,7 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
         disabled={busy}
         onClick={() => void confirm()}
       >
-        Continuar
+        Entendi, continuar
       </button>
     </section>
   );
@@ -205,6 +216,28 @@ function Workspace({
   appearance: ReturnType<typeof useAppearance>;
 }) {
   const [pane, setPane] = useState<Pane>("chats");
+
+  // Presença como o WhatsApp Web: "online" com a janela em uso; "indisponível" ao sair dela.
+  useEffect(() => {
+    let timer: number | undefined;
+    const set = (on: boolean) => void commands.setPresence(on).catch(() => {});
+    const focus = () => {
+      window.clearTimeout(timer);
+      set(true);
+    };
+    const blur = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => set(false), 3_000);
+    };
+    if (document.hasFocus()) set(true);
+    window.addEventListener("focus", focus);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
   const [open, setOpen] = useState<ChatSummary | null>(null);
   const label = connectionLabel(status.connection);
   const offline = status.connection.kind !== "connected";

@@ -49,6 +49,10 @@ export const commands = {
 	saveMedia: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_media", { jid, id }, options),
 	/**  Escolher arquivos para anexar (seletor do Windows). */
 	pickFiles: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("pick_files", undefined, options),
+	/**  Foto de perfil de uma pessoa ou grupo (E03), ou `null` se não há (ou ainda não dá para buscar). */
+	avatarUrl: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("avatar_url", { jid }, options),
+	/**  Presença desta conta conforme o uso da janela (foco), como o WhatsApp Web. */
+	setPresence: (available: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_presence", { available }, options),
 	/**  Prepara um arquivo para enviar: cópia cifrada na pasta de mídia, tipo e prévia (D01, D03, D05). */
 	prepareMedia: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media", { path }, options),
 	/**  Descarta um arquivo preparado e não enviado. */
