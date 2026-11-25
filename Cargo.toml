@@ -79,5 +79,10 @@ opt-level = 3
 strip = "debuginfo"
 panic = "abort"
 
+# Sem cache incremental: ele chegava a ~42 GB em disco. As dependências nunca usam esse cache, então só o
+# código do próprio Ponte recompila um pouco mais devagar.
+[profile.dev]
+incremental = false
+
 [profile.dev.package."*"]
 opt-level = 1
