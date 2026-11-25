@@ -9,6 +9,7 @@ mod limits;
 mod media;
 mod outbox;
 mod session;
+mod voice;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -41,6 +42,8 @@ pub struct Core {
     pub outbox_wake: Arc<tokio::sync::Notify>,
     /// Laço da fila de saída do motor atual (um só por vez).
     pub outbox_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// Mensagem de voz sendo gravada (uma por vez).
+    pub voice: Mutex<Option<voice::VoiceRecorder>>,
     pub smoke_out: Option<PathBuf>,
     _telemetry: Mutex<Option<ponte_telemetry::TelemetryGuard>>,
 }
@@ -72,6 +75,7 @@ fn boot_core(app: &AppHandle) -> Core {
         chats_dirty: std::sync::atomic::AtomicBool::new(false),
         outbox_wake: Arc::new(tokio::sync::Notify::new()),
         outbox_task: Mutex::new(None),
+        voice: Mutex::new(None),
         smoke_out: std::env::var_os("PONTE_SMOKE_OUT").map(PathBuf::from),
         _telemetry: Mutex::new(Some(telemetry)),
     }

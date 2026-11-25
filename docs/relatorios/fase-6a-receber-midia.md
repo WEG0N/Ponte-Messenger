@@ -69,7 +69,7 @@ a gravação de voz e o critério de 2 GB sem +50 MB de RAM no envio ficam para 
 
 **Pendente na Fase 6:**
 
-- gravar mensagem de voz (OGG/Opus) e marcar como reproduzida;
+- marcar mensagem de voz como reproduzida, velocidade 1,5×/2×, pausar e ouvir antes de enviar;
 - pedir de novo ao celular mídia expirada no servidor (D16);
 - transcodificação de vídeo;
 - álbuns;
@@ -93,4 +93,19 @@ a gravação de voz e o critério de 2 GB sem +50 MB de RAM no envio ficam para 
   - Com as proteções: 1,7–2,5 s e 82–108 MB, medidos com um jogo aberto disputando CPU e GPU (a bateria inteira
     também levou o dobro do tempo).
   - A memória ficou igual; a medição da 1ª pintura será repetida com a máquina livre.
+
+## Etapa 6d — Mensagem de voz (25/11/2026)
+
+- **Captura e envio.** Botão de microfone no lugar de "enviar" quando o campo está vazio. A interface captura o
+  microfone (48 kHz, mono, com cancelamento de eco e ruído) e envia o áudio ao núcleo em pedaços de 100 ms, em ordem.
+- **Codificação no núcleo.** O núcleo codifica em **Opus** (libopus, perfil de voz, 32 kbps) e monta o **Ogg**, com
+  os cabeçalhos `OpusHead` e `OpusTags` e as posições de amostra corretas (atraso do codificador mais amostras reais).
+  Calcula a forma de onda (64 valores) durante a gravação e grava tudo já cifrado.
+- **Na tela:** cronômetro, nível do microfone, "descartar" e "enviar". Mensagens com menos de 1 s são descartadas.
+  O limite é de 30 minutos. Sair da conversa no meio descarta a gravação.
+- **Bibliotecas novas** (autorizadas): `opus` (MIT/Apache, com a libopus BSD-3 compilada junto) e `ogg` (BSD-3).
+  O CMake 4 exigiu `CMAKE_POLICY_VERSION_MINIMUM=3.5`, em `.cargo/config.toml`.
+- **Teste:** grava 2 s de áudio, relê (decifrando), confere `OpusHead`/`OpusTags`, decodifica cada pacote com a
+  libopus e confere a posição final exata.
+- Na primeira gravação, o WebView pede permissão para usar o microfone.
 

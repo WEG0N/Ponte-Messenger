@@ -1,0 +1,4 @@
+# Configuração de build do projeto.
+[env]
+# CMake 4 não aceita mais projetos que pedem versão mínima < 3.5 (caso da libopus, usada para as mensagens de voz).
+CMAKE_POLICY_VERSION_MINIMUM = "3.5"

@@ -53,6 +53,14 @@ export const commands = {
 	avatarUrl: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("avatar_url", { jid }, options),
 	/**  Presença desta conta conforme o uso da janela (foco), como o WhatsApp Web. */
 	setPresence: (available: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_presence", { available }, options),
+	/**  Começa a gravar uma mensagem de voz (D06). Uma gravação anterior não enviada é descartada. */
+	voiceStart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_start", undefined, options),
+	/**  Áudio capturado (PCM 16 bits, 48 kHz, mono), em pedaços de ~100 ms. */
+	voiceChunk: (samples: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_chunk", { samples }, options),
+	/**  Descarta a gravação (o arquivo é apagado). */
+	voiceCancel: (options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_cancel", undefined, options),
+	/**  Termina a gravação e envia como mensagem de voz pela fila de saída. Devolve o id da mensagem. */
+	voiceSend: (jid: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("voice_send", { jid, replyTo }, options),
 	/**  Prepara um arquivo para enviar: cópia cifrada na pasta de mídia, tipo e prévia (D01, D03, D05). */
 	prepareMedia: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media", { path }, options),
 	/**  Descarta um arquivo preparado e não enviado. */

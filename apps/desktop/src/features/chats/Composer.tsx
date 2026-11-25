@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
 import { AttachmentDialog } from "./AttachmentDialog";
+import { VoiceCapture } from "../../lib/voiceCapture";
+import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 
@@ -35,6 +37,66 @@ export function Composer({
   const idleTimer = useRef<number | undefined>(undefined);
   const latest = useRef("");
   const [attachments, setAttachments] = useState<PreparedMedia[] | null>(null);
+  // Mensagem de voz (D06).
+  const capture = useRef<VoiceCapture | null>(null);
+  const [recording, setRecording] = useState<{ since: number } | null>(null);
+  const [now, setNow] = useState(0);
+  const [level, setLevel] = useState(0);
+
+  useEffect(() => {
+    if (!recording) return;
+    const t = window.setInterval(() => {
+      setNow(Date.now());
+      setLevel(capture.current?.level ?? 0);
+    }, 100);
+    return () => window.clearInterval(t);
+  }, [recording]);
+
+  // Saiu da conversa no meio de uma gravação: descarta.
+  useEffect(
+    () => () => {
+      if (capture.current) {
+        void capture.current.stop().catch(() => {});
+        void commands.voiceCancel().catch(() => {});
+        capture.current = null;
+      }
+    },
+    [chat],
+  );
+
+  async function startVoice() {
+    setError(null);
+    const c = new VoiceCapture();
+    try {
+      await c.start();
+      capture.current = c;
+      setRecording({ since: Date.now() });
+      setNow(Date.now());
+    } catch (e) {
+      await c.stop().catch(() => {});
+      void commands.voiceCancel().catch(() => {});
+      setError(String(e).includes("Permission") || String(e).includes("NotAllowed") ? "Sem acesso ao microfone. Permita o uso do microfone para gravar." : String(e));
+    }
+  }
+
+  async function finishVoice(send: boolean) {
+    const c = capture.current;
+    capture.current = null;
+    setRecording(null);
+    if (!c) return;
+    try {
+      await c.stop();
+      if (send) {
+        await commands.voiceSend(chat, replyTo?.id ?? null);
+        onSent?.();
+      } else {
+        await commands.voiceCancel();
+      }
+    } catch (e) {
+      setError(String(e));
+      void commands.voiceCancel().catch(() => {});
+    }
+  }
   const [preparing, setPreparing] = useState(false);
 
   async function attach(paths: string[]) {
@@ -191,6 +253,33 @@ export function Composer({
           onSent={() => onSent?.()}
         />
       )}
+      {recording ? (
+        <div className="flex items-center gap-3 rounded-[22px] border border-border bg-surface py-1.5 pl-3 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)]" role="status" aria-live="polite">
+          <button
+            type="button"
+            aria-label="Descartar gravação"
+            title="Descartar"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-danger hover:bg-danger/10"
+            onClick={() => void finishVoice(false)}
+          >
+            <Icon name="trash" size={19} />
+          </button>
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" aria-hidden />
+          <span className="w-12 font-mono text-sm tabular-nums">{formatClock((now - recording.since) / 1000)}</span>
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+            <span className="block h-full rounded-full bg-accent transition-[width] duration-100" style={{ width: `${Math.min(100, level * 140)}%` }} />
+          </span>
+          <button
+            type="button"
+            aria-label="Enviar mensagem de voz"
+            title="Enviar"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong"
+            onClick={() => void finishVoice(true)}
+          >
+            <Icon name="send" size={18} />
+          </button>
+        </div>
+      ) : (
       <div className="flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
         {!editing && (
           <button
@@ -233,6 +322,17 @@ export function Composer({
             }
           }}
         />
+        {!editing && !text.trim() ? (
+          <button
+            type="button"
+            aria-label="Gravar mensagem de voz"
+            title="Gravar mensagem de voz"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-strong"
+            onClick={() => void startVoice()}
+          >
+            <Icon name="mic" size={19} />
+          </button>
+        ) : (
         <button
           type="button"
           aria-label={editing ? "Salvar edição" : "Enviar"}
@@ -243,7 +343,9 @@ export function Composer({
         >
           <Icon name={editing ? "check" : "send"} size={18} />
         </button>
+        )}
       </div>
+      )}
       {tooLong && <p className="m-0 mt-1 text-xs text-danger">Mensagem longa demais (máximo de 65 536 caracteres).</p>}
     </footer>
   );

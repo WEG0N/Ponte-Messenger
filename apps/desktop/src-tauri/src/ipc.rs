@@ -458,6 +458,114 @@ async fn set_presence(core: State<'_, Core>, available: bool) -> Result<(), Stri
     }
 }
 
+/// Começa a gravar uma mensagem de voz (D06). Uma gravação anterior não enviada é descartada.
+#[tauri::command]
+#[specta::specta]
+async fn voice_start(core: State<'_, Core>) -> Result<(), String> {
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave indisponível")?;
+    let rec = crate::voice::VoiceRecorder::start(&crate::media::media_dir(&core), &key)?;
+    if let Some(old) = core.voice.lock().map_err(|e| e.to_string())?.replace(rec) {
+        old.discard();
+    }
+    Ok(())
+}
+
+/// Áudio capturado (PCM 16 bits, 48 kHz, mono), em pedaços de ~100 ms.
+#[tauri::command]
+#[specta::specta]
+async fn voice_chunk(core: State<'_, Core>, samples: Vec<i16>) -> Result<(), String> {
+    match core.voice.lock().map_err(|e| e.to_string())?.as_mut() {
+        Some(r) => r.push(&samples),
+        None => Err("nenhuma gravação em andamento".into()),
+    }
+}
+
+/// Descarta a gravação (o arquivo é apagado).
+#[tauri::command]
+#[specta::specta]
+async fn voice_cancel(core: State<'_, Core>) -> Result<(), String> {
+    if let Some(r) = core.voice.lock().map_err(|e| e.to_string())?.take() {
+        r.discard();
+    }
+    Ok(())
+}
+
+/// Termina a gravação e envia como mensagem de voz pela fila de saída. Devolve o id da mensagem.
+#[tauri::command]
+#[specta::specta]
+async fn voice_send(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    reply_to: Option<String>,
+) -> Result<String, String> {
+    let rec = core
+        .voice
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or("nenhuma gravação em andamento")?;
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        rec.discard();
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    if rec.seconds() < 1 {
+        rec.discard();
+        return Err("mensagem de voz curta demais".into());
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || rec.finish())
+        .await
+        .map_err(|e| e.to_string())??;
+    let id = engine(&core)
+        .await?
+        .new_message_id()
+        .await
+        .map_err(|e| e.to_string())?;
+    let media = ponte_core_domain::chat::MediaRef {
+        kind: ponte_core_domain::chat::MessageKind::VoiceNote,
+        direct_path: String::new(),
+        media_key: vec![],
+        file_enc_sha256: vec![],
+        file_sha256: vec![],
+        file_length: done.size,
+        mimetype: Some("audio/ogg; codecs=opus".into()),
+        file_name: None,
+        width: None,
+        height: None,
+        duration_secs: Some(done.duration_secs),
+        thumbnail: None,
+        waveform: Some(done.waveform),
+        url: None,
+        sidecar: None,
+        key_timestamp: None,
+    };
+    let (j, i, file) = (jid.clone(), id.clone(), done.file);
+    with_db(&core, move |c| {
+        let quote = match reply_to {
+            Some(rid) => ponte_sync::message_target(c, &j, &rid)?
+                .filter(|t| !t.revoked)
+                .map(|t| Quote {
+                    id: t.id,
+                    sender: t.sender,
+                    from_me: t.from_me,
+                    preview: t.body.map(|b| b.chars().take(200).collect()),
+                }),
+            None => None,
+        };
+        ponte_sync::enqueue_media(c, &j, &i, None, quote, media, &file, now_ms())
+    })
+    .await?;
+    core.outbox_wake.notify_one();
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(id)
+}
+
 /// Escolher arquivos para anexar (seletor do Windows).
 #[tauri::command]
 #[specta::specta]
@@ -845,6 +953,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             pick_files,
             avatar_url,
             set_presence,
+            voice_start,
+            voice_chunk,
+            voice_cancel,
+            voice_send,
             prepare_media,
             discard_prepared,
             send_media,
@@ -915,6 +1027,8 @@ mod tests {
             "saveMedia",
             "prepareMedia",
             "avatarUrl",
+            "voiceStart",
+            "voiceSend",
             "sendMedia",
             "markChatRead",
             "setActivity",

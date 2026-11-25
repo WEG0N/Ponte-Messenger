@@ -46,6 +46,8 @@ hex.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+opus = "0.3"
+ogg = "0.9"
 
 [lints]
 workspace = true
