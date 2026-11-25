@@ -137,7 +137,10 @@ export function Bubble({
           )}
           {m.quoted && (
             <div className="mb-1.5 rounded-lg border-l-4 border-accent bg-black/5 px-2 py-1 text-[13px]">
-              <div className="font-semibold text-accent">{m.quoted.from_me ? "Você" : (m.quoted.sender_name ?? "Contato")}</div>
+              <div className="font-semibold text-accent">
+                {m.quoted.from_me ? "Você" : (m.quoted.sender_name ?? "Contato")}
+                {m.quoted.status && <span className="font-normal opacity-80"> · Status</span>}
+              </div>
               <div className="line-clamp-2 opacity-80">{m.quoted.preview ? plainText(m.quoted.preview) : "Mensagem"}</div>
             </div>
           )}

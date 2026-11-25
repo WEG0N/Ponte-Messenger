@@ -8,6 +8,8 @@ import { useAppearance } from "./lib/theme";
 import { Pairing } from "./features/pairing/Pairing";
 import { ChatList } from "./features/chats/ChatList";
 import { Conversation } from "./features/chats/Conversation";
+import { StatusList, type StatusTarget } from "./features/status/StatusList";
+import { StatusMain } from "./features/status/StatusMain";
 import { Contacts } from "./features/chats/Contacts";
 import { AppearancePicker, Settings } from "./features/settings/Settings";
 import { BrandMark } from "./ui/Brand";
@@ -169,7 +171,7 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
   );
 }
 
-type Pane = "chats" | "contacts" | "settings";
+type Pane = "chats" | "status" | "contacts" | "settings";
 
 function RailButton({ icon, label, active, onClick }: { icon: IconName; label: string; active: boolean; onClick: () => void }) {
   return (
@@ -217,6 +219,7 @@ function Workspace({
   appearance: ReturnType<typeof useAppearance>;
 }) {
   const [pane, setPane] = useState<Pane>("chats");
+  const [statusTarget, setStatusTarget] = useState<StatusTarget | null>(null);
 
   // Clique num aviso do Windows: abre a conversa (também quando a janela acabou de abrir por causa dele).
   useEffect(() => {
@@ -271,6 +274,7 @@ function Workspace({
     <div className="grid h-full grid-cols-[68px_1fr] overflow-hidden bg-rail">
       <nav className="flex flex-col items-center gap-2 bg-rail pb-3 pt-1" aria-label="Navegação">
         <RailButton icon="chats" label="Conversas" active={pane === "chats"} onClick={() => setPane("chats")} />
+        <RailButton icon="status" label="Status" active={pane === "status"} onClick={() => setPane("status")} />
         <RailButton icon="contacts" label="Contatos" active={pane === "contacts"} onClick={() => setPane("contacts")} />
         <div className="flex-1" />
         <RailButton icon="settings" label="Configurações" active={pane === "settings"} onClick={() => setPane("settings")} />
@@ -293,12 +297,21 @@ function Workspace({
         )}
         <div className="min-h-0 flex-1">
           {pane === "chats" && <ChatList selected={open?.jid ?? null} onOpen={setOpen} />}
+          {pane === "status" && <StatusList selected={statusTarget} onOpen={setStatusTarget} />}
           {pane === "contacts" && <Contacts onOpenChat={(j) => void openByJid(j)} />}
           {pane === "settings" && <Settings status={status} appearance={appearance[0]} onAppearance={appearance[1]} />}
         </div>
       </aside>
 
-      <section className="min-h-0 min-w-0">{open ? <Conversation key={open.jid} chat={open} onOpenChat={(j) => void openByJid(j)} /> : <EmptyMain status={status} />}</section>
+      <section className="min-h-0 min-w-0">
+        {pane === "status" ? (
+          <StatusMain target={statusTarget} onTarget={setStatusTarget} />
+        ) : open ? (
+          <Conversation key={open.jid} chat={open} onOpenChat={(j) => void openByJid(j)} />
+        ) : (
+          <EmptyMain status={status} />
+        )}
+      </section>
       </div>
     </div>
   );

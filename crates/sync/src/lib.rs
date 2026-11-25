@@ -15,9 +15,14 @@ use ponte_core_domain::chat::{
 use serde::{Deserialize, Serialize};
 
 mod groups;
+mod status;
 pub use groups::{
     GROUP_TTL_MS, GroupView, MemberView, MentionView, ReceiptView, group_receipts, group_snapshot,
     group_view, mention_candidates, person_name,
+};
+pub use status::{
+    STATUS_CHAT, StatusItem, StatusOverview, StatusPerson, address_book, record_status_sent,
+    status_author, status_overview, status_sent_to, status_viewers,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -85,6 +90,37 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             participant,
             status,
         } => groups::apply_receipt(c, chat, id, participant, *status)?,
+        SyncFact::StatusViewed { id } => {
+            diesel::sql_query("INSERT OR IGNORE INTO status_views (id) VALUES (?)")
+                .bind::<Text, _>(id)
+                .execute(c)?;
+        }
+        SyncFact::StatusMuted { jid, muted, at_ms } => {
+            diesel::sql_query(
+                "INSERT INTO status_mutes (jid, muted, at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (jid) DO UPDATE SET muted = excluded.muted, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND excluded.muted > muted)",
+            )
+            .bind::<Text, _>(jid)
+            .bind::<Integer, _>(i32::from(*muted))
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
+        SyncFact::StatusStyle {
+            id,
+            background,
+            font,
+        } => {
+            diesel::sql_query(
+                "INSERT INTO status_style (id, background, font) VALUES (?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET background = MAX(background, excluded.background),
+                                                font = MAX(font, excluded.font)",
+            )
+            .bind::<Text, _>(id)
+            .bind::<BigInt, _>(i64::from(*background))
+            .bind::<Integer, _>(*font)
+            .execute(c)?;
+        }
         SyncFact::Mentions { chat, id, mentions } => groups::apply_mentions(c, chat, id, mentions)?,
         SyncFact::ChatSeen { chat, name, at_ms } => {
             ensure_chat(c, chat)?;
@@ -461,8 +497,8 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     // (mesmo resultado em qualquer ordem).
     diesel::sql_query(
         "INSERT OR IGNORE INTO messages (chat, id, from_me, sender, ts, kind, body,
-             quoted_id, quoted_sender, quoted_from_me, quoted_preview)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM chats WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
+             quoted_id, quoted_sender, quoted_from_me, quoted_preview, quoted_status)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM chats WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
            AND NOT EXISTS (SELECT 1 FROM message_tombstones t WHERE t.chat = ? AND t.id = ?)",
     )
     .bind::<Text, _>(&m.chat)
@@ -476,6 +512,7 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     .bind::<Nullable<Text>, _>(q.and_then(|q| q.sender.as_deref()))
     .bind::<Nullable<Integer>, _>(q.map(|q| i32::from(q.from_me)))
     .bind::<Nullable<Text>, _>(q.and_then(|q| q.preview.as_deref()))
+    .bind::<Integer, _>(i32::from(q.is_some_and(|q| q.status)))
     .bind::<Text, _>(&m.chat)
     .bind::<BigInt, _>(m.ts_ms)
     .bind::<Text, _>(&m.chat)
@@ -715,7 +752,7 @@ FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 LEFT JOIN message_edits le ON le.chat = c.jid AND le.id = c.last_id
 LEFT JOIN message_revokes lr ON lr.chat = c.jid AND lr.id = c.last_id
 LEFT JOIN message_status s ON c.last_from_me = 1 AND s.chat = c.jid AND s.id = c.last_id
-WHERE c.deleted_at = 0 OR c.seen_at > c.deleted_at OR c.last_ts IS NOT NULL";
+WHERE c.jid <> 'status@broadcast' AND (c.deleted_at = 0 OR c.seen_at > c.deleted_at OR c.last_ts IS NOT NULL)";
 
 /// Título de reserva: número com "+" para conversas diretas por telefone; texto genérico para o resto.
 fn fallback_title(jid: &str, kind: ChatKind) -> String {
@@ -872,6 +909,8 @@ pub struct QuotedView {
     pub from_me: bool,
     pub sender_name: Option<String>,
     pub preview: Option<String>,
+    /// A citada é um status (resposta a status).
+    pub status: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -909,6 +948,8 @@ pub struct MessageView {
     pub forwarded: bool,
     /// Pessoas citadas com "@" (C10).
     pub mentions: Vec<MentionView>,
+    /// Autor (em grupos e status).
+    pub sender: Option<String>,
 }
 
 /// Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`.
@@ -955,6 +996,10 @@ struct MsgRow {
     quoted_sender_name: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
     quoted_preview: Option<String>,
+    #[diesel(sql_type = Integer)]
+    quoted_status: i32,
+    #[diesel(sql_type = Nullable<Text>)]
+    sender: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
     edit_body: Option<String>,
     #[diesel(sql_type = BigInt)]
@@ -1015,7 +1060,7 @@ pub fn messages(
         "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name,
                 m.ts, m.kind, m.body, {st} AS status, s.failed,
                 m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
-                COALESCE(qe.body, m.quoted_preview) AS quoted_preview,
+                COALESCE(qe.body, m.quoted_preview) AS quoted_preview, m.quoted_status, m.sender,
                 e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred,
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
@@ -1106,6 +1151,7 @@ pub fn messages(
                     from_me: r.quoted_from_me == Some(1),
                     sender_name: r.quoted_sender_name,
                     preview: r.quoted_preview,
+                    status: r.quoted_status == 1,
                 }),
                 media: r.md_kind.map(|k| {
                     use base64::Engine as _;
@@ -1137,6 +1183,7 @@ pub fn messages(
                 id: r.id,
                 from_me,
                 sender_name: r.sender_name,
+                sender: r.sender,
                 ts_ms: r.ts as f64,
                 kind,
                 body,
@@ -1420,6 +1467,8 @@ struct OutboxRow {
     quoted_from_me: Option<i64>,
     #[diesel(sql_type = Nullable<Text>)]
     quoted_preview: Option<String>,
+    #[diesel(sql_type = Integer)]
+    quoted_status: i32,
 }
 
 /// Itens com envio vencido, na ordem em que foram escritos. Itens cuja mensagem foi apagada saem da fila.
@@ -1437,7 +1486,8 @@ pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<Ou
         c.batch_execute(&format!("DELETE {ORPHAN}"))?;
     }
     let rows: Vec<OutboxRow> = diesel::sql_query(
-        "SELECT o.chat, o.id, m.body, o.attempts, m.quoted_id, m.quoted_sender, m.quoted_from_me, m.quoted_preview
+        "SELECT o.chat, o.id, m.body, o.attempts, m.quoted_id, m.quoted_sender, m.quoted_from_me, m.quoted_preview,
+                m.quoted_status
          FROM outbox o
          JOIN messages m ON m.chat = o.chat AND m.id = o.id AND m.from_me = 1
          WHERE o.next_at <= ? ORDER BY o.created_at, o.id LIMIT ?",
@@ -1457,6 +1507,7 @@ pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<Ou
                 sender: r.quoted_sender,
                 from_me: r.quoted_from_me == Some(1),
                 preview: r.quoted_preview,
+                status: r.quoted_status == 1,
             }),
         })
         .collect())
@@ -1695,7 +1746,7 @@ pub fn search_messages(
          JOIN messages m ON m.chat = r.chat AND m.id = r.id AND m.from_me = r.from_me
          JOIN chats ch ON ch.jid = m.chat
          LEFT JOIN contacts ct ON ct.jid = m.chat
-         WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR r.chat = ?2) AND m.kind <> 'system'
+         WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR r.chat = ?2) AND m.kind <> 'system' AND m.chat <> 'status@broadcast'
          -- O número no índice segue o horário: do mais novo para o mais antigo, sem ordenar tudo.
          ORDER BY f.rowid DESC LIMIT ?3",
     )

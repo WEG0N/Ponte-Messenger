@@ -12,10 +12,11 @@ use ponte_core_domain::group::{GroupInfo, GroupMember, GroupRole};
 use ponte_sync::{ChatFilter, apply, contacts, group_receipts, group_view, list_chats, messages};
 use proptest::prelude::*;
 
-const CHATS: [&str; 3] = [
+const CHATS: [&str; 4] = [
     "5511900000001@s.whatsapp.net",
     "5511900000002@s.whatsapp.net",
     "120363000000000001@g.us",
+    "status@broadcast",
 ];
 
 fn chat() -> impl Strategy<Value = String> {
@@ -147,6 +148,11 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         1 => (chat(), 0u8..6, any::<bool>(), at())
             .prop_map(|(chat, id, starred, at_ms)| SyncFact::Starred { chat, id: format!("M{id}"), starred, at_ms }),
         1 => group_snapshot(),
+        1 => (0u8..6).prop_map(|id| SyncFact::StatusViewed { id: format!("M{id}") }),
+        1 => (prop::sample::select(&PEOPLE[..]), any::<bool>(), at())
+            .prop_map(|(p, muted, at_ms)| SyncFact::StatusMuted { jid: p.to_owned(), muted, at_ms }),
+        1 => (0u8..6, prop::sample::select(vec![0xFF00FF00u32, 0xFF0000FF]), 0i32..3)
+            .prop_map(|(id, background, font)| SyncFact::StatusStyle { id: format!("M{id}"), background, font }),
         1 => at().prop_map(|at_ms| SyncFact::GroupStale { chat: GROUP.into(), at_ms }),
         2 => (0u8..6, prop::sample::select(&PEOPLE[..]), status()).prop_map(|(id, p, status)| {
             SyncFact::GroupReceipt { chat: GROUP.into(), id: format!("M{id}"), participant: p.to_owned(), status }
@@ -189,6 +195,10 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
     }
     out += &format!("contatos: {:?}\n", contacts(&mut c, None).unwrap());
     out += &format!("grupo: {:?}\n", group_view(&mut c, GROUP).unwrap());
+    out += &format!(
+        "status: {:?}\n",
+        ponte_sync::status_overview(&mut c, 1_000).unwrap()
+    );
     for id in 0..6 {
         let r = group_receipts(&mut c, GROUP, &format!("M{id}")).unwrap();
         out += &format!("recibos M{id}: {r:?}\n");

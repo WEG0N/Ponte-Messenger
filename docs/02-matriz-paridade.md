@@ -172,15 +172,15 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| I01 | Ver status | Lista recentes/vistos/silenciados | ✅ | ✅ | Aba Status | store | — | ⬜ |
-| I02 | Reproduzir | Texto, imagem, vídeo, áudio; progresso, pausa, próximo | ✅ | ✅ | Player de status | D | — | ⬜ |
-| I03 | Marcar como visto | Respeita confirmação de leitura | ✅ | ✅ | — | K04 | — | ⬜ |
-| I04 | Reagir e responder | — | ✅ | ✅ (status reactions) | — | C09 | — | ⬜ |
-| I05 | Publicar status | Texto/mídia/voz | 🔎 | ✅ | Editor de status | D | Implementar só se oficial permitir (ou como extra documentado) | ⬜ |
-| I06 | Privacidade do status | Meus contatos / exceto / somente | 🔎 | ✅ `StatusPrivacyUpdate` | — | K | — | ⬜ |
-| I07 | Quem viu meu status | — | 🔎 | ✅ (receipts) | — | I05 | — | ⬜ |
-| I08 | Silenciar status de contato | — | ✅ | ? | — | I01 | — | ⬜ |
-| I09 | Notificação de novo status | — | 🔎 | ✅ | — | M01 | — | ⬜ |
+| I01 | Ver status | Lista recentes/vistos/silenciados | ✅ | ✅ | Aba Status | store | — | 🟨 aba Status: meu status, recentes, vistos e silenciados, só 24 h (Fase 9) |
+| I02 | Reproduzir | Texto, imagem, vídeo, áudio; progresso, pausa, próximo | ✅ | ✅ | Player de status | D | — | 🟨 texto com cor e fonte, foto e vídeo; progresso, pausa, anterior e próximo (Fase 9); áudio pendente |
+| I03 | Marcar como visto | Respeita confirmação de leitura | ✅ | ✅ | — | K04 | — | 🟨 "visto" enviado ao abrir e sincronizado com o celular (Fase 9); respeitar a confirmação de leitura na Fase 11 |
+| I04 | Reagir e responder | — | ✅ | ✅ (status reactions) | — | C09 | — | 🟨 resposta na conversa citando o status e reações rápidas (Fase 9) |
+| I05 | Publicar status | Texto/mídia/voz | 🔎 | ✅ | Editor de status | D | Implementar só se oficial permitir (ou como extra documentado) | 🟨 texto (cores e fontes) e foto/vídeo com legenda (Fase 9); voz pendente |
+| I06 | Privacidade do status | Meus contatos / exceto / somente | 🔎 | ✅ `StatusPrivacyUpdate` | — | K | — | 🟨 destinatários pela privacidade do celular (contatos, exceto, só com); sem privacidade conhecida não publica; mudar fica no celular (Fase 9) |
+| I07 | Quem viu meu status | — | 🔎 | ✅ (receipts) | — | I05 | — | 🟨 "Visto por" com nomes (Fase 9) |
+| I08 | Silenciar status de contato | — | ✅ | ? | — | I01 | — | 🟨 silenciar/reativar sincronizado com o celular (app-state) (Fase 9) |
+| I09 | Notificação de novo status | — | 🔎 | ✅ | — | M01 | — | 🟨 o app oficial no Windows não avisa status novo; o Ponte também não (Fase 9) |
 
 ## J. Chamadas
 
@@ -253,11 +253,11 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| N01 | Meta AI | Conversa com o assistente da Meta | 🔎 | ? | Recurso de servidor da Meta; no máximo exibir a conversa como chat comum | — | Avaliar; provável "indisponível" documentado | ⬜ |
-| N02 | Recursos de WhatsApp Business | Etiquetas, respostas rápidas, catálogo (ver) | ✅ (conta Business) | ✅ labels/quick replies · ? catálogo | UI condicional | C32 | Testado com conta Business | ⬜ |
-| N03 | Listas de transmissão | Criar/enviar | 📱 🔎 | ◐ (broadcast) | Só se o oficial permitir no desktop | — | Confirmar | ⬜ |
-| N04 | Avatares | Criação no celular; exibir figurinhas de avatar | 📱 criar · ✅ exibir | ✅ (figurinha) | — | D10 | — | ⬜ |
-| N05 | Conversas de terceiros (interoperabilidade UE) | — | 🔎 (provável só celular) | ❌ | — | — | Documentar | ⬜ |
+| N01 | Meta AI | Conversa com o assistente da Meta | 🔎 | ? | Recurso de servidor da Meta; no máximo exibir a conversa como chat comum | — | Avaliar; provável "indisponível" documentado | 🟨 conversa com a Meta AI aparece como conversa comum; recursos próprios dela são do celular (Fase 9) |
+| N02 | Recursos de WhatsApp Business | Etiquetas, respostas rápidas, catálogo (ver) | ✅ (conta Business) | ✅ labels/quick replies · ? catálogo | UI condicional | C32 | Testado com conta Business | ⬜ etiquetas e respostas rápidas só aparecem em conta Business; depende de conta Business para validar (Fase 15) |
+| N03 | Listas de transmissão | Criar/enviar | 📱 🔎 | ◐ (broadcast) | Só se o oficial permitir no desktop | — | Confirmar | 🟨 no desktop oficial não se cria lista; mensagens de lista chegam como conversa direta, o que já funciona (Fase 9) |
+| N04 | Avatares | Criação no celular; exibir figurinhas de avatar | 📱 criar · ✅ exibir | ✅ (figurinha) | — | D10 | — | 🟨 criar avatar é só no celular; figurinhas de avatar aparecem como figurinhas (Fase 9) |
+| N05 | Conversas de terceiros (interoperabilidade UE) | — | 🔎 (provável só celular) | ❌ | — | — | Documentar | 🟨 só no celular (documentado, Fase 9) |
 
 ---
 

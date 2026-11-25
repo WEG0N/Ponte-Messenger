@@ -152,6 +152,48 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn join_group(&self, code: &str) -> Result<(String, bool), EngineError>;
     /// Pedidos de entrada pendentes (F07): quem pediu e quando (ms). Só administradores.
     async fn group_requests(&self, jid: &str) -> Result<Vec<(String, Option<i64>)>, EngineError>;
+    /// Privacidade do status sincronizada do celular (I06); `None` se ainda não veio.
+    async fn status_audience(
+        &self,
+    ) -> Result<Option<ponte_core_domain::status::StatusAudience>, EngineError>;
+    /// Publica um status (I05) com o id dado, para os destinatários dados (calculados pelo núcleo).
+    async fn post_status(
+        &self,
+        id: &str,
+        post: &StatusPost,
+        recipients: &[String],
+    ) -> Result<(), EngineError>;
+    /// Apaga um status meu; `recipients` deve ser a mesma lista do envio.
+    async fn revoke_status(&self, id: &str, recipients: &[String]) -> Result<(), EngineError>;
+    /// Reage a um status de `poster` (I04); emoji vazio remove.
+    async fn react_status(&self, poster: &str, id: &str, emoji: &str) -> Result<(), EngineError>;
+    /// Silencia (ou não) os status de uma pessoa (I08), sincronizado com o celular.
+    async fn mute_status(&self, jid: &str, muted: bool) -> Result<(), EngineError>;
+}
+
+/// Conteúdo de um status a publicar.
+#[derive(Clone, PartialEq, Eq)]
+pub enum StatusPost {
+    /// Texto sobre uma cor de fundo (0xAARRGGBB), com a fonte.
+    Text {
+        text: String,
+        background: u32,
+        font: i32,
+    },
+    /// Imagem ou vídeo já no servidor, com legenda opcional.
+    Media {
+        media: Box<MediaRef>,
+        caption: Option<String>,
+    },
+}
+
+impl std::fmt::Debug for StatusPost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Text { .. } => f.write_str("StatusPost::Text"),
+            Self::Media { media, .. } => write!(f, "StatusPost::Media({:?})", media.kind),
+        }
+    }
 }
 
 /// Grupo de um convite, antes de entrar.

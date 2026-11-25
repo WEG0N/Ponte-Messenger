@@ -57,6 +57,9 @@ pub static GROUP_ADD_HOUR: RateLimit = RateLimit::new(50, 60 * 60 * 1000);
 pub static GROUP_CREATE_DAY: RateLimit = RateLimit::new(10, 24 * 60 * 60 * 1000);
 pub static GROUP_JOIN_DAY: RateLimit = RateLimit::new(20, 24 * 60 * 60 * 1000);
 
+/// Status publicados por dia.
+pub static STATUS_POST_DAY: RateLimit = RateLimit::new(30, 24 * 60 * 60 * 1000);
+
 /// Encaminhar para no máximo 5 conversas de uma vez, como no app oficial.
 pub const FORWARD_MAX_CHATS: usize = 5;
 

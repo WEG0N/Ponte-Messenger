@@ -91,8 +91,11 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         .context_info()
         .is_some_and(|c| c.is_forwarded == Some(true));
     let mentions = mentions_of(&m.message);
+    let is_status = chat == STATUS_CHAT;
     let mut out = vec![SyncFact::Message(MessageRecord {
-        sender: info.source.is_group.then(|| sender.clone()),
+        // Em grupos e status, o autor; em conversa direta, a própria conversa.
+        sender: (info.source.is_group || (is_status && !info.source.is_from_me))
+            .then(|| sender.clone()),
         id: info.id.to_string(),
         from_me: info.source.is_from_me,
         ts_ms,
@@ -113,6 +116,9 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
             id: info.id.to_string(),
             mentions,
         });
+    }
+    if is_status && let Some(f) = status_style(&m.message, &info.id) {
+        out.push(f);
     }
     if let Some(media) = media {
         out.push(SyncFact::Media {
@@ -342,6 +348,7 @@ pub(crate) fn quote_of(msg: &wa::Message, chat: &str, own: &[String]) -> Option<
         sender: author.filter(|a| a != chat && !from_me),
         from_me,
         preview,
+        status: ctx.remote_jid.as_deref() == Some("status@broadcast"),
     })
 }
 
@@ -368,6 +375,20 @@ pub(crate) fn from_history_message(w: &wa::WebMessageInfo, chat: &str) -> Option
         ts_ms: secs_to_ms(w.message_timestamp.unwrap_or(0)),
         kind,
         text,
+    })
+}
+
+/// Conversa em que o WhatsApp entrega os status.
+pub(crate) const STATUS_CHAT: &str = "status@broadcast";
+
+/// Cor de fundo e fonte de um status de texto (I02).
+pub(crate) fn status_style(msg: &wa::Message, id: &str) -> Option<SyncFact> {
+    let ext = msg.extended_text_message.as_option()?;
+    let background = ext.background_argb?;
+    Some(SyncFact::StatusStyle {
+        id: id.to_owned(),
+        background,
+        font: ext.font.map_or(0, |f| f as i32),
     })
 }
 
@@ -614,6 +635,29 @@ pub(crate) fn history_lid_map(h: &wa::HistorySync) -> HashMap<String, String> {
 pub(crate) fn receipt_facts(r: &whatsapp_rust::types::events::Receipt) -> Vec<SyncFact> {
     use wacore::types::presence::ReceiptType as T;
     let chat = strip_device(&r.source.chat.to_string());
+    if chat == STATUS_CHAT {
+        // Status: "visto" em outro aparelho desta conta (I03), ou quem viu um status meu (I07).
+        return match r.r#type {
+            T::ReadSelf | T::PlayedSelf => r
+                .message_ids
+                .iter()
+                .map(|id| SyncFact::StatusViewed { id: id.to_string() })
+                .collect(),
+            T::Read | T::Played => {
+                let viewer = strip_device(&r.source.sender.to_string());
+                r.message_ids
+                    .iter()
+                    .map(|id| SyncFact::GroupReceipt {
+                        chat: chat.clone(),
+                        id: id.to_string(),
+                        participant: viewer.clone(),
+                        status: MessageStatus::Read,
+                    })
+                    .collect()
+            }
+            _ => vec![],
+        };
+    }
     let status = match r.r#type {
         T::Delivered => MessageStatus::Delivered,
         T::Read => MessageStatus::Read,
@@ -823,6 +867,8 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             | SyncFact::DeletedForMe { chat, .. }
             | SyncFact::Starred { chat, .. }
             | SyncFact::GroupStale { chat, .. } => sub(chat),
+            SyncFact::StatusMuted { jid, .. } => sub(jid),
+            SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
             SyncFact::Group(g) => {
                 if let Some(cr) = g.creator.as_mut() {
                     sub(cr);
@@ -886,6 +932,8 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         | SyncFact::DeletedForMe { chat, .. }
         | SyncFact::Starred { chat, .. }
         | SyncFact::GroupStale { chat, .. } => visit(chat),
+        SyncFact::StatusMuted { jid, .. } => visit(jid),
+        SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
         SyncFact::Group(g) => {
             if let Some(cr) = &g.creator {
                 visit(cr);
@@ -944,6 +992,11 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
         },
         Event::PictureUpdate(u) => SyncFact::AvatarChanged {
             jid: strip_device(&u.jid.to_string()),
+        },
+        Event::UserStatusMuteUpdate(u) => SyncFact::StatusMuted {
+            jid: strip_device(&u.jid.to_string()),
+            muted: u.muted,
+            at_ms: at(&u.timestamp, &u.action_timestamp),
         },
         Event::StarUpdate(u) => SyncFact::Starred {
             chat: strip_device(&u.chat_jid.to_string()),
@@ -1335,5 +1388,37 @@ mod tests {
             ("123456", "123456@lid")
         );
         assert!(mentions_of(&text_msg("sem menção")).is_empty());
+    }
+
+    #[test]
+    fn status_receipts_and_style() {
+        use wacore::types::presence::ReceiptType as T;
+        // "Visto" em outro aparelho desta conta e quem viu um status meu.
+        let seen = receipt(STATUS_CHAT, false, T::ReadSelf);
+        assert_eq!(
+            seen,
+            vec![
+                SyncFact::StatusViewed { id: "A1".into() },
+                SyncFact::StatusViewed { id: "A2".into() }
+            ]
+        );
+        let viewers = receipt(STATUS_CHAT, false, T::Read);
+        assert!(viewers.iter().all(|f| matches!(f, SyncFact::GroupReceipt { chat, status: MessageStatus::Read, .. } if chat == STATUS_CHAT)));
+        assert!(receipt(STATUS_CHAT, false, T::Delivered).is_empty());
+        // Cor de fundo e fonte do status de texto.
+        let mut ext = wa::message::ExtendedTextMessage::default();
+        ext.text = Some("oi".into());
+        ext.background_argb = Some(0xFF2F7D4F);
+        let mut msg = wa::Message::default();
+        msg.extended_text_message = buffa::MessageField::some(ext);
+        assert_eq!(
+            status_style(&msg, "S1"),
+            Some(SyncFact::StatusStyle {
+                id: "S1".into(),
+                background: 0xFF2F7D4F,
+                font: 0
+            })
+        );
+        assert!(status_style(&text_msg("sem cor"), "S2").is_none());
     }
 }

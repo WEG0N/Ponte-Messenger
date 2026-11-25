@@ -78,6 +78,7 @@ pub mod scripts {
     pub fn linked_with_chats() -> Vec<Step> {
         let mut s = linked();
         s.push(Step::Sync(synthetic::chats(40)));
+        s.push(Step::Sync(synthetic::statuses(now_ms())));
         s
     }
 
@@ -119,6 +120,37 @@ pub mod synthetic {
 
     /// Esta conta no motor simulado.
     pub const ME: &str = "5500900000999@s.whatsapp.net";
+
+    /// Status fictícios das últimas horas (texto com cor de fundo), de cinco contatos sintéticos.
+    pub fn statuses(now_ms: i64) -> Vec<SyncFact> {
+        const COLORS: [u32; 4] = [0xFF2F7D4F, 0xFF4A7347, 0xFF0E8461, 0xFF5B4B8A];
+        let mut out = vec![];
+        for p in 0..5i64 {
+            let who = format!("5500900000{:03}@s.whatsapp.net", p * 2);
+            for k in 0..(p % 3 + 1) {
+                let id = format!("SIMST{p}-{k}");
+                out.push(SyncFact::Message(MessageRecord {
+                    quoted: None,
+                    chat: "status@broadcast".into(),
+                    id: id.clone(),
+                    sender: Some(who.clone()),
+                    from_me: false,
+                    ts_ms: now_ms - (p * 50 + k * 7 + 5) * 60_000,
+                    kind: MessageKind::Text,
+                    text: Some(format!(
+                        "Status de teste {k} ({})",
+                        NAMES[p as usize % NAMES.len()]
+                    )),
+                }));
+                out.push(SyncFact::StatusStyle {
+                    id,
+                    background: COLORS[(p + k) as usize % COLORS.len()],
+                    font: 0,
+                });
+            }
+        }
+        out
+    }
 
     /// Grupo fictício para um JID `@g.us`: cinco participantes da faixa reservada e esta conta, que é
     /// administradora nos grupos de número par (para a interface mostrar os dois casos).
@@ -324,6 +356,20 @@ impl SimulatedEngine {
             groups: Arc::default(),
             requests: Arc::default(),
         }
+    }
+
+    /// Grava fatos no banco local e avisa a interface.
+    async fn apply_now(&self, facts: Vec<SyncFact>) -> Result<(), EngineError> {
+        let sink = self
+            .sink
+            .clone()
+            .ok_or_else(|| EngineError::Sink("sem banco local".into()))?;
+        tokio::task::spawn_blocking(move || sink.apply(facts))
+            .await
+            .map_err(|e| EngineError::Sink(e.to_string()))?
+            .map_err(EngineError::Sink)?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
     }
 
     /// Participantes do grupo simulado, sem esta conta.
@@ -930,6 +976,130 @@ impl WaEngine for SimulatedEngine {
         Ok(ponte_wa_adapter::invite_url(&format!("SIMULADO{n:04}")))
     }
 
+    /// Simulado: privacidade "Meus contatos".
+    async fn status_audience(
+        &self,
+    ) -> Result<Option<ponte_core_domain::status::StatusAudience>, EngineError> {
+        Ok(Some(ponte_core_domain::status::StatusAudience::Contacts))
+    }
+
+    /// Simulado: grava o status como meu e, pouco depois, metade dos destinatários "vê".
+    async fn post_status(
+        &self,
+        id: &str,
+        post: &ponte_wa_adapter::StatusPost,
+        recipients: &[String],
+    ) -> Result<(), EngineError> {
+        use ponte_core_domain::chat::{MessageKind, MessageRecord};
+        self.connected()?;
+        if recipients.is_empty() {
+            return Err(EngineError::Rejected("status sem destinatários".into()));
+        }
+        let sink = self
+            .sink
+            .clone()
+            .ok_or_else(|| EngineError::Sink("sem banco local".into()))?;
+        let (kind, text, extra) = match post {
+            ponte_wa_adapter::StatusPost::Text {
+                text,
+                background,
+                font,
+            } => (
+                MessageKind::Text,
+                Some(text.clone()),
+                vec![SyncFact::StatusStyle {
+                    id: id.to_owned(),
+                    background: *background,
+                    font: *font,
+                }],
+            ),
+            ponte_wa_adapter::StatusPost::Media { media, caption } => (
+                media.kind,
+                caption.clone(),
+                vec![SyncFact::Media {
+                    chat: "status@broadcast".into(),
+                    id: id.to_owned(),
+                    media: (**media).clone(),
+                }],
+            ),
+        };
+        let mut facts = vec![SyncFact::Message(MessageRecord {
+            quoted: None,
+            chat: "status@broadcast".into(),
+            id: id.to_owned(),
+            sender: None,
+            from_me: true,
+            ts_ms: now_ms(),
+            kind,
+            text,
+        })];
+        facts.extend(extra);
+        let s2 = sink.clone();
+        tokio::task::spawn_blocking(move || s2.apply(facts))
+            .await
+            .map_err(|e| EngineError::Sink(e.to_string()))?
+            .map_err(EngineError::Sink)?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        let (tx, id, viewers, delay) = (
+            self.tx.clone(),
+            id.to_owned(),
+            recipients.iter().step_by(2).cloned().collect::<Vec<_>>(),
+            self.net.ack_delay,
+        );
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let facts: Vec<SyncFact> = viewers
+                .into_iter()
+                .map(|p| SyncFact::GroupReceipt {
+                    chat: "status@broadcast".into(),
+                    id: id.clone(),
+                    participant: p,
+                    status: MessageStatus::Read,
+                })
+                .collect();
+            if matches!(
+                tokio::task::spawn_blocking(move || sink.apply(facts)).await,
+                Ok(Ok(()))
+            ) {
+                let _ = tx.send(DomainEvent::ChatsChanged);
+            }
+        });
+        Ok(())
+    }
+
+    async fn revoke_status(&self, id: &str, recipients: &[String]) -> Result<(), EngineError> {
+        self.connected()?;
+        if recipients.is_empty() {
+            return Err(EngineError::Rejected("status sem destinatários".into()));
+        }
+        self.apply_now(vec![SyncFact::Revoked {
+            chat: "status@broadcast".into(),
+            id: id.to_owned(),
+            at_ms: now_ms(),
+        }])
+        .await
+    }
+
+    async fn react_status(&self, poster: &str, _id: &str, _emoji: &str) -> Result<(), EngineError> {
+        if !poster.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()
+    }
+
+    async fn mute_status(&self, jid: &str, muted: bool) -> Result<(), EngineError> {
+        if !jid.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        self.apply_now(vec![SyncFact::StatusMuted {
+            jid: jid.to_owned(),
+            muted,
+            at_ms: now_ms(),
+        }])
+        .await
+    }
+
     async fn logout(&self) -> Result<(), EngineError> {
         let handle = self.task.lock().unwrap_or_else(|p| p.into_inner()).take();
         match handle {
@@ -1104,6 +1274,58 @@ mod tests {
         let (j, pending) = e.join_group("SIMULADO0001").await.unwrap();
         assert!(!pending && e.group_info(&j).await.is_ok());
         assert!(e.join_group("SIMULADOAPROVA1").await.unwrap().1);
+        e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn status_post_is_recorded_and_viewed() {
+        let sink = Arc::new(MemSink(Mutex::new(vec![])));
+        let e = SimulatedEngine::new(scripts::linked()).with_sink(sink.clone());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        })
+        .await
+        .expect("conectado");
+        assert!(e.status_audience().await.unwrap().is_some());
+        let post = ponte_wa_adapter::StatusPost::Text {
+            text: "oi".into(),
+            background: 0xFF2F7D4F,
+            font: 0,
+        };
+        assert!(
+            e.post_status("ST1", &post, &[]).await.is_err(),
+            "sem destinatários"
+        );
+        let to = vec![
+            "5500900000001@s.whatsapp.net".to_owned(),
+            "5500900000002@s.whatsapp.net".to_owned(),
+        ];
+        e.post_status("ST1", &post, &to).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let facts = sink.0.lock().unwrap().clone();
+        assert!(facts.iter().any(|f| matches!(f, SyncFact::Message(m) if m.id == "ST1" && m.from_me && m.chat == "status@broadcast")));
+        assert!(
+            facts
+                .iter()
+                .any(|f| matches!(f, SyncFact::GroupReceipt { id, .. } if id == "ST1"))
+        );
+        e.mute_status("5500900000001@s.whatsapp.net", true)
+            .await
+            .unwrap();
+        e.revoke_status("ST1", &to).await.unwrap();
+        let facts = sink.0.lock().unwrap().clone();
+        assert!(
+            facts
+                .iter()
+                .any(|f| matches!(f, SyncFact::StatusMuted { muted: true, .. }))
+        );
+        assert!(
+            facts
+                .iter()
+                .any(|f| matches!(f, SyncFact::Revoked { id, .. } if id == "ST1"))
+        );
         e.stop().await.unwrap();
     }
 

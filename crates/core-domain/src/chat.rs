@@ -170,6 +170,8 @@ pub struct Quote {
     /// A citada é desta conta.
     pub from_me: bool,
     pub preview: Option<String>,
+    /// A citada é um status (resposta a status, I04): vai com `remote_jid = status@broadcast`.
+    pub status: bool,
 }
 
 impl std::fmt::Debug for Quote {
@@ -387,6 +389,22 @@ pub enum SyncFact {
         participant: String,
         status: MessageStatus,
     },
+    /// Status visto (aqui ou em outro aparelho desta conta) (I03).
+    StatusViewed {
+        id: String,
+    },
+    /// Status de uma pessoa silenciados ou não (I08). O mais recente vence.
+    StatusMuted {
+        jid: String,
+        muted: bool,
+        at_ms: i64,
+    },
+    /// Aparência de um status de texto: cor de fundo (0xAARRGGBB) e fonte.
+    StatusStyle {
+        id: String,
+        background: u32,
+        font: i32,
+    },
     /// Pessoas citadas com @ na mensagem `id` (C10).
     Mentions {
         chat: String,
@@ -428,6 +446,9 @@ impl std::fmt::Debug for SyncFact {
             Self::PushName { .. } => "PushName",
             Self::Group(g) => return write!(f, "Group({g:?})"),
             Self::GroupStale { .. } => "GroupStale",
+            Self::StatusViewed { .. } => "StatusViewed",
+            Self::StatusMuted { muted, .. } => return write!(f, "StatusMuted({muted})"),
+            Self::StatusStyle { .. } => "StatusStyle",
             Self::GroupReceipt { status, .. } => return write!(f, "GroupReceipt({status:?})"),
             Self::Mentions { mentions, .. } => return write!(f, "Mentions({})", mentions.len()),
         };

@@ -176,6 +176,7 @@ fn star_and_reply_are_shown() {
         sender: None,
         from_me: false,
         preview: Some("vamos amanhã?".into()),
+        status: false,
     });
     apply(
         &mut c,

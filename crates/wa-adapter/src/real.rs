@@ -873,6 +873,130 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(crate::invite_url(&code))
     }
 
+    async fn status_audience(
+        &self,
+    ) -> Result<Option<ponte_core_domain::status::StatusAudience>, EngineError> {
+        use ponte_core_domain::status::StatusAudience as A;
+        use waproto::whatsapp::sync_action_value::status_privacy_action::StatusDistributionMode as M;
+        let client = self.client().await?;
+        let Some(a) = client.status().audience() else {
+            return Ok(None);
+        };
+        let jids = || {
+            a.user_jid
+                .iter()
+                .map(|j| convert::strip_device(j))
+                .collect()
+        };
+        Ok(Some(match a.mode.and_then(|m| m.as_known()) {
+            Some(M::CONTACTS) => A::Contacts,
+            Some(M::DENY_LIST) => A::Except(jids()),
+            Some(M::ALLOW_LIST) => A::Only(jids()),
+            _ => A::Unsupported,
+        }))
+    }
+
+    async fn post_status(
+        &self,
+        id: &str,
+        post: &crate::StatusPost,
+        recipients: &[String],
+    ) -> Result<(), EngineError> {
+        use whatsapp_rust::features::StatusSendOptions;
+        let client = self.online().await?;
+        let to = status_recipients(recipients)?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let opts = StatusSendOptions::default()
+            .with_privacy(whatsapp_rust::features::StatusPrivacySetting::AllowList)
+            .with_message_id(mid);
+        let status = client.status();
+        let r = match post {
+            crate::StatusPost::Text {
+                text,
+                background,
+                font,
+            } => {
+                let font =
+                    <waproto::whatsapp::message::extended_text_message::FontType as buffa::Enumeration>::from_i32(*font)
+                        .unwrap_or(
+                            waproto::whatsapp::message::extended_text_message::FontType::SYSTEM,
+                        );
+                status.send_text(text, *background, font, &to, opts).await
+            }
+            crate::StatusPost::Media { media, caption } => {
+                let msg = media_message(
+                    &client,
+                    &Jid::status_broadcast(),
+                    media,
+                    caption.as_deref(),
+                    None,
+                );
+                status.send_raw(msg, &to, opts).await
+            }
+        };
+        r.map(|_| ()).map_err(send_error)
+    }
+
+    async fn revoke_status(&self, id: &str, recipients: &[String]) -> Result<(), EngineError> {
+        use whatsapp_rust::features::StatusSendOptions;
+        let client = self.online().await?;
+        let to = status_recipients(recipients)?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        client
+            .status()
+            .revoke(mid, &to, StatusSendOptions::default())
+            .await
+            .map(|_| ())
+            .map_err(send_error)
+    }
+
+    async fn react_status(&self, poster: &str, id: &str, emoji: &str) -> Result<(), EngineError> {
+        use waproto::whatsapp as wa;
+        use whatsapp_rust::features::StatusSendOptions;
+        let client = self.online().await?;
+        let to = status_recipients(&[poster.to_owned()])?;
+        let mut key = wa::MessageKey::default();
+        key.remote_jid = Some(convert::STATUS_CHAT.to_owned());
+        key.from_me = Some(false);
+        key.id = Some(id.to_owned());
+        key.participant = Some(poster.to_owned());
+        let mut reaction = wa::message::ReactionMessage::default();
+        reaction.key = buffa::MessageField::some(key);
+        reaction.text = Some(emoji.to_owned());
+        reaction.sender_timestamp_ms = Some(now_ms());
+        let mut msg = wa::Message::default();
+        msg.reaction_message = buffa::MessageField::some(reaction);
+        client
+            .status()
+            .send_raw(msg, &to, StatusSendOptions::default())
+            .await
+            .map(|_| ())
+            .map_err(send_error)
+    }
+
+    async fn mute_status(&self, jid: &str, muted: bool) -> Result<(), EngineError> {
+        let target: Jid = jid.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        client
+            .chat_actions()
+            .set_user_status_mute(&target, muted)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        let sink = self.sink.clone();
+        let fact = SyncFact::StatusMuted {
+            jid: jid.to_owned(),
+            muted,
+            at_ms: now_ms(),
+        };
+        apply_blocking(sink, vec![fact])
+            .await
+            .map_err(|e| EngineError::Sink(e.to_string()))?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
+    }
+
     async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError> {
         use whatsapp_rust::features::ChatActivity;
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
@@ -981,6 +1105,10 @@ fn quote_context(client: &Client, chat: &Jid, q: &Quote) -> waproto::whatsapp::C
             Some(chat.to_non_ad_string())
         }
     });
+    if q.status {
+        // Resposta a um status (I04): o app de quem postou mostra o status citado.
+        ctx.remote_jid = Some(convert::STATUS_CHAT.to_owned());
+    }
     let mut quoted = wa::Message::default();
     quoted.conversation = q.preview.clone();
     ctx.quoted_message = buffa::MessageField::some(quoted);
@@ -1205,6 +1333,17 @@ async fn info_of(
         return Err(EngineError::Engine("retrato de grupo perdido".into()));
     };
     Ok(info)
+}
+
+/// Destinatários de um status (JIDs de pessoas).
+fn status_recipients(recipients: &[String]) -> Result<Vec<Jid>, EngineError> {
+    if recipients.is_empty() {
+        return Err(EngineError::Rejected("status sem destinatários".into()));
+    }
+    recipients
+        .iter()
+        .map(|r| r.parse().map_err(|_| EngineError::InvalidChat))
+        .collect()
 }
 
 fn group_jid(jid: &str) -> Result<Jid, EngineError> {

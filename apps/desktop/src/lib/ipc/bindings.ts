@@ -116,6 +116,25 @@ export const commands = {
 	joinGroup: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<JoinResult_Serialize>("join_group", { link }, options),
 	/**  Pedidos de entrada do grupo (só administradores). */
 	groupRequests: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<RequestView_Serialize[]>("group_requests", { jid }, options),
+	/**  Status das últimas 24 horas (I01). */
+	statusOverview: (options?: InvokeOptions) => __TAURI_INVOKE<StatusOverview_Serialize>("status_overview", undefined, options),
+	/**  Quem vê meus status, como o celular sincronizou (I06). `None`: ainda não veio do celular. */
+	statusPrivacy: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("status_privacy", undefined, options),
+	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
+	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
+	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */
+	replyStatus: (id: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("reply_status", { id, text }, options),
+	/**  Reagir a um status (I04). */
+	reactStatus: (id: string, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("react_status", { id, emoji }, options),
+	/**  Silenciar ou não os status de uma pessoa (I08). */
+	muteStatus: (jid: string, muted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mute_status", { jid, muted }, options),
+	/**  Publica um status de texto (I05) sobre a cor de fundo escolhida. */
+	postTextStatus: (text: string, background: number, font: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("post_text_status", { text, background, font }, options),
+	/**  Publica uma foto ou vídeo como status (I05), a partir de um arquivo já preparado. */
+	postMediaStatus: (prepared: PreparedMedia, caption: string | null, thumbnail: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("post_media_status", { prepared, caption, thumbnail }, options),
+	/**  Apaga um status meu para todos que o receberam. */
+	deleteStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_status", { id }, options),
+	statusViewers: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusViewers>("status_viewers", { id }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
@@ -589,6 +608,8 @@ export type MessageView_Deserialize = {
 	forwarded: boolean,
 	/**  Pessoas citadas com "@" (C10). */
 	mentions: MentionView[],
+	/**  Autor (em grupos e status). */
+	sender?: string | null,
 };
 
 export type MessageView_Serialize = {
@@ -615,6 +636,8 @@ export type MessageView_Serialize = {
 	forwarded: boolean,
 	/**  Pessoas citadas com "@" (C10). */
 	mentions: MentionView[],
+	/**  Autor (em grupos e status). */
+	sender: string | null,
 };
 
 /**  Um aviso pediu para abrir esta conversa. */
@@ -668,6 +691,8 @@ export type QuotedView_Deserialize = {
 	from_me: boolean,
 	sender_name?: string | null,
 	preview?: string | null,
+	/**  A citada é um status (resposta a status). */
+	status: boolean,
 };
 
 export type QuotedView_Serialize = {
@@ -675,6 +700,8 @@ export type QuotedView_Serialize = {
 	from_me: boolean,
 	sender_name: string | null,
 	preview: string | null,
+	/**  A citada é um status (resposta a status). */
+	status: boolean,
 };
 
 export type ReactionView = {
@@ -738,6 +765,71 @@ export type SearchHit = {
 
 /**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */
 export type SessionWipedEvent = null;
+
+/**  Um status como a interface mostra: a mensagem (texto ou mídia) e o que é só de status. */
+export type StatusItem = StatusItem_Serialize | StatusItem_Deserialize;
+
+/**  Um status como a interface mostra: a mensagem (texto ou mídia) e o que é só de status. */
+export type StatusItem_Deserialize = {
+	message: MessageView_Deserialize,
+	viewed: boolean,
+	/**  Cor de fundo do status de texto (0xAARRGGBB). */
+	background?: number | null,
+	font?: number | null,
+};
+
+/**  Um status como a interface mostra: a mensagem (texto ou mídia) e o que é só de status. */
+export type StatusItem_Serialize = {
+	message: MessageView_Serialize,
+	viewed: boolean,
+	/**  Cor de fundo do status de texto (0xAARRGGBB). */
+	background: number | null,
+	font: number | null,
+};
+
+export type StatusOverview = StatusOverview_Serialize | StatusOverview_Deserialize;
+
+export type StatusOverview_Deserialize = {
+	mine: StatusItem_Deserialize[],
+	/**  Pessoas com status, a mais recente primeiro. */
+	people: StatusPerson_Deserialize[],
+};
+
+export type StatusOverview_Serialize = {
+	mine: StatusItem_Serialize[],
+	/**  Pessoas com status, a mais recente primeiro. */
+	people: StatusPerson_Serialize[],
+};
+
+/**  Os status de uma pessoa, do mais antigo para o mais novo. */
+export type StatusPerson = StatusPerson_Serialize | StatusPerson_Deserialize;
+
+/**  Os status de uma pessoa, do mais antigo para o mais novo. */
+export type StatusPerson_Deserialize = {
+	jid: string,
+	name: string,
+	items: StatusItem_Deserialize[],
+	/**  Todos já vistos (vai para "Vistos"). */
+	all_viewed: boolean,
+	muted: boolean,
+	last_ms: number | null,
+};
+
+/**  Os status de uma pessoa, do mais antigo para o mais novo. */
+export type StatusPerson_Serialize = {
+	jid: string,
+	name: string,
+	items: StatusItem_Serialize[],
+	/**  Todos já vistos (vai para "Vistos"). */
+	all_viewed: boolean,
+	muted: boolean,
+	last_ms: number | null,
+};
+
+/**  Quem viu um status meu (I07). */
+export type StatusViewers = {
+	names: string[],
+};
 
 export type ThemeMode = 
 /**  Segue o tema claro/escuro do Windows. */

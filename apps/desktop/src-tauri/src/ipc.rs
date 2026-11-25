@@ -306,6 +306,7 @@ pub(crate) async fn send_text(
                     sender: t.sender,
                     from_me: t.from_me,
                     preview: t.body.map(|b| b.chars().take(200).collect()),
+                    status: false,
                 }),
             None => None,
         };
@@ -583,6 +584,7 @@ async fn voice_send(
                     sender: t.sender,
                     from_me: t.from_me,
                     preview: t.body.map(|b| b.chars().take(200).collect()),
+                    status: false,
                 }),
             None => None,
         };
@@ -798,6 +800,7 @@ async fn send_media(
                     sender: t.sender,
                     from_me: t.from_me,
                     preview: t.body.map(|b| b.chars().take(200).collect()),
+                    status: false,
                 }),
             None => None,
         };
@@ -1110,6 +1113,16 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::groups::invite_preview,
             crate::groups::join_group,
             crate::groups::group_requests,
+            crate::status::status_overview,
+            crate::status::status_privacy,
+            crate::status::view_status,
+            crate::status::reply_status,
+            crate::status::react_status,
+            crate::status::mute_status,
+            crate::status::post_text_status,
+            crate::status::post_media_status,
+            crate::status::delete_status,
+            crate::status::status_viewers,
             ui_ready
         ])
         .events(tauri_specta::collect_events![
@@ -1189,6 +1202,9 @@ mod tests {
             "invitePreview",
             "joinGroup",
             "groupRequests",
+            "statusOverview",
+            "postTextStatus",
+            "replyStatus",
             "GroupView",
             "Palette",
             "MessageStatus",
