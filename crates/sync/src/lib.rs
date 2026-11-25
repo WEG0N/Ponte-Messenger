@@ -424,8 +424,11 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     .bind::<Text, _>(&m.id)
     .bind::<Integer, _>(i32::from(m.from_me))
     .execute(c)?;
-    // Já apagada para todos: o conteúdo não fica no disco.
-    hide_revoked(c, &m.chat, &m.id)
+    // Já apagada para todos: o conteúdo não fica no disco (verificação barata antes das atualizações).
+    if gone(c, &m.chat, &m.id)? {
+        hide_revoked(c, &m.chat, &m.id)?;
+    }
+    Ok(())
 }
 
 /// A mensagem foi apagada para todos ou só para mim (interações atrasadas são descartadas).
@@ -1141,7 +1144,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts;")?;
     Ok(())
 }
 
@@ -1440,4 +1443,109 @@ pub fn is_pending(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
     .bind::<Text, _>(id)
     .get_result(c)?;
     Ok(r.n > 0)
+}
+
+// ---------------------------------------------------------------- busca (Fase 5c)
+
+/// Mensagem encontrada na busca. `snippet` traz o trecho com os termos entre `\u{1}` e `\u{2}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SearchHit {
+    pub chat: String,
+    pub chat_title: String,
+    pub id: String,
+    pub from_me: bool,
+    pub ts_ms: f64,
+    pub snippet: String,
+}
+
+/// Busca de texto: cada palavra vira um prefixo exigido ("ola mun" acha "Olá, mundo"). `None` se não há termo útil.
+pub fn fts_query(q: &str) -> Option<String> {
+    let terms: Vec<String> = q
+        .split(|c: char| c.is_whitespace() || "\"*^():{}[]-+".contains(c))
+        .filter(|t| t.chars().count() >= 2)
+        .take(8)
+        .map(|t| format!("\"{}\"*", t))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
+/// Busca nas mensagens (C30), ou só numa conversa (C29). Mais recentes primeiro.
+pub fn search_messages(
+    c: &mut SqliteConnection,
+    query: &str,
+    chat: Option<&str>,
+    limit: u32,
+) -> R<Vec<SearchHit>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        chat: String,
+        #[diesel(sql_type = Text)]
+        kind: String,
+        #[diesel(sql_type = Nullable<Text>)]
+        title: Option<String>,
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = BigInt)]
+        from_me: i64,
+        #[diesel(sql_type = BigInt)]
+        ts: i64,
+        #[diesel(sql_type = Text)]
+        snippet: String,
+    }
+    let Some(fq) = fts_query(query) else {
+        return Ok(vec![]);
+    };
+    let rows: Vec<Row> = diesel::sql_query(
+        "SELECT m.chat, ch.kind, COALESCE(ch.name, ct.full_name, ct.first_name, ct.push_name) AS title,
+                m.id, m.from_me, m.ts,
+                snippet(messages_fts, 0, char(1), char(2), '…', 14) AS snippet
+         FROM messages_fts f
+         JOIN message_rowids r ON r.rid = f.rowid
+         JOIN messages m ON m.chat = r.chat AND m.id = r.id AND m.from_me = r.from_me
+         JOIN chats ch ON ch.jid = m.chat
+         LEFT JOIN contacts ct ON ct.jid = m.chat
+         WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR r.chat = ?2)
+         -- O número no índice segue o horário: do mais novo para o mais antigo, sem ordenar tudo.
+         ORDER BY f.rowid DESC LIMIT ?3",
+    )
+    .bind::<Text, _>(&fq)
+    .bind::<Nullable<Text>, _>(chat)
+    .bind::<BigInt, _>(i64::from(limit.min(200)))
+    .load(c)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| SearchHit {
+            chat_title: r
+                .title
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or_else(|| fallback_title(&r.chat, ChatKind::parse(&r.kind))),
+            chat: r.chat,
+            id: r.id,
+            from_me: r.from_me == 1,
+            ts_ms: r.ts as f64,
+            snippet: r.snippet,
+        })
+        .collect())
+}
+
+/// Abre (ou cria) uma conversa sem mensagens, para começar a escrever (B13).
+pub fn touch_chat(c: &mut SqliteConnection, chat: &str, now_ms: i64) -> R<()> {
+    apply(
+        c,
+        &[SyncFact::ChatSeen {
+            chat: chat.to_owned(),
+            name: None,
+            at_ms: now_ms,
+        }],
+    )
+}
+
+/// Resumo de uma conversa pelo identificador (também as arquivadas).
+pub fn chat_summary(c: &mut SqliteConnection, chat: &str) -> R<Option<ChatSummary>> {
+    let rows: Vec<ChatRow> = diesel::sql_query(format!("{CHAT_SELECT} AND c.jid = ?"))
+        .bind::<Text, _>(chat)
+        .load(c)?;
+    Ok(rows.into_iter().next().map(|r| summary(r).0))
 }

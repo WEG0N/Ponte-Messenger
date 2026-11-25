@@ -1,5 +1,4 @@
-// Contatos sincronizados do celular (E01, E02). Abrir só é possível para quem já tem conversa;
-// iniciar conversa nova (B13) depende do envio para quem ainda não tem conversa (etapa 5c).
+// Contatos sincronizados do celular (E01, E02). Clicar abre a conversa, ou começa uma nova (B13).
 import { useEffect, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { commands, events, type ContactView } from "../../lib/ipc/bindings";
@@ -64,18 +63,14 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
             );
             return (
               <div className="px-2">
-                {c.has_chat ? (
-                  <button
-                    type="button"
-                    className="flex h-[60px] w-full items-center gap-3 rounded-xl px-2.5 hover:bg-surface-2"
-                    onClick={() => onOpenChat(c.jid)}
-                    title="Abrir conversa"
-                  >
-                    {body}
-                  </button>
-                ) : (
-                  <div className="flex h-[60px] items-center gap-3 px-2.5">{body}</div>
-                )}
+                <button
+                  type="button"
+                  className="flex h-[60px] w-full items-center gap-3 rounded-xl px-2.5 hover:bg-surface-2"
+                  onClick={() => onOpenChat(c.jid)}
+                  title={c.has_chat ? "Abrir conversa" : "Começar conversa"}
+                >
+                  {body}
+                </button>
               </div>
             );
           }}

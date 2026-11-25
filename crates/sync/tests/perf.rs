@@ -9,7 +9,7 @@ use std::time::Instant;
 use ponte_core_domain::chat::{MessageKind, MessageRecord, SyncFact};
 use ponte_security::MasterKey;
 use ponte_store::AppDb;
-use ponte_sync::{ChatFilter, apply, list_chats, messages};
+use ponte_sync::{ChatFilter, apply, list_chats, messages, search_messages};
 
 const CHATS: u32 = 5_000;
 const PER_CHAT: u32 = 20;
@@ -110,6 +110,16 @@ fn list_5000_chats() {
         "página de {n} mensagens: {:.2} ms",
         t.elapsed().as_secs_f64() * 1e3
     ));
+    // Busca de texto (C29/C30) em 100 mil mensagens: meta < 100 ms.
+    for q in ["conversa 4321", "mensagem número 7"] {
+        search_messages(&mut c, q, None, 50).unwrap();
+        let t = Instant::now();
+        let n = search_messages(&mut c, q, None, 50).unwrap().len();
+        report.push(format!(
+            "busca \"{q}\": {n} resultados em {:.1} ms",
+            t.elapsed().as_secs_f64() * 1e3
+        ));
+    }
     drop(c);
     drop(db);
     let _ = std::fs::remove_dir_all(&dir);

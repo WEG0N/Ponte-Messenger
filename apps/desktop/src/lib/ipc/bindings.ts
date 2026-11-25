@@ -37,6 +37,12 @@ export const commands = {
 	retrySend: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_send", { jid, id }, options),
 	/**  Reagir, editar, apagar ou favoritar uma mensagem (C06–C09, C12). */
 	messageAction: (jid: string, id: string, action: MessageAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("message_action", { jid, id, action }, options),
+	/**  Busca nas mensagens (C30) ou numa conversa (C29). */
+	searchMessages: (query: string, jid: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SearchHit[]>("search_messages", { query, jid }, options),
+	/**  Nova conversa por número (B13): confere se o número tem WhatsApp e abre a conversa. */
+	startChatWithNumber: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary_Serialize>("start_chat_with_number", { phone }, options),
+	/**  Abre uma conversa (por exemplo, a partir de um contato), criando-a se ainda não existir. */
+	openChat: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary_Serialize>("open_chat", { jid }, options),
 	/**
 	 *  Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
 	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
@@ -406,6 +412,16 @@ export type ReactionView = {
 	count: number,
 	/**  Esta conta reagiu com este emoji. */
 	mine: boolean,
+};
+
+/**  Mensagem encontrada na busca. `snippet` traz o trecho com os termos entre `\u{1}` e `\u{2}`. */
+export type SearchHit = {
+	chat: string,
+	chat_title: string,
+	id: string,
+	from_me: boolean,
+	ts_ms: number | null,
+	snippet: string,
 };
 
 /**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */

@@ -2,7 +2,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/app.css";
-import { commands, events, type AppStatus, type ChatList as ChatListData, type ChatSummary, type ConnectionState } from "./lib/ipc/bindings";
+import { commands, events, type AppStatus, type ChatSummary, type ConnectionState } from "./lib/ipc/bindings";
 import { connectionLabel, formatDuration } from "./lib/status";
 import { useAppearance } from "./lib/theme";
 import { Pairing } from "./features/pairing/Pairing";
@@ -210,12 +210,11 @@ function Workspace({
   const offline = status.connection.kind !== "connected";
 
   async function openByJid(jid: string) {
-    const all = (await commands.listChats("all", null)) as ChatListData;
-    const arch = (await commands.listChats("archived", null)) as ChatListData;
-    const found = [...all.chats, ...arch.chats].find((c) => c.jid === jid);
-    if (found) {
-      setOpen(found);
+    try {
+      setOpen((await commands.openChat(jid)) as ChatSummary);
       setPane("chats");
+    } catch {
+      /* conversa indisponível: nada a abrir */
     }
   }
 

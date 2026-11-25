@@ -55,3 +55,10 @@ cd apps\desktop; npm ci; npm test; npx tauri build --no-bundle
 
 Para rodar com o motor simulado (sem conectar ao WhatsApp): `$env:PONTE_ENGINE = 'sim'` antes de abrir o app.
 A interface indica sempre quando o motor é o simulado.
+
+## Licença
+
+Código do Ponte Messenger: [MIT](LICENSE). As dependências mantêm as próprias licenças. Antes de distribuir
+publicamente, veja a ressalva sobre a cadeia criptográfica no [ADR 0010](docs/adr/0010-licenca-mit.md).
+
+O Ponte Messenger é um cliente independente. Não é um produto oficial do WhatsApp nem da Meta.

@@ -84,6 +84,8 @@ pub trait WaEngine: Send + Sync + 'static {
         target: &MsgRef,
         action: &MessageAction,
     ) -> Result<(), EngineError>;
+    /// O número tem WhatsApp? Devolve o JID da conversa (B13). `phone` só com dígitos, com DDI.
+    async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError>;
     /// Confirma a leitura das mensagens recebidas (C13, B05). `sender` é o autor, em grupos.
     async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError>;
     /// Avisa que esta conta está digitando, gravando ou parou (C14).

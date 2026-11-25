@@ -1,7 +1,7 @@
 // Lista de conversas (B01, B07, B03): virtualizada, com busca, filtros, arquivadas e menu de ações.
 import { useCallback, useEffect, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
-import { commands, events, type ChatFilter, type ChatList as Data, type ChatSummary } from "../../lib/ipc/bindings";
+import { commands, events, type ChatFilter, type ChatList as Data, type ChatSummary, type SearchHit } from "../../lib/ipc/bindings";
 import { formatChatTime, isMuted } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { activityLabel, useActivity } from "../../lib/activity";
@@ -97,12 +97,126 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
   );
 }
 
+/** Trecho encontrado, com os termos destacados (marcadores \u0001 … \u0002 vindos do núcleo). */
+function Snippet({ text }: { text: string }) {
+  const parts = text.split(/([\u0001][^\u0002]*[\u0002])/);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith("\u0001") ? (
+          <mark key={i} className="rounded bg-accent-soft px-0.5 font-semibold text-text">
+            {p.slice(1, -1)}
+          </mark>
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[]; hits: SearchHit[] | null; onOpen: (c: ChatSummary) => void; onOpenJid: (jid: string) => void }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+      {chats.length > 0 && <h2 className="m-0 px-2.5 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">Conversas</h2>}
+      {chats.slice(0, 8).map((c) => (
+        <button key={c.jid} type="button" className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2" onClick={() => onOpen(c)}>
+          <Avatar id={c.jid} name={c.title} size={40} group={c.kind === "group"} />
+          <span className="truncate font-medium">{c.title}</span>
+        </button>
+      ))}
+      <h2 className="m-0 px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Mensagens</h2>
+      {hits == null && <p className="m-0 px-2.5 text-sm text-muted">Buscando…</p>}
+      {hits?.length === 0 && <p className="m-0 px-2.5 text-sm text-muted">Nenhuma mensagem encontrada.</p>}
+      {hits?.map((h) => (
+        <button key={`${h.chat}-${h.id}-${h.from_me}`} type="button" className="flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2" onClick={() => onOpenJid(h.chat)}>
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-sm font-medium">{h.chat_title}</span>
+            <span className="shrink-0 text-xs text-muted">{formatChatTime(h.ts_ms)}</span>
+          </span>
+          <span className="line-clamp-2 text-[13px] text-muted">
+            {h.from_me && "Você: "}
+            <Snippet text={h.snippet} />
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function NewChat({ onOpen, onClose }: { onOpen: (c: ChatSummary) => void; onClose: () => void }) {
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function go(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onOpen(await commands.startChatWithNumber(phone));
+      onClose();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="mx-4 mb-2 flex flex-col gap-2 rounded-xl border border-border bg-surface-2 p-3" onSubmit={(e) => void go(e)}>
+      <label htmlFor="new-chat-phone" className="text-sm font-medium">
+        Nova conversa por número
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="new-chat-phone"
+          type="tel"
+          autoFocus
+          placeholder="+55 11 99999-0000"
+          className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+        <button type="submit" disabled={busy || phone.replace(/\D/g, "").length < 10} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-50">
+          {busy ? "Verificando…" : "Conversar"}
+        </button>
+      </div>
+      {error && <p className="m-0 text-xs text-danger">{error}</p>}
+      <p className="m-0 text-xs text-muted">Com DDI e DDD. O Ponte Messenger confere se o número tem WhatsApp.</p>
+    </form>
+  );
+}
+
 export function ChatList({ selected, onOpen }: { selected: string | null; onOpen: (c: ChatSummary) => void }) {
   const [filter, setFilter] = useState<ChatFilter>("all");
   const [query, setQuery] = useState("");
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const [newChat, setNewChat] = useState(false);
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const searching = query.trim().length >= 2;
+
+  // Busca nas mensagens (C30), com um pequeno atraso enquanto digita.
+  useEffect(() => {
+    if (!searching) {
+      setHits(null);
+      return;
+    }
+    setHits(null);
+    const t = window.setTimeout(() => {
+      commands
+        .searchMessages(query.trim(), null)
+        .then((h) => setHits(h as SearchHit[]))
+        .catch((e: unknown) => setError(String(e)));
+    }, 200);
+    return () => window.clearTimeout(t);
+  }, [query, searching]);
+
+  const openJid = (jid: string) =>
+    void commands
+      .openChat(jid)
+      .then((c) => onOpen(c as ChatSummary))
+      .catch((e: unknown) => setError(String(e)));
 
   const load = useCallback(() => {
     commands
@@ -137,13 +251,25 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
             Arquivadas
           </button>
         ) : (
-          <h1 className="m-0 text-xl font-semibold">Conversas</h1>
+          <div className="flex items-center justify-between">
+            <h1 className="m-0 text-xl font-semibold">Conversas</h1>
+            <button
+              type="button"
+              aria-label="Nova conversa"
+              title="Nova conversa"
+              aria-expanded={newChat}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl ${newChat ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+              onClick={() => setNewChat((v) => !v)}
+            >
+              <Icon name="plus" size={20} />
+            </button>
+          </div>
         )}
         <label className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-muted focus-within:ring-2 focus-within:ring-accent/40">
           <Icon name="search" size={17} />
           <input
             type="search"
-            placeholder="Pesquisar conversas"
+            placeholder="Pesquisar conversas e mensagens"
             aria-label="Pesquisar conversas"
             className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"
             value={query}
@@ -178,7 +304,9 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
           </div>
         )}
       </header>
-      {!archived && data && data.archived_count > 0 && (
+      {newChat && <NewChat onOpen={onOpen} onClose={() => setNewChat(false)} />}
+      {searching && <SearchResults chats={data?.chats ?? []} hits={hits} onOpen={onOpen} onOpenJid={openJid} />}
+      {!searching && !archived && data && data.archived_count > 0 && (
         <div className="px-2">
           <button
             type="button"
@@ -194,12 +322,12 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
         </div>
       )}
       {error && <p className="px-4 text-sm text-danger">{error}</p>}
-      {data && data.chats.length === 0 && (
+      {!searching && data && data.chats.length === 0 && (
         <p className="px-6 py-10 text-center text-sm text-muted">
           {query ? "Nenhuma conversa encontrada." : archived ? "Nenhuma conversa arquivada." : "Suas conversas aparecem aqui depois da sincronização."}
         </p>
       )}
-      {data && data.chats.length > 0 && (
+      {!searching && data && data.chats.length > 0 && (
         <Virtuoso
           className="flex-1"
           data={data.chats}

@@ -55,7 +55,7 @@ Interface existente não conta como concluído.
 | B10 | Conversas trancadas | Pasta de conversas trancadas com código secreto | 🔎 | ✅ `LockChatUpdate` (estado) | Desbloqueio com código secreto | K10 | Confirmar comportamento no desktop | ⬜ |
 | B11 | Rascunhos | Texto não enviado preservado por conversa | ✅ | 🧩 | Persistência local | C01 | Rascunho sobrevive a reinício | 🟨 rascunho por conversa, sobrevive a reinício (Fase 5) |
 | B12 | Mensagem para si mesmo | Conversa com o próprio número | ✅ | ✅ | Destaque na lista | C01 | Envio e sync com celular | ⬜ |
-| B13 | Nova conversa | Por contato, número ou grupo | ✅ | ✅ `is_on_whatsapp` | Diálogo de nova conversa | E02 | Número sem WhatsApp → aviso | ⬜ |
+| B13 | Nova conversa | Por contato, número ou grupo | ✅ | ✅ `is_on_whatsapp` | Diálogo de nova conversa | E02 | Número sem WhatsApp → aviso | 🟨 por número (confere se tem WhatsApp) e pelo contato (Fase 5); validação real na Fase 15 |
 
 ## C. Mensagens e interação
 
@@ -89,8 +89,8 @@ Interface existente não conta como concluído.
 | C26 | Mensagens de empresas | Botões, listas, catálogos (exibição) | ⚠️ | ◐ | Renderizadores por tipo; fallback textual | N02 | Nenhuma mensagem "em branco" | ⬜ |
 | C27 | Colar / arrastar e soltar | Colar imagem/arquivo; arrastar do Explorer | ✅ | 🧩 | Handler de drop e clipboard | D | Arquivos múltiplos com prévia | ⬜ |
 | C28 | Emojis | Picker com busca, tons de pele, recentes; substituição `:)` opcional | ✅ | 🧩 | Fonte de emoji própria (Noto/Twemoji, licença livre) | — | Bandeiras e emojis novos renderizam no Windows | ⬜ |
-| C29 | Busca na conversa | Buscar texto; navegar resultados; filtrar por data | ✅ | 🧩 | FTS5 local | store | < 100 ms em 100 000 mensagens | ⬜ |
-| C30 | Busca global | Conversas, contatos, mensagens; filtros (não lidas, fotos, links, documentos…) | ✅ | 🧩 | FTS5 + índices por tipo | C29 | Resultados agrupados, < 150 ms | ⬜ |
+| C29 | Busca na conversa | Buscar texto; navegar resultados; filtrar por data | ✅ | 🧩 | FTS5 local | store | < 100 ms em 100 000 mensagens | 🟨 FTS5 por conversa no núcleo (Fase 5); falta a busca dentro da conversa na interface |
+| C30 | Busca global | Conversas, contatos, mensagens; filtros (não lidas, fotos, links, documentos…) | ✅ | 🧩 | FTS5 + índices por tipo | C29 | Resultados agrupados, < 150 ms | 🟨 busca global em conversas e mensagens, sem acentos, com trecho destacado (Fase 5); faltam filtros por tipo |
 | C31 | Carregar histórico antigo | Rolar para cima carrega mensagens antigas (incluindo pedido ao celular) | ✅ | ✅ (history sync on demand) | Paginação, placeholders | A08 | Rolagem contínua sem saltos | ⬜ |
 | C32 | Respostas rápidas / etiquetas (Business) | Para contas Business | ✅ (conta Business) | ✅ `QuickReplyUpdate`, `Label*` | UI condicional ao tipo de conta | N02 | Testado com conta Business | ⬜ |
 

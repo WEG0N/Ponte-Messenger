@@ -330,6 +330,20 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError> {
+        let phone = normalize_phone(phone)?;
+        let client = self.online().await?;
+        let res = client
+            .contacts()
+            .is_on_whatsapp(&[Jid::pn(phone)])
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        Ok(res
+            .into_iter()
+            .find(|r| r.is_registered)
+            .map(|r| r.pn_jid.unwrap_or(r.jid).to_non_ad_string()))
+    }
+
     async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError> {
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
         let client = self.online().await?;

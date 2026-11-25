@@ -470,6 +470,13 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    /// Simulado: números terminados em 0000 "não têm WhatsApp"; os demais têm.
+    async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError> {
+        let phone = ponte_wa_adapter::normalize_phone(phone)?;
+        self.connected()?;
+        Ok((!phone.ends_with("0000")).then(|| format!("{phone}@s.whatsapp.net")))
+    }
+
     async fn mark_read(&self, chat: &str, _messages: &[ReadMark]) -> Result<(), EngineError> {
         if !chat.contains('@') {
             return Err(EngineError::InvalidChat);

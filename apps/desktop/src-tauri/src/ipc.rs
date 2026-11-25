@@ -312,6 +312,68 @@ async fn send_text(
     Ok(id)
 }
 
+/// Busca nas mensagens (C30) ou numa conversa (C29).
+#[tauri::command]
+#[specta::specta]
+async fn search_messages(
+    core: State<'_, Core>,
+    query: String,
+    jid: Option<String>,
+) -> Result<Vec<ponte_sync::SearchHit>, String> {
+    with_db(&core, move |c| {
+        ponte_sync::search_messages(c, &query, jid.as_deref(), 80)
+    })
+    .await
+}
+
+/// Nova conversa por número (B13): confere se o número tem WhatsApp e abre a conversa.
+#[tauri::command]
+#[specta::specta]
+async fn start_chat_with_number(
+    app: AppHandle,
+    core: State<'_, Core>,
+    phone: String,
+) -> Result<ponte_sync::ChatSummary, String> {
+    let jid = engine(&core)
+        .await?
+        .check_number(&phone)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("este número não tem WhatsApp")?;
+    open_chat_inner(&app, &core, jid).await
+}
+
+/// Abre uma conversa (por exemplo, a partir de um contato), criando-a se ainda não existir.
+#[tauri::command]
+#[specta::specta]
+async fn open_chat(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+) -> Result<ponte_sync::ChatSummary, String> {
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    open_chat_inner(&app, &core, jid).await
+}
+
+async fn open_chat_inner(
+    app: &AppHandle,
+    core: &Core,
+    jid: String,
+) -> Result<ponte_sync::ChatSummary, String> {
+    let summary = with_db(core, move |c| {
+        if ponte_sync::chat_summary(c, &jid)?.is_none() {
+            ponte_sync::touch_chat(c, &jid, now_ms())?;
+        }
+        ponte_sync::chat_summary(c, &jid)
+    })
+    .await?
+    .ok_or("conversa indisponível")?;
+    let _ = ChatsChangedEvent.emit(app);
+    Ok(summary)
+}
+
 /// Prazo do WhatsApp para editar uma mensagem própria.
 pub const EDIT_WINDOW_MS: i64 = 15 * 60 * 1000;
 /// Prazo para apagar para todos (mensagem própria).
@@ -559,6 +621,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             send_text,
             retry_send,
             message_action,
+            search_messages,
+            start_chat_with_number,
+            open_chat,
             mark_chat_read,
             set_activity,
             get_draft,
@@ -619,6 +684,9 @@ mod tests {
             "sendText",
             "retrySend",
             "messageAction",
+            "searchMessages",
+            "startChatWithNumber",
+            "openChat",
             "markChatRead",
             "setActivity",
             "getDraft",

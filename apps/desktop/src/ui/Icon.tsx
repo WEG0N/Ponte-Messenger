@@ -150,6 +150,7 @@ const PATHS = {
     </>
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />
