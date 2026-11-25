@@ -44,6 +44,9 @@ fn photo(id: &str, ts: i64) -> Vec<SyncFact> {
                 duration_secs: None,
                 thumbnail: Some(vec![0xFF, 0xD8, 0xFF]),
                 waveform: None,
+                url: None,
+                sidecar: None,
+                key_timestamp: None,
             },
         },
     ]

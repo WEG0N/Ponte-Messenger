@@ -32,16 +32,20 @@ pub fn backoff_ms(attempts: i64) -> i64 {
 
 /// Laço de envio de um motor. Termina quando o motor é desvinculado ou o canal de eventos fecha.
 /// `wake` acorda o laço na hora (mensagem nova na fila); `changed` avisa a interface que algo mudou.
+/// Onde ficam os arquivos de mídia cifrados e a chave para abri-los (mensagens com mídia).
+pub type MediaStore = Option<(std::path::PathBuf, Arc<ponte_security::MasterKey>)>;
+
 pub async fn run(
     db: AppDb,
     engine: Arc<dyn WaEngine>,
     wake: Arc<Notify>,
     changed: Arc<dyn Fn() + Send + Sync>,
+    media: MediaStore,
 ) {
     let mut rx = engine.subscribe();
     loop {
         if engine.state() == ConnectionState::Connected {
-            drain(&db, &engine, &changed).await;
+            drain(&db, &engine, &changed, &media).await;
         }
         let wait = match blocking(&db, ponte_sync::next_outbox_at).await {
             Ok(Some(at)) => {
@@ -62,7 +66,12 @@ pub async fn run(
 }
 
 /// Envia tudo o que venceu, na ordem em que foi escrito. Para ao perder a conexão.
-async fn drain(db: &AppDb, engine: &Arc<dyn WaEngine>, changed: &Arc<dyn Fn() + Send + Sync>) {
+async fn drain(
+    db: &AppDb,
+    engine: &Arc<dyn WaEngine>,
+    changed: &Arc<dyn Fn() + Send + Sync>,
+    media: &MediaStore,
+) {
     loop {
         let now = now_ms();
         let items = match blocking(db, move |c| ponte_sync::due_outbox(c, now, 50)).await {
@@ -76,9 +85,7 @@ async fn drain(db: &AppDb, engine: &Arc<dyn WaEngine>, changed: &Arc<dyn Fn() + 
         for it in items {
             let attempts = it.attempts + 1;
             let (chat, id) = (it.chat.clone(), it.id.clone());
-            let r = engine
-                .send_text(&it.chat, &it.id, &it.body, it.quote.as_ref())
-                .await;
+            let r = send_one(db, engine, media, &it).await;
             let now = now_ms();
             let step = match r {
                 Ok(()) => Step::Reschedule(now + ACK_WAIT_MS),
@@ -116,6 +123,54 @@ async fn drain(db: &AppDb, engine: &Arc<dyn WaEngine>, changed: &Arc<dyn Fn() + 
             }
         }
     }
+}
+
+/// Envia um item: texto, ou mídia (sobe uma vez só, guarda o resultado e manda a mensagem).
+async fn send_one(
+    db: &AppDb,
+    engine: &Arc<dyn WaEngine>,
+    store: &MediaStore,
+    it: &ponte_sync::OutboxItem,
+) -> Result<(), EngineError> {
+    let (c, i) = (it.chat.clone(), it.id.clone());
+    let media = blocking(db, move |x| ponte_sync::media_ref(x, &c, &i))
+        .await
+        .map_err(EngineError::Sink)?;
+    let caption = Some(it.body.as_str()).filter(|b| !b.trim().is_empty());
+    let Some((mut m, local)) = media else {
+        return engine
+            .send_text(&it.chat, &it.id, &it.body, it.quote.as_ref())
+            .await;
+    };
+    if !m.uploaded() {
+        let (dir, key) = store
+            .clone()
+            .ok_or_else(|| EngineError::Storage("mídia indisponível".into()))?;
+        let file = local.ok_or_else(|| EngineError::Rejected("o arquivo da mídia sumiu".into()))?;
+        let path = dir.join(&file);
+        let src = tokio::task::spawn_blocking(move || {
+            ponte_security::media_file::EncFile::open(&path, &key, &file)
+        })
+        .await
+        .map_err(|e| EngineError::Storage(e.to_string()))?
+        .map_err(|e| EngineError::Rejected(format!("o arquivo da mídia sumiu: {e}")))?;
+        let up = engine.upload_media(m.kind, src, &dir).await?;
+        let (c, i, u) = (it.chat.clone(), it.id.clone(), up.clone());
+        blocking(db, move |x| ponte_sync::set_media_uploaded(x, &c, &i, &u))
+            .await
+            .map_err(EngineError::Sink)?;
+        m.direct_path = up.direct_path;
+        m.media_key = up.media_key;
+        m.file_enc_sha256 = up.file_enc_sha256;
+        m.file_sha256 = up.file_sha256;
+        m.file_length = up.file_length;
+        m.url = up.url;
+        m.sidecar = up.sidecar;
+        m.key_timestamp = up.key_timestamp;
+    }
+    engine
+        .send_media(&it.chat, &it.id, &m, caption, it.quote.as_ref())
+        .await
 }
 
 enum Step {
@@ -218,6 +273,7 @@ mod tests {
             engine.clone() as Arc<dyn WaEngine>,
             wake.clone(),
             Arc::new(|| {}),
+            None,
         ));
         wake.notify_one();
 
@@ -316,6 +372,7 @@ mod tests {
             &db,
             &(engine.clone() as Arc<dyn WaEngine>),
             &(Arc::new(|| {}) as Arc<dyn Fn() + Send + Sync>),
+            &None,
         )
         .await;
         let due = blocking(&db, |c| ponte_sync::due_outbox(c, i64::MAX, 10))
@@ -323,6 +380,100 @@ mod tests {
             .unwrap();
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].attempts, 0, "sem conexão não conta como tentativa");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Mídia: sobe uma vez, guarda o resultado (reenvio não sobe de novo) e manda a mensagem.
+    #[tokio::test]
+    async fn media_is_uploaded_once_and_sent() {
+        use ponte_core_domain::chat::{MediaRef, MessageKind};
+        use std::io::Write;
+        let (dir, db) = temp_db();
+        let key = Arc::new(MasterKey::generate());
+        let engine = Arc::new(
+            SimulatedEngine::new(scripts::linked())
+                .with_sink(Arc::new(DbSink(db.clone())))
+                .with_net(SimNet {
+                    receipts: false,
+                    ack_delay: Duration::from_millis(5),
+                    ..SimNet::default()
+                }),
+        );
+        let mut rx = engine.subscribe();
+        engine.start().await.unwrap();
+        while !matches!(
+            rx.recv().await,
+            Ok(DomainEvent::ConnectionChanged(ConnectionState::Connected))
+        ) {}
+        let media_dir = dir.join("media");
+        std::fs::create_dir_all(&media_dir).unwrap();
+        {
+            let mut f =
+                ponte_security::media_file::EncFile::create(&media_dir.join("f00d"), &key, "f00d")
+                    .unwrap();
+            f.write_all(&vec![42u8; 300_000]).unwrap();
+        }
+        let chat = "5500900000001@s.whatsapp.net";
+        let id = engine.new_message_id().await.unwrap();
+        let id2 = id.clone();
+        blocking(&db, move |c| {
+            ponte_sync::enqueue_media(
+                c,
+                chat,
+                &id2,
+                Some("legenda"),
+                None,
+                MediaRef {
+                    kind: MessageKind::Image,
+                    direct_path: String::new(),
+                    media_key: vec![],
+                    file_enc_sha256: vec![],
+                    file_sha256: vec![],
+                    file_length: 300_000,
+                    mimetype: Some("image/jpeg".into()),
+                    file_name: None,
+                    width: Some(10),
+                    height: Some(10),
+                    duration_secs: None,
+                    thumbnail: None,
+                    waveform: None,
+                    url: None,
+                    sidecar: None,
+                    key_timestamp: None,
+                },
+                "f00d",
+                now_ms(),
+            )
+        })
+        .await
+        .unwrap();
+        let store: MediaStore = Some((media_dir, key));
+        drain(
+            &db,
+            &(engine.clone() as Arc<dyn WaEngine>),
+            &(Arc::new(|| {}) as Arc<dyn Fn() + Send + Sync>),
+            &store,
+        )
+        .await;
+        let id3 = id.clone();
+        let (m, local) = blocking(&db, move |c| ponte_sync::media_ref(c, chat, &id3))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(m.uploaded(), "resultado do upload guardado");
+        assert_eq!(
+            local.as_deref(),
+            Some("f00d"),
+            "o original continua para mostrar aqui"
+        );
+        assert_eq!(engine.received().lock().unwrap().get(&id), Some(&1));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let msgs = blocking(&db, move |c| ponte_sync::messages(c, chat, None, 10))
+            .await
+            .unwrap();
+        assert!(msgs[0].status >= Some(MessageStatus::Sent));
+        assert_eq!(msgs[0].body.as_deref(), Some("legenda"));
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -3332,6 +3332,7 @@ dependencies = [
 name = "ponte-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "diesel",
  "hex",
  "ponte-core-domain",
@@ -3353,6 +3354,7 @@ dependencies = [
  "tauri-specta",
  "tokio",
  "tracing",
+ "windows",
 ]
 
 [[package]]

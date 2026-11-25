@@ -1,0 +1,186 @@
+// Prévia antes de enviar (D01, D03, D05): mostra os arquivos escolhidos, gera miniatura e dimensões na interface
+// (canvas) e envia pela fila de saída. A legenda vai na primeira mídia.
+import { useEffect, useState } from "react";
+import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
+import { formatSize } from "../../lib/format";
+import { Icon } from "../../ui/Icon";
+
+type Meta = { thumbnail: string | null; width: number | null; height: number | null; duration: number | null };
+
+const THUMB = 96;
+
+function drawThumb(src: CanvasImageSource, w: number, h: number): string | null {
+  if (!w || !h) return null;
+  const k = Math.min(1, THUMB / Math.max(w, h));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  try {
+    return c.toDataURL("image/jpeg", 0.6);
+  } catch {
+    return null;
+  }
+}
+
+/** Lê dimensões, duração e miniatura do arquivo preparado (servido cifrado pelo núcleo). */
+export function readMeta(p: PreparedMedia): Promise<Meta> {
+  const none: Meta = { thumbnail: null, width: null, height: null, duration: null };
+  return new Promise((resolve) => {
+    if (p.kind === "image") {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () =>
+        resolve({ thumbnail: drawThumb(img, img.naturalWidth, img.naturalHeight), width: img.naturalWidth, height: img.naturalHeight, duration: null });
+      img.onerror = () => resolve(none);
+      img.src = p.url;
+    } else if (p.kind === "video" || p.kind === "audio") {
+      const v = document.createElement(p.kind === "video" ? "video" : "audio") as HTMLVideoElement;
+      v.crossOrigin = "anonymous";
+      v.muted = true;
+      v.preload = "metadata";
+      const done = (thumb: string | null) =>
+        resolve({
+          thumbnail: thumb,
+          width: p.kind === "video" ? v.videoWidth || null : null,
+          height: p.kind === "video" ? v.videoHeight || null : null,
+          duration: Number.isFinite(v.duration) ? Math.round(v.duration) : null,
+        });
+      v.onloadedmetadata = () => {
+        if (p.kind !== "video") return done(null);
+        v.currentTime = Math.min(0.5, (v.duration || 1) / 2);
+      };
+      v.onseeked = () => done(drawThumb(v, v.videoWidth, v.videoHeight));
+      v.onerror = () => resolve(none);
+      v.src = p.url;
+    } else {
+      resolve(none);
+    }
+  });
+}
+
+export function AttachmentDialog({
+  chat,
+  items,
+  replyTo,
+  onClose,
+  onSent,
+}: {
+  chat: string;
+  items: PreparedMedia[];
+  replyTo: MessageView | null;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const [caption, setCaption] = useState("");
+  const [current, setCurrent] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const p = items[current]!;
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !busy && cancel();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  });
+
+  function cancel() {
+    for (const it of items) void commands.discardPrepared(it.file).catch(() => {});
+    onClose();
+  }
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const [i, it] of items.entries()) {
+        const m = await readMeta(it);
+        await commands.sendMedia(
+          chat,
+          it,
+          i === 0 && caption.trim() ? caption.trim() : null,
+          i === 0 ? (replyTo?.id ?? null) : null,
+          m.thumbnail,
+          m.width,
+          m.height,
+          m.duration,
+        );
+      }
+      onSent();
+      onClose();
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div role="dialog" aria-label="Enviar arquivos" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+      <div className="flex max-h-full w-full max-w-xl flex-col gap-4 rounded-2xl bg-surface p-5 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <h2 className="m-0 text-lg font-semibold">{items.length > 1 ? `Enviar ${items.length} arquivos` : "Enviar arquivo"}</h2>
+          <button type="button" aria-label="Cancelar" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2" onClick={cancel} disabled={busy}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <div className="flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl bg-chat">
+          {p.kind === "image" ? (
+            <img src={p.url} alt="" className="max-h-[50vh] max-w-full object-contain" />
+          ) : p.kind === "video" ? (
+            <video src={p.url} controls className="max-h-[50vh] max-w-full" />
+          ) : p.kind === "audio" ? (
+            <audio src={p.url} controls />
+          ) : (
+            <div className="flex items-center gap-3 rounded-xl bg-surface p-4">
+              <span className="flex h-12 w-10 items-center justify-center rounded-md bg-accent text-[10px] font-bold text-on-accent">
+                {(p.name.split(".").pop() ?? "ARQ").slice(0, 5).toUpperCase()}
+              </span>
+              <span>
+                <span className="block font-medium">{p.name}</span>
+                <span className="block text-sm text-muted">{formatSize(p.size)}</span>
+              </span>
+            </div>
+          )}
+        </div>
+        {items.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto">
+            {items.map((it, i) => (
+              <button
+                key={it.file}
+                type="button"
+                className={`shrink-0 rounded-lg border px-2 py-1 text-xs ${i === current ? "border-accent bg-accent-soft" : "border-border"}`}
+                onClick={() => setCurrent(i)}
+              >
+                {it.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex items-end gap-2">
+          <input
+            type="text"
+            autoFocus
+            placeholder="Legenda (opcional)"
+            aria-label="Legenda"
+            className="flex-1 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm outline-none focus:border-accent"
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && !busy && void send()}
+          />
+          <button
+            type="button"
+            aria-label="Enviar"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong disabled:opacity-50"
+            disabled={busy}
+            onClick={() => void send()}
+          >
+            {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="send" size={18} />}
+          </button>
+        </div>
+        {error && <p className="m-0 text-sm text-danger">{error}</p>}
+      </div>
+    </div>
+  );
+}

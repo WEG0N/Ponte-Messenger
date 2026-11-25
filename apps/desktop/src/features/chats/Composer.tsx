@@ -1,7 +1,9 @@
 // Compositor (C01, B11, C14): Enter envia, Shift+Enter quebra a linha. O rascunho fica salvo por conversa; enquanto
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
 import { useEffect, useRef, useState } from "react";
-import { commands, type MessageView } from "../../lib/ipc/bindings";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
+import { AttachmentDialog } from "./AttachmentDialog";
 import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 
@@ -32,6 +34,34 @@ export function Composer({
   const lastTyping = useRef(0);
   const idleTimer = useRef<number | undefined>(undefined);
   const latest = useRef("");
+  const [attachments, setAttachments] = useState<PreparedMedia[] | null>(null);
+  const [preparing, setPreparing] = useState(false);
+
+  async function attach(paths: string[]) {
+    if (paths.length === 0) return;
+    setPreparing(true);
+    setError(null);
+    try {
+      const prepared: PreparedMedia[] = [];
+      for (const p of paths.slice(0, 30)) prepared.push(await commands.prepareMedia(p));
+      setAttachments(prepared);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  // Arrastar e soltar arquivos do Explorador na conversa.
+  useEffect(() => {
+    const un = getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type === "drop" && !editing) void attach(e.payload.paths);
+    });
+    return () => {
+      void un.then((f) => f());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat, editing]);
 
   // Rascunho salvo.
   useEffect(() => {
@@ -152,7 +182,33 @@ export function Composer({
           </button>
         </div>
       )}
+      {attachments && (
+        <AttachmentDialog
+          chat={chat}
+          items={attachments}
+          replyTo={replyTo}
+          onClose={() => setAttachments(null)}
+          onSent={() => onSent?.()}
+        />
+      )}
       <div className="flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
+        {!editing && (
+          <button
+            type="button"
+            aria-label="Anexar arquivos"
+            title="Anexar arquivos (ou arraste para a conversa)"
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50"
+            disabled={preparing}
+            onClick={() =>
+              void commands
+                .pickFiles()
+                .then((p) => attach(p))
+                .catch((e: unknown) => setError(String(e)))
+            }
+          >
+            {preparing ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="attach" size={20} />}
+          </button>
+        )}
         <textarea
           ref={ref}
           rows={1}

@@ -128,6 +128,8 @@ async fn serve(
             .header("Content-Type", mime)
             .header("Accept-Ranges", "bytes")
             .header("Cache-Control", "no-store")
+            // A interface gera a miniatura em canvas: precisa ler a imagem/vídeo sem "contaminar" o canvas.
+            .header("Access-Control-Allow-Origin", "http://tauri.localhost")
             .header("Content-Length", n.to_string());
         if status == StatusCode::PARTIAL_CONTENT {
             b = b.header("Content-Range", format!("bytes {start}-{end}/{len}"));
@@ -224,6 +226,152 @@ pub async fn sweep_trash(core: &Core) {
             }
         }
         Err(e) => tracing::debug!(erro = %e, "lixeira de mídia indisponível"),
+    }
+}
+
+/// Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, specta::Type)]
+pub struct PreparedMedia {
+    pub file: String,
+    pub url: String,
+    pub kind: ponte_core_domain::chat::MessageKind,
+    pub mimetype: String,
+    pub name: String,
+    pub size: f64,
+}
+
+/// Limite de tamanho do WhatsApp para arquivos (2 GB).
+pub const MAX_SEND: u64 = 2 * 1024 * 1024 * 1024;
+
+/// Tipo de mensagem e de conteúdo pela extensão. Formatos que o celular talvez não toque vão como documento.
+pub fn classify_path(path: &Path) -> (ponte_core_domain::chat::MessageKind, &'static str) {
+    use ponte_core_domain::chat::MessageKind as K;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" => (K::Image, "image/jpeg"),
+        "png" => (K::Image, "image/png"),
+        "webp" => (K::Image, "image/webp"),
+        "mp4" | "m4v" => (K::Video, "video/mp4"),
+        "mp3" => (K::Audio, "audio/mpeg"),
+        "ogg" | "opus" => (K::Audio, "audio/ogg; codecs=opus"),
+        "m4a" | "aac" => (K::Audio, "audio/mp4"),
+        "pdf" => (K::Document, "application/pdf"),
+        "gif" => (K::Document, "image/gif"),
+        "txt" => (K::Document, "text/plain"),
+        "zip" => (K::Document, "application/zip"),
+        "docx" => (
+            K::Document,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        "xlsx" => (
+            K::Document,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        "pptx" => (
+            K::Document,
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+        _ => (K::Document, "application/octet-stream"),
+    }
+}
+
+/// Copia o arquivo escolhido para a pasta de mídia, cifrado, em fluxo (memória constante).
+pub fn prepare(
+    path: &Path,
+    dir: &Path,
+    key: &ponte_security::MasterKey,
+) -> Result<PreparedMedia, String> {
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
+    if !meta.is_file() {
+        return Err("escolha um arquivo".into());
+    }
+    if meta.len() == 0 {
+        return Err("o arquivo está vazio".into());
+    }
+    if meta.len() > MAX_SEND {
+        return Err("o arquivo passa do limite de 2 GB".into());
+    }
+    let (kind, mime) = classify_path(path);
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = hex::encode(rand::random::<[u8; 16]>());
+    let dest = dir.join(&file);
+    let copy = || -> std::io::Result<u64> {
+        let mut src = std::io::BufReader::with_capacity(256 * 1024, std::fs::File::open(path)?);
+        let mut enc =
+            std::io::BufWriter::with_capacity(256 * 1024, EncFile::create(&dest, key, &file)?);
+        let n = std::io::copy(&mut src, &mut enc)?;
+        enc.into_inner().map_err(|e| e.into_error())?.sync()?;
+        Ok(n)
+    };
+    let n = copy().map_err(|e| {
+        let _ = std::fs::remove_file(&dest);
+        e.to_string()
+    })?;
+    Ok(PreparedMedia {
+        url: url_for(&file),
+        file,
+        kind,
+        mimetype: mime.to_owned(),
+        name: path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        size: n as f64,
+    })
+}
+
+/// Seletor de arquivos nativo do Windows (vários de uma vez). Lista vazia = cancelado.
+#[cfg(windows)]
+pub fn pick_files_blocking(owner: Option<isize>) -> Result<Vec<String>, String> {
+    use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
+        CoInitializeEx, CoTaskMemFree, CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog,
+        IFileOpenDialog, SIGDN_FILESYSPATH,
+    };
+    use windows::core::{HRESULT, w};
+    let s = |e: windows::core::Error| e.to_string();
+    // SAFETY: chamadas COM numa thread própria (inicializada como STA aqui e finalizada no fim); os ponteiros
+    // devolvidos pelo diálogo são liberados com CoTaskMemFree.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        let result = (|| {
+            let dlg: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).map_err(s)?;
+            let opts = dlg.GetOptions().map_err(s)?;
+            dlg.SetOptions(opts | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
+                .map_err(s)?;
+            let _ = dlg.SetTitle(w!("Anexar arquivos"));
+            let hwnd = owner.map(|h| HWND(h as *mut core::ffi::c_void));
+            if let Err(e) = dlg.Show(hwnd) {
+                if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
+                    return Ok(vec![]);
+                }
+                return Err(e.to_string());
+            }
+            let items = dlg.GetResults().map_err(s)?;
+            let mut out = vec![];
+            for i in 0..items.GetCount().map_err(s)? {
+                let p = items
+                    .GetItemAt(i)
+                    .map_err(s)?
+                    .GetDisplayName(SIGDN_FILESYSPATH)
+                    .map_err(s)?;
+                out.push(p.to_string().map_err(|e| e.to_string())?);
+                CoTaskMemFree(Some(p.0 as *const core::ffi::c_void));
+            }
+            Ok(out)
+        })();
+        CoUninitialize();
+        result
     }
 }
 

@@ -47,6 +47,14 @@ export const commands = {
 	mediaUrl: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("media_url", { jid, id }, options),
 	/**  Salva uma cópia (decifrada) em Downloads e mostra no Explorador (D05). Devolve o caminho. */
 	saveMedia: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_media", { jid, id }, options),
+	/**  Escolher arquivos para anexar (seletor do Windows). */
+	pickFiles: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("pick_files", undefined, options),
+	/**  Prepara um arquivo para enviar: cópia cifrada na pasta de mídia, tipo e prévia (D01, D03, D05). */
+	prepareMedia: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media", { path }, options),
+	/**  Descarta um arquivo preparado e não enviado. */
+	discardPrepared: (file: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_prepared", { file }, options),
+	/**  Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface. */
+	sendMedia: (jid: string, prepared: PreparedMedia, caption: string | null, replyTo: string | null, thumbnail: string | null, width: number | null, height: number | null, durationSecs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_media", { jid, prepared, caption, replyTo, thumbnail, width, height, durationSecs }, options),
 	/**
 	 *  Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
 	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
@@ -431,6 +439,16 @@ export type PairingQrExhaustedEvent = null;
 export type Palette = 
 /**  Padrão. */
 "salvia" | "floresta" | "esmeralda";
+
+/**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */
+export type PreparedMedia = {
+	file: string,
+	url: string,
+	kind: MessageKind,
+	mimetype: string,
+	name: string,
+	size: number | null,
+};
 
 export type QuotedView = QuotedView_Serialize | QuotedView_Deserialize;
 

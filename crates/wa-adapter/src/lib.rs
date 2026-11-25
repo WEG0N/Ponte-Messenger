@@ -85,6 +85,23 @@ pub trait WaEngine: Send + Sync + 'static {
         target: &MsgRef,
         action: &MessageAction,
     ) -> Result<(), EngineError>;
+    /// Sobe ao servidor a mídia do arquivo cifrado `source` (cifragem do WhatsApp em fluxo, com um temporário em
+    /// `scratch`; memória constante mesmo para arquivos de 2 GB). Devolve a descrição para mandar a mensagem.
+    async fn upload_media(
+        &self,
+        kind: ponte_core_domain::chat::MessageKind,
+        source: EncFile,
+        scratch: &std::path::Path,
+    ) -> Result<MediaRef, EngineError>;
+    /// Envia a mensagem de mídia já no servidor, com o id dado (fila de saída, como o texto).
+    async fn send_media(
+        &self,
+        chat: &str,
+        id: &str,
+        media: &MediaRef,
+        caption: Option<&str>,
+        quote: Option<&Quote>,
+    ) -> Result<(), EngineError>;
     /// Baixa a mídia direto para o arquivo cifrado `dest` (nunca fica aberta no disco) e o devolve.
     async fn download_media(&self, media: &MediaRef, dest: EncFile)
     -> Result<EncFile, EngineError>;

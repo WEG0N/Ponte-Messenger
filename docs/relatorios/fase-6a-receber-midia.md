@@ -51,3 +51,30 @@ a gravação de voz e o critério de 2 GB sem +50 MB de RAM no envio ficam para 
 - Mídia expirada no servidor (pedir de novo ao celular, D16), regras de download automático por tipo e limite de
   cache ficam para a 6b.
 - Fotos de perfil (E03) ficam para a 6b.
+
+## Etapa 6b — Enviar mídia (25/11/2026)
+
+- **Escolha dos arquivos.** Botão de anexar (seletor nativo do Windows, vários de uma vez) ou arrastar e soltar do
+  Explorador na conversa. A prévia antes de enviar mostra imagem, vídeo, áudio ou documento, com legenda (enviada na
+  primeira mídia) e resposta opcional.
+- **Preparo.** O arquivo escolhido é copiado para a pasta de mídia já cifrado, em fluxo (memória constante). A
+  interface gera a miniatura (96 px, JPEG), as dimensões e a duração a partir dessa cópia, pelo `media://`.
+- **Fila de saída.** A mensagem fica pendente com a mídia e entra na mesma fila do texto. Na fila, a mídia é cifrada
+  pelo WhatsApp em fluxo para um temporário e enviada em partes (`upload_stream`), com memória constante mesmo para 2 GB.
+  O resultado do upload é guardado, então um reenvio (ACK perdido, queda) manda a mesma mídia sem subir de novo.
+- **Tipos.** JPEG, PNG e WebP saem como imagem; MP4 como vídeo; MP3, OGG e M4A como áudio; o resto como documento,
+  até 2 GB. Vídeos em outros formatos (MOV, MKV…) vão como documento até existir a transcodificação para H.264/AAC.
+- **Teste:** envio de mídia de ponta a ponta no motor simulado (sobe uma vez, guarda o resultado, envia e fica como
+  enviada, com a legenda).
+
+**Pendente na Fase 6:**
+
+- gravar mensagem de voz (OGG/Opus) e marcar como reproduzida;
+- fotos de perfil (E03);
+- pedir de novo ao celular mídia expirada no servidor (D16);
+- transcodificação de vídeo;
+- álbuns;
+- colar imagem da área de transferência;
+- medir a memória enviando um arquivo de 2 GB real (o caminho é em fluxo, mas a medição em conta real fica para a
+  Fase 15).
+

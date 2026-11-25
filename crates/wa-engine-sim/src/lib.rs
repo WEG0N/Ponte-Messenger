@@ -470,6 +470,49 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    /// Simulado: não sobe nada; devolve uma descrição fictícia com o tamanho do arquivo.
+    async fn upload_media(
+        &self,
+        kind: ponte_core_domain::chat::MessageKind,
+        source: ponte_security::media_file::EncFile,
+        _scratch: &std::path::Path,
+    ) -> Result<ponte_core_domain::chat::MediaRef, EngineError> {
+        self.connected()?;
+        let len = source
+            .len()
+            .map_err(|e| EngineError::Storage(e.to_string()))?;
+        Ok(ponte_core_domain::chat::MediaRef {
+            kind,
+            direct_path: format!("/simulado/{}", now_ms()),
+            media_key: vec![7; 32],
+            file_enc_sha256: vec![8; 32],
+            file_sha256: vec![9; 32],
+            file_length: len,
+            mimetype: None,
+            file_name: None,
+            width: None,
+            height: None,
+            duration_secs: None,
+            thumbnail: None,
+            waveform: None,
+            url: None,
+            sidecar: None,
+            key_timestamp: None,
+        })
+    }
+
+    /// Simulado: segue o mesmo caminho do texto (ACK e recibos simulados).
+    async fn send_media(
+        &self,
+        chat: &str,
+        id: &str,
+        _media: &ponte_core_domain::chat::MediaRef,
+        caption: Option<&str>,
+        quote: Option<&Quote>,
+    ) -> Result<(), EngineError> {
+        self.send_text(chat, id, caption.unwrap_or(""), quote).await
+    }
+
     async fn download_media(
         &self,
         _media: &ponte_core_domain::chat::MediaRef,

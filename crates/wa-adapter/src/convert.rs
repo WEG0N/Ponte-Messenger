@@ -157,6 +157,9 @@ pub(crate) fn media_of(msg: &wa::Message) -> Option<MediaRef> {
                 .clone()
                 .filter(|t| !t.is_empty() && t.len() <= 64 * 1024),
             waveform: wave,
+            url: None,
+            sidecar: None,
+            key_timestamp: None,
         })
     }
     if let Some(m) = b.image_message.as_option() {

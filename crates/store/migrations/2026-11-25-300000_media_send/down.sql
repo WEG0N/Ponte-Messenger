@@ -1,0 +1,3 @@
+ALTER TABLE media DROP COLUMN key_ts;
+ALTER TABLE media DROP COLUMN sidecar;
+ALTER TABLE media DROP COLUMN url;

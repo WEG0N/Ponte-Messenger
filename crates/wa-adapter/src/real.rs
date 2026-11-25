@@ -331,6 +331,102 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn upload_media(
+        &self,
+        kind: MessageKind,
+        mut source: EncFile,
+        scratch: &std::path::Path,
+    ) -> Result<MediaRef, EngineError> {
+        use std::io::{Seek, Write};
+        let client = self.online().await?;
+        let ty = Dl::media_type(kind);
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = scratch.join(format!("{}-{}-{n}.up", std::process::id(), now_ms()));
+        let t2 = tmp.clone();
+        // Cifragem do WhatsApp em fluxo: lê o original decifrando aos poucos e grava o cifrado num temporário.
+        let info = tokio::task::spawn_blocking(move || -> Result<_, EngineError> {
+            let io = |e: std::io::Error| EngineError::Storage(e.to_string());
+            source.seek(std::io::SeekFrom::Start(0)).map_err(io)?;
+            let mut w = std::io::BufWriter::new(std::fs::File::create(&t2).map_err(io)?);
+            let info = wacore::upload::encrypt_media_streaming(&mut source, &mut w, ty)
+                .map_err(|e| EngineError::Engine(e.to_string()))?;
+            w.flush().map_err(io)?;
+            Ok(info)
+        })
+        .await
+        .map_err(|e| EngineError::Engine(e.to_string()))?;
+        let info = match info {
+            Ok(i) => i,
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+        };
+        let len = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
+        let res = client
+            .upload_stream(
+                FileSource {
+                    path: tmp.clone(),
+                    len,
+                },
+                info,
+                ty,
+            )
+            .await;
+        let _ = std::fs::remove_file(&tmp);
+        let r = res.map_err(|e| EngineError::Engine(e.to_string()))?;
+        Ok(MediaRef {
+            kind,
+            direct_path: r.direct_path,
+            media_key: r.media_key.to_vec(),
+            file_enc_sha256: r.file_enc_sha256.to_vec(),
+            file_sha256: r.file_sha256.to_vec(),
+            file_length: r.file_length,
+            mimetype: None,
+            file_name: None,
+            width: None,
+            height: None,
+            duration_secs: None,
+            thumbnail: None,
+            waveform: None,
+            url: Some(r.url),
+            sidecar: r.streaming_sidecar,
+            key_timestamp: Some(r.media_key_timestamp),
+        })
+    }
+
+    async fn send_media(
+        &self,
+        chat: &str,
+        id: &str,
+        media: &MediaRef,
+        caption: Option<&str>,
+        quote: Option<&Quote>,
+    ) -> Result<(), EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let msg = media_message(&client, &jid, media, caption, quote);
+        self.inflight
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.to_owned(), chat.to_owned());
+        let req = whatsapp_rust::SendRequest::new(&jid, msg)
+            .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
+        match client.send(req).await {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                self.inflight
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .remove(id);
+                Err(send_error(e))
+            }
+        }
+    }
+
     async fn download_media(
         &self,
         media: &MediaRef,
@@ -446,8 +542,14 @@ impl whatsapp_rust::download::Downloadable for Dl<'_> {
         Some(self.0.file_length)
     }
     fn app_info(&self) -> wacore::download::MediaType {
+        Self::media_type(self.0.kind)
+    }
+}
+
+impl Dl<'_> {
+    fn media_type(kind: MessageKind) -> wacore::download::MediaType {
         use wacore::download::MediaType as T;
-        match self.0.kind {
+        match kind {
             MessageKind::Image => T::Image,
             MessageKind::Video => T::Video,
             MessageKind::Audio | MessageKind::VoiceNote => T::Audio,
@@ -455,6 +557,134 @@ impl whatsapp_rust::download::Downloadable for Dl<'_> {
             _ => T::Document,
         }
     }
+}
+
+/// Arquivo temporário (já cifrado pelo WhatsApp) como origem do upload em partes.
+struct FileSource {
+    path: std::path::PathBuf,
+    len: u64,
+}
+
+impl wacore::upload::UploadSource for FileSource {
+    fn len(&self) -> u64 {
+        self.len
+    }
+    fn reader_from(&self, offset: u64) -> std::io::Result<Box<dyn std::io::Read + Send>> {
+        use std::io::Seek;
+        let mut f = std::fs::File::open(&self.path)?;
+        f.seek(std::io::SeekFrom::Start(offset))?;
+        Ok(Box::new(std::io::BufReader::new(f)))
+    }
+}
+
+/// Citação (resposta) no formato do protocolo.
+fn quote_context(client: &Client, chat: &Jid, q: &Quote) -> waproto::whatsapp::ContextInfo {
+    use waproto::whatsapp as wa;
+    let mut ctx = wa::ContextInfo::default();
+    ctx.stanza_id = Some(q.id.clone());
+    ctx.participant = q.sender.clone().or_else(|| {
+        if q.from_me {
+            client.pn().map(|j| j.to_non_ad_string())
+        } else {
+            Some(chat.to_non_ad_string())
+        }
+    });
+    let mut quoted = wa::Message::default();
+    quoted.conversation = q.preview.clone();
+    ctx.quoted_message = buffa::MessageField::some(quoted);
+    ctx
+}
+
+/// Mensagem de imagem, vídeo, áudio/voz ou documento a partir da descrição do upload.
+fn media_message(
+    client: &Client,
+    chat: &Jid,
+    m: &MediaRef,
+    caption: Option<&str>,
+    quote: Option<&Quote>,
+) -> waproto::whatsapp::Message {
+    use buffa::MessageField;
+    use waproto::whatsapp as wa;
+    let ctx = || {
+        quote
+            .map(|q| MessageField::some(quote_context(client, chat, q)))
+            .unwrap_or_default()
+    };
+    let caption = caption.map(str::to_owned).filter(|c| !c.trim().is_empty());
+    let mut out = wa::Message::default();
+    match m.kind {
+        MessageKind::Image => {
+            let mut x = wa::message::ImageMessage::default();
+            x.url = m.url.clone();
+            x.direct_path = Some(m.direct_path.clone());
+            x.media_key = Some(m.media_key.clone());
+            x.file_enc_sha256 = Some(m.file_enc_sha256.clone());
+            x.file_sha256 = Some(m.file_sha256.clone());
+            x.file_length = Some(m.file_length);
+            x.mimetype = m.mimetype.clone();
+            x.width = m.width;
+            x.height = m.height;
+            x.jpeg_thumbnail = m.thumbnail.clone();
+            x.media_key_timestamp = m.key_timestamp;
+            x.caption = caption;
+            x.context_info = ctx();
+            out.image_message = MessageField::some(x);
+        }
+        MessageKind::Video => {
+            let mut x = wa::message::VideoMessage::default();
+            x.url = m.url.clone();
+            x.direct_path = Some(m.direct_path.clone());
+            x.media_key = Some(m.media_key.clone());
+            x.file_enc_sha256 = Some(m.file_enc_sha256.clone());
+            x.file_sha256 = Some(m.file_sha256.clone());
+            x.file_length = Some(m.file_length);
+            x.mimetype = m.mimetype.clone();
+            x.width = m.width;
+            x.height = m.height;
+            x.seconds = m.duration_secs;
+            x.jpeg_thumbnail = m.thumbnail.clone();
+            x.streaming_sidecar = m.sidecar.clone();
+            x.media_key_timestamp = m.key_timestamp;
+            x.caption = caption;
+            x.context_info = ctx();
+            out.video_message = MessageField::some(x);
+        }
+        MessageKind::Audio | MessageKind::VoiceNote => {
+            let mut x = wa::message::AudioMessage::default();
+            x.url = m.url.clone();
+            x.direct_path = Some(m.direct_path.clone());
+            x.media_key = Some(m.media_key.clone());
+            x.file_enc_sha256 = Some(m.file_enc_sha256.clone());
+            x.file_sha256 = Some(m.file_sha256.clone());
+            x.file_length = Some(m.file_length);
+            x.mimetype = m.mimetype.clone();
+            x.seconds = m.duration_secs;
+            x.ptt = Some(m.kind == MessageKind::VoiceNote);
+            x.waveform = m.waveform.clone();
+            x.streaming_sidecar = m.sidecar.clone();
+            x.media_key_timestamp = m.key_timestamp;
+            x.context_info = ctx();
+            out.audio_message = MessageField::some(x);
+        }
+        _ => {
+            let mut x = wa::message::DocumentMessage::default();
+            x.url = m.url.clone();
+            x.direct_path = Some(m.direct_path.clone());
+            x.media_key = Some(m.media_key.clone());
+            x.file_enc_sha256 = Some(m.file_enc_sha256.clone());
+            x.file_sha256 = Some(m.file_sha256.clone());
+            x.file_length = Some(m.file_length);
+            x.mimetype = m.mimetype.clone();
+            x.file_name = m.file_name.clone();
+            x.title = m.file_name.clone();
+            x.jpeg_thumbnail = m.thumbnail.clone();
+            x.media_key_timestamp = m.key_timestamp;
+            x.caption = caption;
+            x.context_info = ctx();
+            out.document_message = MessageField::some(x);
+        }
+    }
+    out
 }
 
 /// O arquivo cifrado como destino do download (a biblioteca grava, reposiciona e trunca).

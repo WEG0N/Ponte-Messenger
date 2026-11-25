@@ -138,8 +138,8 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             }
             diesel::sql_query(
                 "INSERT OR IGNORE INTO media (chat, id, kind, direct_path, media_key, enc_sha, sha, length,
-                     mimetype, file_name, width, height, duration, thumb, waveform)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     mimetype, file_name, width, height, duration, thumb, waveform, url, sidecar, key_ts)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind::<Text, _>(chat)
             .bind::<Text, _>(id)
@@ -156,6 +156,9 @@ fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<Nullable<BigInt>, _>(media.duration_secs.map(i64::from))
             .bind::<Nullable<Binary>, _>(media.thumbnail.as_deref())
             .bind::<Nullable<Binary>, _>(media.waveform.as_deref())
+            .bind::<Nullable<Text>, _>(media.url.as_deref())
+            .bind::<Nullable<Binary>, _>(media.sidecar.as_deref())
+            .bind::<Nullable<BigInt>, _>(media.key_timestamp)
             .execute(c)?;
         }
         SyncFact::Reaction {
@@ -1648,7 +1651,7 @@ pub fn chat_summary(c: &mut SqliteConnection, chat: &str) -> R<Option<ChatSummar
 
 // ---------------------------------------------------------------- mídia (Fase 6)
 
-/// Descrição para baixar a mídia da mensagem e o arquivo local, se já baixado.
+/// Descrição completa da mídia da mensagem e o arquivo local, se já baixado (ou, no envio, o original cifrado).
 pub fn media_ref(
     c: &mut SqliteConnection,
     chat: &str,
@@ -1672,17 +1675,35 @@ pub fn media_ref(
         mimetype: Option<String>,
         #[diesel(sql_type = Nullable<Text>)]
         file_name: Option<String>,
+        #[diesel(sql_type = Nullable<BigInt>)]
+        width: Option<i64>,
+        #[diesel(sql_type = Nullable<BigInt>)]
+        height: Option<i64>,
+        #[diesel(sql_type = Nullable<BigInt>)]
+        duration: Option<i64>,
+        #[diesel(sql_type = Nullable<Binary>)]
+        thumb: Option<Vec<u8>>,
+        #[diesel(sql_type = Nullable<Binary>)]
+        waveform: Option<Vec<u8>>,
+        #[diesel(sql_type = Nullable<Text>)]
+        url: Option<String>,
+        #[diesel(sql_type = Nullable<Binary>)]
+        sidecar: Option<Vec<u8>>,
+        #[diesel(sql_type = Nullable<BigInt>)]
+        key_ts: Option<i64>,
         #[diesel(sql_type = Nullable<Text>)]
         local_file: Option<String>,
     }
     let r: Option<Row> = diesel::sql_query(
-        "SELECT kind, direct_path, media_key, enc_sha, sha, length, mimetype, file_name, local_file
+        "SELECT kind, direct_path, media_key, enc_sha, sha, length, mimetype, file_name, width, height, duration,
+                thumb, waveform, url, sidecar, key_ts, local_file
          FROM media WHERE chat = ? AND id = ?",
     )
     .bind::<Text, _>(chat)
     .bind::<Text, _>(id)
     .get_result(c)
     .optional()?;
+    let u = |v: Option<i64>| v.and_then(|x| u32::try_from(x).ok());
     Ok(r.map(|r| {
         (
             MediaRef {
@@ -1694,11 +1715,14 @@ pub fn media_ref(
                 file_length: u64::try_from(r.length).unwrap_or(0),
                 mimetype: r.mimetype,
                 file_name: r.file_name,
-                width: None,
-                height: None,
-                duration_secs: None,
-                thumbnail: None,
-                waveform: None,
+                width: u(r.width),
+                height: u(r.height),
+                duration_secs: u(r.duration),
+                thumbnail: r.thumb,
+                waveform: r.waveform,
+                url: r.url,
+                sidecar: r.sidecar,
+                key_timestamp: r.key_ts,
             },
             r.local_file,
         )
@@ -1749,4 +1773,84 @@ pub fn take_media_trash(c: &mut SqliteConnection) -> R<Vec<String>> {
         }
         Ok(rows.into_iter().map(|r| r.file).collect())
     })
+}
+
+/// Mídia a enviar (D01, D03, D05): grava a mensagem pendente, a mídia (o original já cifrado em `local_file`) e o
+/// item da fila de saída, numa transação. O upload acontece na fila, uma vez só.
+#[allow(clippy::too_many_arguments)]
+pub fn enqueue_media(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+    caption: Option<&str>,
+    quote: Option<Quote>,
+    media: MediaRef,
+    local_file: &str,
+    now_ms: i64,
+) -> R<()> {
+    c.immediate_transaction(|c| {
+        apply_one(
+            c,
+            &SyncFact::Message(MessageRecord {
+                chat: chat.to_owned(),
+                id: id.to_owned(),
+                sender: None,
+                from_me: true,
+                ts_ms: now_ms,
+                kind: media.kind,
+                text: caption.map(str::to_owned).filter(|t| !t.trim().is_empty()),
+                quoted: quote,
+            }),
+        )?;
+        apply_one(
+            c,
+            &SyncFact::Media {
+                chat: chat.to_owned(),
+                id: id.to_owned(),
+                media,
+            },
+        )?;
+        diesel::sql_query("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
+            .bind::<Text, _>(local_file)
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .execute(c)?;
+        apply_one(
+            c,
+            &SyncFact::Status {
+                chat: chat.to_owned(),
+                id: id.to_owned(),
+                status: MessageStatus::Pending,
+            },
+        )?;
+        diesel::sql_query(
+            "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at) VALUES (?, ?, ?, 0, 0)",
+        )
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .bind::<BigInt, _>(now_ms)
+        .execute(c)?;
+        Ok::<_, SyncError>(())
+    })
+}
+
+/// Guarda o resultado do upload: um reenvio (ACK perdido, queda) manda a mesma mídia sem subir de novo.
+pub fn set_media_uploaded(c: &mut SqliteConnection, chat: &str, id: &str, up: &MediaRef) -> R<()> {
+    diesel::sql_query(
+        "UPDATE media SET direct_path = ?, media_key = ?, enc_sha = ?, sha = ?, length = ?, url = ?, sidecar = ?,
+                key_ts = ?
+         WHERE chat = ? AND id = ?",
+    )
+    .bind::<Text, _>(&up.direct_path)
+    .bind::<Binary, _>(&up.media_key)
+    .bind::<Binary, _>(&up.file_enc_sha256)
+    .bind::<Binary, _>(&up.file_sha256)
+    .bind::<BigInt, _>(i64::try_from(up.file_length).unwrap_or(i64::MAX))
+    .bind::<Nullable<Text>, _>(up.url.as_deref())
+    .bind::<Nullable<Binary>, _>(up.sidecar.as_deref())
+    .bind::<Nullable<BigInt>, _>(up.key_timestamp)
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .execute(c)?;
+    Ok(())
 }

@@ -215,8 +215,20 @@ async fn start_outbox(app: &AppHandle, engine: Arc<dyn WaEngine>) {
     let changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
         let _ = ChatsChangedEvent.emit(&h);
     });
-    let task =
-        tauri::async_runtime::spawn(outbox::run(db, engine, core.outbox_wake.clone(), changed));
+    let media = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .map(|k| (media::media_dir(&core), k));
+    let task = tauri::async_runtime::spawn(outbox::run(
+        db,
+        engine,
+        core.outbox_wake.clone(),
+        changed,
+        media,
+    ));
     if let Some(old) = core
         .outbox_task
         .lock()

@@ -424,6 +424,138 @@ async fn save_media(
     Ok(out.display().to_string())
 }
 
+/// Escolher arquivos para anexar (seletor do Windows).
+#[tauri::command]
+#[specta::specta]
+async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
+    use tauri::Manager;
+    let owner = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize);
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::spawn(move || crate::media::pick_files_blocking(owner))
+            .join()
+            .map_err(|_| "o seletor de arquivos falhou".to_owned())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Prepara um arquivo para enviar: cópia cifrada na pasta de mídia, tipo e prévia (D01, D03, D05).
+#[tauri::command]
+#[specta::specta]
+async fn prepare_media(
+    core: State<'_, Core>,
+    path: String,
+) -> Result<crate::media::PreparedMedia, String> {
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave indisponível")?;
+    let dir = crate::media::media_dir(&core);
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::media::prepare(std::path::Path::new(&path), &dir, &key)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Descarta um arquivo preparado e não enviado.
+#[tauri::command]
+#[specta::specta]
+async fn discard_prepared(core: State<'_, Core>, file: String) -> Result<(), String> {
+    if !crate::media::valid_file_name(&file) {
+        return Err("arquivo inválido".into());
+    }
+    let f = file.clone();
+    if with_db(&core, move |c| ponte_sync::media_file_mime(c, &f))
+        .await?
+        .is_none()
+    {
+        let _ = std::fs::remove_file(crate::media::media_dir(&core).join(file));
+    }
+    Ok(())
+}
+
+/// Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface.
+#[tauri::command]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+async fn send_media(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    prepared: crate::media::PreparedMedia,
+    caption: Option<String>,
+    reply_to: Option<String>,
+    thumbnail: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    duration_secs: Option<u32>,
+) -> Result<String, String> {
+    use base64::Engine as _;
+    if !crate::media::valid_file_name(&prepared.file)
+        || !crate::media::media_dir(&core).join(&prepared.file).exists()
+    {
+        return Err("o arquivo preparado não existe mais".into());
+    }
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    let thumb = thumbnail
+        .as_deref()
+        .map(|t| t.trim_start_matches("data:image/jpeg;base64,"))
+        .and_then(|t| base64::engine::general_purpose::STANDARD.decode(t).ok())
+        .filter(|t| t.len() <= 64 * 1024);
+    let id = engine(&core)
+        .await?
+        .new_message_id()
+        .await
+        .map_err(|e| e.to_string())?;
+    let (j, i) = (jid.clone(), id.clone());
+    let media = ponte_core_domain::chat::MediaRef {
+        kind: prepared.kind,
+        direct_path: String::new(),
+        media_key: vec![],
+        file_enc_sha256: vec![],
+        file_sha256: vec![],
+        file_length: prepared.size as u64,
+        mimetype: Some(prepared.mimetype),
+        file_name: Some(prepared.name),
+        width,
+        height,
+        duration_secs,
+        thumbnail: thumb,
+        waveform: None,
+        url: None,
+        sidecar: None,
+        key_timestamp: None,
+    };
+    let file = prepared.file;
+    with_db(&core, move |c| {
+        let quote = match reply_to {
+            Some(rid) => ponte_sync::message_target(c, &j, &rid)?
+                .filter(|t| !t.revoked)
+                .map(|t| Quote {
+                    id: t.id,
+                    sender: t.sender,
+                    from_me: t.from_me,
+                    preview: t.body.map(|b| b.chars().take(200).collect()),
+                }),
+            None => None,
+        };
+        ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())
+    })
+    .await?;
+    core.outbox_wake.notify_one();
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(id)
+}
+
 /// Prazo do WhatsApp para editar uma mensagem própria.
 pub const EDIT_WINDOW_MS: i64 = 15 * 60 * 1000;
 /// Prazo para apagar para todos (mensagem própria).
@@ -676,6 +808,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             open_chat,
             media_url,
             save_media,
+            pick_files,
+            prepare_media,
+            discard_prepared,
+            send_media,
             mark_chat_read,
             set_activity,
             get_draft,
@@ -741,6 +877,8 @@ mod tests {
             "openChat",
             "mediaUrl",
             "saveMedia",
+            "prepareMedia",
+            "sendMedia",
             "markChatRead",
             "setActivity",
             "getDraft",

@@ -138,6 +138,18 @@ pub struct MediaRef {
     pub thumbnail: Option<Vec<u8>>,
     /// Forma de onda da mensagem de voz (64 amostras, 0–100).
     pub waveform: Option<Vec<u8>>,
+    /// URL no servidor (mídia enviada por esta conta).
+    pub url: Option<String>,
+    /// Tabela para reprodução progressiva de vídeo e áudio enviados.
+    pub sidecar: Option<Vec<u8>>,
+    pub key_timestamp: Option<i64>,
+}
+
+impl MediaRef {
+    /// Já está no servidor (recebida, ou enviada e com upload concluído).
+    pub fn uploaded(&self) -> bool {
+        !self.direct_path.is_empty() && !self.media_key.is_empty()
+    }
 }
 
 impl std::fmt::Debug for MediaRef {
