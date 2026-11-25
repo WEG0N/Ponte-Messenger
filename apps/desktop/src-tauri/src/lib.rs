@@ -467,6 +467,10 @@ pub(crate) fn open_window(app: &AppHandle) {
         .title("Ponte Messenger")
         .inner_size(1100.0, 760.0)
         .min_inner_size(420.0, 520.0)
+        // Barra de título própria, na cor do tema (a interface desenha arrastar e os botões); a sombra e o
+        // redimensionamento pelas bordas continuam do Windows.
+        .decorations(false)
+        .shadow(true)
         .on_page_load(|_w, p| {
             let fase = match p.event() {
                 tauri::webview::PageLoadEvent::Started => "página iniciada",

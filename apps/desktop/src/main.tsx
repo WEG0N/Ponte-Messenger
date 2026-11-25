@@ -12,6 +12,7 @@ import { Contacts } from "./features/chats/Contacts";
 import { AppearancePicker, Settings } from "./features/settings/Settings";
 import { BrandMark } from "./ui/Brand";
 import { Icon, type IconName } from "./ui/Icon";
+import { TitleBar } from "./ui/TitleBar";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -302,7 +303,7 @@ function Workspace({
   );
 }
 
-function App() {
+function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const appearance = useAppearance();
@@ -332,6 +333,10 @@ function App() {
       void b.then((f) => f());
     };
   }, []);
+
+  const inWorkspace =
+    !!status && chosen === true && ["connected", "connecting", "disconnected"].includes(status.connection.kind);
+  useEffect(() => onWorkspace(inWorkspace), [inWorkspace, onWorkspace]);
 
   if (error)
     return (
@@ -363,8 +368,21 @@ function App() {
   );
 }
 
+/** Janela inteira: barra de título própria em cima e o app embaixo. */
+function Root() {
+  const [workspace, setWorkspace] = useState(false);
+  return (
+    <div className="flex h-full flex-col">
+      <TitleBar workspace={workspace} />
+      <div className="min-h-0 flex-1">
+        <App onWorkspace={setWorkspace} />
+      </div>
+    </div>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );

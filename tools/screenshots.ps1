@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Capturas de tela para revisão visual: abre o Ponte com o motor simulado (conversas fictícias) em cada
   paleta e tema, abre a primeira conversa e salva a janela em PNG.
@@ -27,6 +27,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
 }
 '@
@@ -53,6 +54,12 @@ foreach ($look in $Looks) {
     [W]::SetWindowPos($h, [IntPtr]::Zero, 60, 40, [int]($Width * $scale), [int]($Height * $scale), 0x0040) | Out-Null
     [W]::SetForegroundWindow($h) | Out-Null
     Start-Sleep -Seconds 4   # sincronização simulada e 1ª pintura
+    # Segurança: só clica e fotografa se o Ponte Messenger estiver mesmo em primeiro plano. Se o Windows não deixou
+    # (o usuário está usando outro programa), não toca em nada nem fotografa a tela de outro app.
+    if ([W]::GetForegroundWindow() -ne $h) {
+      Write-Warning "a janela do Ponte Messenger não está em primeiro plano ($look); captura cancelada"
+      continue
+    }
 
     # Clica na primeira conversa: barra de ícones (68 px) + meio da lista; abaixo do aviso do motor simulado,
     # do cabeçalho da lista e da linha "Arquivadas".
