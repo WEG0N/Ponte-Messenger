@@ -68,12 +68,12 @@ Interface existente não conta como concluído.
 | C05 | Encaminhar | Para várias conversas; rótulo "Encaminhada"/"Encaminhada com frequência" | ✅ | ✅ | Diálogo multi-seleção, limite oficial de destinos | C01 | Encaminhamento de mídia sem novo download | 🟨 encaminhar texto e mídia (sem subir de novo) para até 5 conversas, rótulo "Encaminhada" (Fase 6e); falta "encaminhada com frequência" |
 | C06 | Editar mensagem | Dentro do prazo oficial (~15 min); rótulo "Editada" | ✅ | ✅ | Bloquear fora do prazo | C01 | Edição aparece no celular; recebidas atualizam no lugar | 🟨 editar em 15 min, "Editada" (Fase 5); validação real na Fase 15 |
 | C07 | Apagar para mim | Remove localmente e sincroniza | ✅ | ✅ | — | B06 | Sincroniza | 🟨 apagar para mim, não volta pelo histórico (Fase 5) |
-| C08 | Apagar para todos | Dentro do prazo; admin apaga em grupo | ✅ | ✅ (revoke) | "Mensagem apagada" | F04 | Prazo e permissão respeitados | 🟨 apagar para todos em 2 dias, conteúdo sai do disco (Fase 5); admin em grupo na Fase 8 |
+| C08 | Apagar para todos | Dentro do prazo; admin apaga em grupo | ✅ | ✅ (revoke) | "Mensagem apagada" | F04 | Prazo e permissão respeitados | 🟨 apagar para todos em 2 dias, conteúdo sai do disco (Fase 5); admin apaga a de outros em grupo (Fase 8) |
 | C09 | Reações | Reagir, trocar, remover; ver quem reagiu | ✅ | ✅ | Picker rápido + completo | C30 | Reação chega antes da mensagem original → aplicada depois | 🟨 reagir, trocar, remover, contagem (Fase 5); falta "quem reagiu" e picker completo |
-| C10 | Menções | `@contato` em grupos; destaque e notificação | ✅ | ✅ | Autocompletar no compositor | F09 | Menção notifica mesmo com grupo silenciado (comportamento oficial) | ⬜ |
+| C10 | Menções | `@contato` em grupos; destaque e notificação | ✅ | ✅ | Autocompletar no compositor | F09 | Menção notifica mesmo com grupo silenciado (comportamento oficial) | 🟨 "@" sugere participantes, envio com a lista de citados, "@Nome" destacado, aviso mesmo com grupo silenciado (Fase 8) |
 | C11 | Fixar mensagem | 24 h / 7 dias / 30 dias; barra de fixadas | ✅ | ✅ | Barra no topo da conversa | C01 | Expiração correta; permissões de grupo | ⬜ |
 | C12 | Mensagens favoritas | Marcar estrela; tela de favoritas | ✅ | ✅ `StarUpdate` | Tela global e por conversa | store | Sincroniza | 🟨 favoritar/desfavoritar sincronizado (Fase 5); falta a tela de favoritas |
-| C13 | Recibos | Enviado ✓, entregue ✓✓, lido (azul), reproduzido; "Dados da mensagem" com lido por em grupos | ✅ | ✅ (read/delivery/played) | Tela de dados da mensagem | K04 | Estados corretos em 1:1 e grupo | 🟨 relógio/✓/✓✓/lida em 1:1 (Fase 5); grupo e "Dados da mensagem" na Fase 8 |
+| C13 | Recibos | Enviado ✓, entregue ✓✓, lido (azul), reproduzido; "Dados da mensagem" com lido por em grupos | ✅ | ✅ (read/delivery/played) | Tela de dados da mensagem | K04 | Estados corretos em 1:1 e grupo | 🟨 relógio/✓/✓✓/lida em 1:1 (Fase 5); em grupo, agregado por participante e "Dados da mensagem" (Fase 8) |
 | C14 | Digitando / gravando | Indicadores enviados e recebidos | ✅ | ✅ `ChatPresence` | Debounce de envio | C01 | Some após inatividade | 🟨 digitando/gravando enviado e recebido (Fase 5) |
 | C15 | Mensagens temporárias | 24 h / 7 d / 90 d por conversa; padrão global | ✅ | ✅ `DisappearingModeChanged` | Expiração local agendada | K08 | Mensagem some no prazo; mídia apagada | ⬜ |
 | C16 | Visualização única | Oficial: no desktop **não abre** (mostra aviso para abrir no celular) | ⚠️ 🔎 | ✅ (recebe) | Placeholder fiel ao oficial; nunca persistir o conteúdo | D | Conteúdo nunca gravado em disco | ⬜ |
@@ -81,7 +81,7 @@ Interface existente não conta como concluído.
 | C18 | Eventos | Criar evento em grupo, confirmar presença | 🔎 | ? | Depende de suporte na lib | F | Confirmar oficial e lib | ⬜ |
 | C19 | Prévia de links | Gerar ao enviar; exibir ao receber; respeitar "desativar prévias" | ✅ | ◐ (envio de metadados) | Fetch HTTP no Rust com limites (tamanho, timeout, sem cookies) | K09 | Não faz requisição quando desativado | ⬜ |
 | C20 | Mensagens indecifráveis | "Aguardando esta mensagem" + recuperação automática | ✅ | ✅ `UndecryptableMessage` + retry | Substituir placeholder quando chegar | S | Placeholder resolvido após retry | ⬜ |
-| C21 | Mensagens de sistema | Grupo criado, membro entrou, código de segurança mudou, número mudou | ✅ | ✅ `GroupUpdate`, `IdentityChange`, `ContactNumberChanged` | Renderização na linha do tempo | F10 | Todos os tipos mapeados | ⬜ |
+| C21 | Mensagens de sistema | Grupo criado, membro entrou, código de segurança mudou, número mudou | ✅ | ✅ `GroupUpdate`, `IdentityChange`, `ContactNumberChanged` | Renderização na linha do tempo | F10 | Todos os tipos mapeados | 🟨 mudanças de grupo (histórico e ao vivo) como linhas de sistema (Fase 8); código de segurança e número mudou pendentes |
 | C22 | Seleção múltipla | Selecionar várias para apagar/encaminhar/favoritar/copiar | ✅ | 🧩 | Modo de seleção | C05–C12 | — | ⬜ |
 | C23 | Tradução de mensagens | Tradução no dispositivo | 🔎 | ❌ | Se existir no oficial: modelo local | — | Confirmar oficial | ⬜ |
 | C24 | Contato (vCard) | Enviar/receber contatos; "conversar"/"adicionar" | ✅ | ✅ | Seletor de contatos | E01 | vCard válido no celular | ⬜ |
@@ -134,16 +134,16 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| F01 | Criar grupo | Nome, foto, participantes, mensagens temporárias | ✅ | ✅ | Assistente de criação | E01 | Grupo aparece no celular | ⬜ |
-| F02 | Editar nome, descrição, foto | Respeitando permissão "editar dados" | ✅ | ✅ | — | F05 | Sem permissão → ação desativada com motivo | ⬜ |
-| F03 | Adicionar/remover participantes | Respeitando privacidade de quem é adicionado (convite quando bloqueado) | ✅ | ✅ | Fluxo de convite quando a privacidade impede | K05 | Erros de privacidade tratados | ⬜ |
-| F04 | Administradores | Promover/rebaixar | ✅ | ✅ | — | F03 | — | ⬜ |
-| F05 | Configurações do grupo | Editar dados, enviar mensagens, adicionar membros, aprovar novos membros | ✅ | ✅ | — | F04 | Sincroniza | ⬜ |
-| F06 | Link de convite | Gerar, copiar, revogar, QR; entrar por link | ✅ | ? (não confirmado na doc lida) | — | F01 | Entrar por link funciona | ⬜ |
-| F07 | Pedidos de entrada | Aprovar/recusar | ✅ | ? | — | F05 | — | ⬜ |
-| F08 | Sair / apagar grupo | Sair, sair em silêncio (se oficial), apagar | ✅ | ✅ | — | — | — | ⬜ |
-| F09 | Participantes | Lista, busca, papéis, "online agora" | ✅ | ✅ `GroupUpdate`, presença | Lista virtualizada (até 1 024 membros) | E | Grupo de 1 000 membros abre < 300 ms | ⬜ |
-| F10 | Histórico de alterações | Mensagens de sistema de mudanças | ✅ | ✅ `GroupUpdate` | — | C21 | — | ⬜ |
+| F01 | Criar grupo | Nome, foto, participantes, mensagens temporárias | ✅ | ✅ | Assistente de criação | E01 | Grupo aparece no celular | 🟨 nome e participantes, recusas por privacidade (Fase 8); foto e mensagens temporárias pendentes |
+| F02 | Editar nome, descrição, foto | Respeitando permissão "editar dados" | ✅ | ✅ | — | F05 | Sem permissão → ação desativada com motivo | 🟨 nome e descrição com a trava respeitada no núcleo (Fase 8); foto na Fase 9 |
+| F03 | Adicionar/remover participantes | Respeitando privacidade de quem é adicionado (convite quando bloqueado) | ✅ | ✅ | Fluxo de convite quando a privacidade impede | K05 | Erros de privacidade tratados | 🟨 adicionar (até 20) e remover; recusa por privacidade com motivo e sugestão de convite (Fase 8) |
+| F04 | Administradores | Promover/rebaixar | ✅ | ✅ | — | F03 | — | 🟨 promover e rebaixar; criador protegido (Fase 8) |
+| F05 | Configurações do grupo | Editar dados, enviar mensagens, adicionar membros, aprovar novos membros | ✅ | ✅ | — | F04 | Sincroniza | 🟨 editar dados, enviar mensagens e aprovar novos membros (Fase 8); "quem adiciona" pendente |
+| F06 | Link de convite | Gerar, copiar, revogar, QR; entrar por link | ✅ | ✅ (`get_invite_link`, `join_with_invite_code`, `get_invite_info`) | — | F01 | Entrar por link funciona | 🟨 ver, copiar e revogar o link; entrar por link com prévia (Fase 8); QR pendente |
+| F07 | Pedidos de entrada | Aprovar/recusar | ✅ | ✅ (`get/approve/reject_membership_requests`) | — | F05 | — | 🟨 pedido aguardando aprovação; admin aprova/recusa (Fase 8) |
+| F08 | Sair / apagar grupo | Sair, sair em silêncio (se oficial), apagar | ✅ | ✅ | — | — | — | 🟨 sair com confirmação; o compositor avisa que não participa mais (Fase 8) |
+| F09 | Participantes | Lista, busca, papéis, "online agora" | ✅ | ✅ `GroupUpdate`, presença | Lista virtualizada (até 1 024 membros) | E | Grupo de 1 000 membros abre < 300 ms | 🟨 lista com papéis e busca, guardada cifrada e atualizada por aviso; 1 024 participantes abrem em 6,5 ms (Fase 8); "online agora" pendente |
+| F10 | Histórico de alterações | Mensagens de sistema de mudanças | ✅ | ✅ `GroupUpdate` | — | C21 | — | 🟨 linhas de sistema com os nomes atuais (Fase 8) |
 | F11 | Etiquetas de membro | Rótulos de membro no grupo | 🔎 | ? | — | F09 | Confirmar | ⬜ |
 
 ## G. Comunidades

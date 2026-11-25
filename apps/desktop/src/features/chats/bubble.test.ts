@@ -18,9 +18,19 @@ const base: MessageView = {
   revoked: false,
   starred: false,
   forwarded: false,
+  mentions: [],
 };
 
 describe("ações da mensagem", () => {
+  it("admin do grupo apaga para todos a mensagem de outra pessoa; dados da mensagem só nas próprias em grupo", () => {
+    const theirs = { ...base, from_me: false, status: null };
+    expect(availableActions(theirs, 1_000_000, { group: true, groupAdmin: true }).revoke).toBe(true);
+    expect(availableActions(theirs, 1_000_000, { group: true }).revoke).toBe(false);
+    expect(availableActions(base, 1_000_000, { group: true }).info).toBe(true);
+    expect(availableActions(base, 1_000_000).info).toBe(false);
+    expect(availableActions(theirs, 1_000_000, { group: true }).info).toBe(false);
+  });
+
   it("editar só nos 15 minutos, apagar para todos só em 2 dias, e só as próprias", () => {
     expect(availableActions(base, 1_000_000 + 60_000).edit).toBe(true);
     expect(availableActions(base, 1_000_000 + 16 * 60_000).edit).toBe(false);

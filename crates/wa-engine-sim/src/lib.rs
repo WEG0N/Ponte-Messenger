@@ -12,10 +12,11 @@ use async_trait::async_trait;
 use ponte_core_domain::chat::{
     Activity, ChatAction, MessageAction, MessageStatus, Quote, SyncFact,
 };
+use ponte_core_domain::group::{GroupAction, GroupInfo, GroupMember, GroupRole};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
 use ponte_wa_adapter::{
-    EngineError, MsgRef, ReadMark, SyncSink, WaEngine, fact_for_message_action, facts_for_action,
-    now_ms,
+    EngineError, MemberRefused, MsgRef, ReadMark, SyncSink, WaEngine, fact_for_message_action,
+    facts_for_action, now_ms,
 };
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
@@ -114,6 +115,57 @@ pub mod scripts {
 /// Dados sintéticos de desenvolvimento (fictícios; números da faixa reservada 5500900000xxx).
 pub mod synthetic {
     use ponte_core_domain::chat::{MessageKind, MessageRecord, Mute, SyncFact};
+    use ponte_core_domain::group::{GroupInfo, GroupMember, GroupRole};
+
+    /// Esta conta no motor simulado.
+    pub const ME: &str = "5500900000999@s.whatsapp.net";
+
+    /// Grupo fictício para um JID `@g.us`: cinco participantes da faixa reservada e esta conta, que é
+    /// administradora nos grupos de número par (para a interface mostrar os dois casos).
+    pub fn group(jid: &str) -> GroupInfo {
+        let n: u64 = jid
+            .split('@')
+            .next()
+            .and_then(|u| u.get(u.len().saturating_sub(5)..))
+            .and_then(|t| t.parse().ok())
+            .unwrap_or(0);
+        let mut members: Vec<GroupMember> = (0..5u64)
+            .map(|k| GroupMember {
+                jid: format!("5500900000{:03}@s.whatsapp.net", (n + k * 7) % 900),
+                role: if k == 0 {
+                    GroupRole::SuperAdmin
+                } else if k == 1 {
+                    GroupRole::Admin
+                } else {
+                    GroupRole::Member
+                },
+                me: false,
+            })
+            .collect();
+        members.push(GroupMember {
+            jid: ME.into(),
+            role: if n.is_multiple_of(2) {
+                GroupRole::Admin
+            } else {
+                GroupRole::Member
+            },
+            me: true,
+        });
+        GroupInfo {
+            jid: jid.to_owned(),
+            subject: Some(format!("Grupo de teste {n}")),
+            description: Some("Grupo fictício do motor simulado.".into()),
+            description_id: Some("SIMDESC".into()),
+            creator: Some(members[0].jid.clone()),
+            created_ms: Some(1_760_000_000_000),
+            locked: false,
+            announce: false,
+            approval: false,
+            all_can_add: false,
+            members,
+            fetched_ms: 0,
+        }
+    }
 
     const NAMES: [&str; 10] = [
         "Ana Teste",
@@ -205,6 +257,11 @@ pub mod synthetic {
     }
 }
 
+/// Quem pede para entrar nos grupos simulados com aprovação ligada (número fictício da faixa reservada).
+const SIM_REQUESTER: &str = "5500900000777@s.whatsapp.net";
+/// Grupo dos convites simulados.
+const SIM_INVITE_GROUP: &str = "120363888000000001@g.us";
+
 /// Rede simulada para o envio: falhas de envio e confirmações perdidas, com sorteio determinístico.
 #[derive(Clone, Copy, Debug)]
 pub struct SimNet {
@@ -245,6 +302,10 @@ pub struct SimulatedEngine {
     rng: AtomicU64,
     ids: AtomicU64,
     received: Received,
+    /// Grupos fictícios (criados sob demanda a partir do JID; as ações de grupo os alteram).
+    groups: Arc<Mutex<HashMap<String, GroupInfo>>>,
+    /// Pedidos de entrada pendentes por grupo (aparecem ao ligar a aprovação de novos participantes).
+    requests: Arc<Mutex<HashMap<String, Vec<String>>>>,
 }
 
 impl SimulatedEngine {
@@ -260,7 +321,22 @@ impl SimulatedEngine {
             rng: AtomicU64::new(SimNet::default().seed),
             ids: AtomicU64::new(0),
             received: Received::default(),
+            groups: Arc::default(),
+            requests: Arc::default(),
         }
+    }
+
+    /// Participantes do grupo simulado, sem esta conta.
+    fn others(&self, chat: &str) -> Vec<String> {
+        let mut groups = self.groups.lock().unwrap_or_else(|p| p.into_inner());
+        groups
+            .entry(chat.to_owned())
+            .or_insert_with(|| synthetic::group(chat))
+            .members
+            .iter()
+            .filter(|m| !m.me)
+            .map(|m| m.jid.clone())
+            .collect()
     }
 
     /// Configura a rede simulada do envio.
@@ -466,6 +542,12 @@ impl WaEngine for SimulatedEngine {
             return Ok(());
         };
         let (tx, net, chat, id) = (self.tx.clone(), self.net, chat.to_owned(), id.to_owned());
+        // Em grupos, cada participante manda o próprio recibo (C13).
+        let members = if chat.ends_with("@g.us") {
+            Some(self.others(&chat))
+        } else {
+            None
+        };
         tokio::spawn(async move {
             let mut steps = vec![MessageStatus::Sent];
             if net.receipts {
@@ -473,14 +555,25 @@ impl WaEngine for SimulatedEngine {
             }
             for status in steps {
                 tokio::time::sleep(net.ack_delay).await;
-                let fact = SyncFact::Status {
-                    chat: chat.clone(),
-                    id: id.clone(),
-                    status,
+                let facts = match (&members, status) {
+                    (Some(ms), MessageStatus::Delivered | MessageStatus::Read) => ms
+                        .iter()
+                        .map(|p| SyncFact::GroupReceipt {
+                            chat: chat.clone(),
+                            id: id.clone(),
+                            participant: p.clone(),
+                            status,
+                        })
+                        .collect(),
+                    _ => vec![SyncFact::Status {
+                        chat: chat.clone(),
+                        id: id.clone(),
+                        status,
+                    }],
                 };
                 let sink = sink.clone();
                 if matches!(
-                    tokio::task::spawn_blocking(move || sink.apply(vec![fact])).await,
+                    tokio::task::spawn_blocking(move || sink.apply(facts)).await,
                     Ok(Ok(()))
                 ) {
                     let _ = tx.send(DomainEvent::ChatsChanged);
@@ -607,6 +700,236 @@ impl WaEngine for SimulatedEngine {
         self.connected()
     }
 
+    async fn group_info(&self, jid: &str) -> Result<GroupInfo, EngineError> {
+        if !jid.ends_with("@g.us") {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        let mut groups = self.groups.lock().unwrap_or_else(|p| p.into_inner());
+        let g = groups
+            .entry(jid.to_owned())
+            .or_insert_with(|| synthetic::group(jid));
+        if g.my_role().is_none() {
+            return Err(EngineError::Forbidden);
+        }
+        let mut out = g.clone();
+        out.fetched_ms = now_ms();
+        Ok(out)
+    }
+
+    /// Simulado: aplica a ação no grupo fictício com as mesmas regras do WhatsApp. Números terminados em 0000
+    /// "não permitem ser adicionados" (recusa 403, como a privacidade real).
+    async fn group_action(
+        &self,
+        jid: &str,
+        action: &GroupAction,
+    ) -> Result<Vec<MemberRefused>, EngineError> {
+        if !jid.ends_with("@g.us") {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        let mut groups = self.groups.lock().unwrap_or_else(|p| p.into_inner());
+        let g = groups
+            .entry(jid.to_owned())
+            .or_insert_with(|| synthetic::group(jid));
+        ponte_core_domain::group::check(g, action).map_err(|e| match e {
+            ponte_core_domain::group::GroupDenied::NotMember => EngineError::Forbidden,
+            other => EngineError::Rejected(other.to_string()),
+        })?;
+        let mut refused = vec![];
+        let set_role = |g: &mut GroupInfo, member: &str, role: GroupRole| {
+            if let Some(m) = g.members.iter_mut().find(|m| m.jid == member) {
+                m.role = role;
+            }
+        };
+        match action {
+            GroupAction::SetSubject { subject } => g.subject = Some(subject.trim().to_owned()),
+            GroupAction::SetDescription { description } => {
+                g.description = description
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|d| !d.is_empty())
+                    .map(str::to_owned);
+            }
+            GroupAction::Add { members } => {
+                for m in members {
+                    if m.split('@').next().is_some_and(|u| u.ends_with("0000")) {
+                        refused.push(MemberRefused {
+                            jid: m.clone(),
+                            code: "403".into(),
+                        });
+                    } else {
+                        g.members.push(GroupMember {
+                            jid: m.clone(),
+                            role: GroupRole::Member,
+                            me: false,
+                        });
+                    }
+                }
+            }
+            GroupAction::Remove { member } => g.members.retain(|m| &m.jid != member),
+            GroupAction::Promote { member } => set_role(g, member, GroupRole::Admin),
+            GroupAction::Demote { member } => set_role(g, member, GroupRole::Member),
+            GroupAction::SetLocked { on } => g.locked = *on,
+            GroupAction::SetAnnounce { on } => g.announce = *on,
+            GroupAction::SetApproval { on } => {
+                g.approval = *on;
+                let mut reqs = self.requests.lock().unwrap_or_else(|p| p.into_inner());
+                if *on {
+                    reqs.insert(jid.to_owned(), vec![SIM_REQUESTER.into()]);
+                } else {
+                    reqs.remove(jid);
+                }
+            }
+            GroupAction::Leave => g.members.retain(|m| !m.me),
+            GroupAction::Approve { member } | GroupAction::Reject { member } => {
+                let mut reqs = self.requests.lock().unwrap_or_else(|p| p.into_inner());
+                let list = reqs.entry(jid.to_owned()).or_default();
+                if !list.contains(member) {
+                    return Err(EngineError::Rejected(
+                        "esse pedido de entrada não existe mais".into(),
+                    ));
+                }
+                list.retain(|m| m != member);
+                if matches!(action, GroupAction::Approve { .. }) {
+                    g.members.push(GroupMember {
+                        jid: member.clone(),
+                        role: GroupRole::Member,
+                        me: false,
+                    });
+                }
+            }
+        }
+        Ok(refused)
+    }
+
+    async fn create_group(
+        &self,
+        subject: &str,
+        members: &[String],
+    ) -> Result<(GroupInfo, Vec<MemberRefused>), EngineError> {
+        self.connected()?;
+        let subject = subject.trim();
+        if subject.is_empty() || subject.chars().count() > ponte_core_domain::group::SUBJECT_MAX {
+            return Err(EngineError::Rejected("nome de grupo inválido".into()));
+        }
+        let n = self.ids.fetch_add(1, Ordering::Relaxed);
+        let jid = format!("120363999{n:09}@g.us");
+        let (refused, ok): (Vec<&String>, Vec<&String>) = members
+            .iter()
+            .partition(|m| m.split('@').next().is_some_and(|u| u.ends_with("0000")));
+        let mut ms: Vec<GroupMember> = ok
+            .into_iter()
+            .map(|m| GroupMember {
+                jid: m.clone(),
+                role: GroupRole::Member,
+                me: false,
+            })
+            .collect();
+        ms.push(GroupMember {
+            jid: synthetic::ME.into(),
+            role: GroupRole::SuperAdmin,
+            me: true,
+        });
+        let info = GroupInfo {
+            jid: jid.clone(),
+            subject: Some(subject.to_owned()),
+            description: None,
+            description_id: None,
+            creator: Some(synthetic::ME.into()),
+            created_ms: Some(now_ms()),
+            locked: false,
+            announce: false,
+            approval: false,
+            all_can_add: false,
+            members: ms,
+            fetched_ms: now_ms(),
+        };
+        self.groups
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(jid, info.clone());
+        Ok((
+            info,
+            refused
+                .into_iter()
+                .map(|m| MemberRefused {
+                    jid: m.clone(),
+                    code: "403".into(),
+                })
+                .collect(),
+        ))
+    }
+
+    /// Simulado: códigos "SIMULADO…" são convites válidos para um grupo fictício; "SIMULADOAPROVA…" pede aprovação.
+    async fn invite_preview(
+        &self,
+        code: &str,
+    ) -> Result<ponte_wa_adapter::InvitePreview, EngineError> {
+        self.connected()?;
+        if !code.starts_with("SIMULADO") {
+            return Err(EngineError::Forbidden);
+        }
+        let g = synthetic::group(SIM_INVITE_GROUP);
+        Ok(ponte_wa_adapter::InvitePreview {
+            jid: SIM_INVITE_GROUP.into(),
+            subject: Some("Grupo do convite (simulado)".into()),
+            description: g.description,
+            size: u32::try_from(g.members.len()).unwrap_or(0),
+            approval: code.starts_with("SIMULADOAPROVA"),
+        })
+    }
+
+    async fn join_group(&self, code: &str) -> Result<(String, bool), EngineError> {
+        let preview = self.invite_preview(code).await?;
+        if preview.approval {
+            return Ok((preview.jid, true));
+        }
+        let mut groups = self.groups.lock().unwrap_or_else(|p| p.into_inner());
+        let g = groups
+            .entry(preview.jid.clone())
+            .or_insert_with(|| synthetic::group(&preview.jid));
+        g.subject = preview.subject;
+        g.members.retain(|m| !m.me);
+        g.members.push(GroupMember {
+            jid: synthetic::ME.into(),
+            role: GroupRole::Member,
+            me: true,
+        });
+        Ok((preview.jid, false))
+    }
+
+    async fn group_requests(&self, jid: &str) -> Result<Vec<(String, Option<i64>)>, EngineError> {
+        let g = self.group_info(jid).await?;
+        if !g.i_am_admin() {
+            return Err(EngineError::Forbidden);
+        }
+        Ok(self
+            .requests
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(jid)
+            .map(|v| {
+                v.iter()
+                    .map(|m| (m.clone(), Some(1_764_000_000_000)))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    async fn group_invite_link(&self, jid: &str, reset: bool) -> Result<String, EngineError> {
+        let g = self.group_info(jid).await?;
+        if !g.i_am_admin() {
+            return Err(EngineError::Forbidden);
+        }
+        let n = if reset {
+            self.ids.fetch_add(1, Ordering::Relaxed) + 1
+        } else {
+            0
+        };
+        Ok(ponte_wa_adapter::invite_url(&format!("SIMULADO{n:04}")))
+    }
+
     async fn logout(&self) -> Result<(), EngineError> {
         let handle = self.task.lock().unwrap_or_else(|p| p.into_inner()).take();
         match handle {
@@ -680,6 +1003,107 @@ mod tests {
             e.chat_action("sem-arroba", ChatAction::Delete).await,
             Err(EngineError::InvalidChat)
         ));
+        e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn groups_follow_whatsapp_rules() {
+        use ponte_core_domain::group::GroupAction as A;
+        let e = SimulatedEngine::new(scripts::linked());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        })
+        .await
+        .expect("conectado");
+        // Grupo par: esta conta é admin; ímpar: membro comum.
+        let admin = "120363000000000010@g.us";
+        let member = "120363000000000003@g.us";
+        let g = e.group_info(admin).await.unwrap();
+        assert!(g.i_am_admin() && g.fetched_ms > 0);
+        assert!(!e.group_info(member).await.unwrap().i_am_admin());
+        assert!(matches!(
+            e.group_action(member, &A::SetAnnounce { on: true }).await,
+            Err(EngineError::Rejected(_))
+        ));
+        // Adicionar: número terminado em 0000 é recusado pela "privacidade".
+        let refused = e
+            .group_action(
+                admin,
+                &A::Add {
+                    members: vec![
+                        "5500900000123@s.whatsapp.net".into(),
+                        "5500900010000@s.whatsapp.net".into(),
+                    ],
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].code, "403");
+        let g = e.group_info(admin).await.unwrap();
+        assert!(
+            g.members
+                .iter()
+                .any(|m| m.jid == "5500900000123@s.whatsapp.net")
+        );
+        // Pedidos de entrada aparecem com a aprovação ligada; aprovar adiciona.
+        e.group_action(admin, &A::SetApproval { on: true })
+            .await
+            .unwrap();
+        let reqs = e.group_requests(admin).await.unwrap();
+        assert_eq!(reqs.len(), 1);
+        e.group_action(
+            admin,
+            &A::Approve {
+                member: reqs[0].0.clone(),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(e.group_requests(admin).await.unwrap().is_empty());
+        assert!(
+            e.group_info(admin)
+                .await
+                .unwrap()
+                .members
+                .iter()
+                .any(|m| m.jid == reqs[0].0)
+        );
+        // Link de convite só para admin; sair deixa o grupo inacessível.
+        assert!(
+            e.group_invite_link(admin, false)
+                .await
+                .unwrap()
+                .starts_with("https://")
+        );
+        assert!(matches!(
+            e.group_invite_link(member, false).await,
+            Err(EngineError::Forbidden)
+        ));
+        e.group_action(member, &A::Leave).await.unwrap();
+        assert!(matches!(
+            e.group_info(member).await,
+            Err(EngineError::Forbidden)
+        ));
+        // Criar e entrar por convite.
+        let (created, refused) = e
+            .create_group(
+                "Novo",
+                &[
+                    "5500900000124@s.whatsapp.net".into(),
+                    "5500900020000@s.whatsapp.net".into(),
+                ],
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.my_role(), Some(GroupRole::SuperAdmin));
+        assert_eq!((created.members.len(), refused.len()), (2, 1));
+        assert!(e.invite_preview("INVALIDO123").await.is_err());
+        let (j, pending) = e.join_group("SIMULADO0001").await.unwrap();
+        assert!(!pending && e.group_info(&j).await.is_ok());
+        assert!(e.join_group("SIMULADOAPROVA1").await.unwrap().1);
         e.stop().await.unwrap();
     }
 

@@ -14,6 +14,12 @@ use ponte_core_domain::chat::{
 };
 use serde::{Deserialize, Serialize};
 
+mod groups;
+pub use groups::{
+    GROUP_TTL_MS, GroupView, MemberView, MentionView, ReceiptView, group_receipts, group_snapshot,
+    group_view, mention_candidates, person_name,
+};
+
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
     #[error("erro do banco: {0}")]
@@ -60,6 +66,26 @@ fn mute_value(m: Mute) -> i64 {
 
 fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
     match f {
+        SyncFact::Group(g) => {
+            groups::apply_group(c, g)?;
+            // O nome do grupo também é o nome da conversa.
+            apply_one(
+                c,
+                &SyncFact::ChatSeen {
+                    chat: g.jid.clone(),
+                    name: g.subject.clone(),
+                    at_ms: g.fetched_ms,
+                },
+            )?;
+        }
+        SyncFact::GroupStale { chat, at_ms } => groups::apply_stale(c, chat, *at_ms)?,
+        SyncFact::GroupReceipt {
+            chat,
+            id,
+            participant,
+            status,
+        } => groups::apply_receipt(c, chat, id, participant, *status)?,
+        SyncFact::Mentions { chat, id, mentions } => groups::apply_mentions(c, chat, id, mentions)?,
         SyncFact::ChatSeen { chat, name, at_ms } => {
             ensure_chat(c, chat)?;
             diesel::sql_query("UPDATE chats SET seen_at = MAX(seen_at, ?) WHERE jid = ?")
@@ -663,18 +689,27 @@ struct ChatRow {
     last_revoked: i64,
 }
 
-const CHAT_SELECT: &str = "\
+static CHAT_SELECT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    CHAT_SELECT_TEMPLATE.replace(
+        "{group_status}",
+        &groups::group_status_sql("c.jid", "c.last_id"),
+    )
+});
+
+const CHAT_SELECT_TEMPLATE: &str = "\
 SELECT c.jid, c.kind,
        COALESCE(c.name, ct.full_name, ct.first_name, ct.push_name) AS title,
        c.seen_at, c.pinned, c.pinned_at, c.archived, c.muted_until, c.marked_unread, c.read_through,
        c.unread_hint, c.unread_hint_at,
        -- Só conta quando a última mensagem é posterior à última leitura (caso raro numa lista grande).
        CASE WHEN c.last_ts > MAX(c.read_through, c.unread_hint_at)
-            THEN (SELECT COUNT(*) FROM messages m WHERE m.chat = c.jid AND m.from_me = 0
+            THEN (SELECT COUNT(*) FROM messages m WHERE m.chat = c.jid AND m.from_me = 0 AND m.kind <> 'system'
                     AND m.ts > MAX(c.read_through, c.unread_hint_at))
             ELSE 0 END AS unread_live,
        c.last_ts, c.last_kind, c.last_body, c.last_from_me,
-       s.status AS last_status, s.failed AS last_failed,
+       NULLIF(MAX(COALESCE(s.status, 0), COALESCE(CASE WHEN c.kind = 'group' AND c.last_from_me = 1
+                                                      THEN {group_status} END, 0)), 0) AS last_status,
+       s.failed AS last_failed,
        le.body AS last_edit_body, (lr.id IS NOT NULL) AS last_revoked
 FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 LEFT JOIN message_edits le ON le.chat = c.jid AND le.id = c.last_id
@@ -701,6 +736,8 @@ fn fallback_title(jid: &str, kind: ChatKind) -> String {
 fn preview(kind: MessageKind, body: Option<String>) -> Option<String> {
     let body = body.filter(|b| !b.trim().is_empty());
     match (kind, body) {
+        // Linha de sistema: o texto é montado depois, com os nomes (ver `system_previews`).
+        (MessageKind::System, b) => b,
         (_, Some(b)) => Some(b.chars().take(140).collect()),
         (MessageKind::Image, None) => Some("Foto".into()),
         (MessageKind::Video, None) => Some("Vídeo".into()),
@@ -782,8 +819,11 @@ pub fn list_chats(
     filter: ChatFilter,
     query: Option<&str>,
 ) -> R<ChatList> {
-    let rows: Vec<ChatRow> = diesel::sql_query(CHAT_SELECT).load(c)?;
+    let rows: Vec<ChatRow> = diesel::sql_query(CHAT_SELECT.as_str()).load(c)?;
     let mut all: Vec<(ChatSummary, i64)> = rows.into_iter().map(summary).collect();
+    for (s, _) in &mut all {
+        system_preview(c, s);
+    }
     let archived_count = all.iter().filter(|(s, _)| s.archived).count() as u32;
     let unread_chats = all
         .iter()
@@ -867,6 +907,8 @@ pub struct MessageView {
     pub revoked: bool,
     pub starred: bool,
     pub forwarded: bool,
+    /// Pessoas citadas com "@" (C10).
+    pub mentions: Vec<MentionView>,
 }
 
 /// Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`.
@@ -960,9 +1002,18 @@ pub fn messages(
     before_ms: Option<i64>,
     limit: u32,
 ) -> R<Vec<MessageView>> {
-    let rows: Vec<MsgRow> = diesel::sql_query(
+    // Em grupos, "entregue"/"lida" só quando todos os participantes receberam/leram (C13).
+    let st = if kind_of(chat) == ChatKind::Group {
+        format!(
+            "NULLIF(MAX(COALESCE(s.status, 0), COALESCE(CASE WHEN m.from_me = 1 THEN {} END, 0)), 0)",
+            groups::group_status_sql("m.chat", "m.id")
+        )
+    } else {
+        "s.status".to_owned()
+    };
+    let rows: Vec<MsgRow> = diesel::sql_query(format!(
         "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name,
-                m.ts, m.kind, m.body, s.status, s.failed,
+                m.ts, m.kind, m.body, {st} AS status, s.failed,
                 m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
                 COALESCE(qe.body, m.quoted_preview) AS quoted_preview,
                 e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred,
@@ -980,8 +1031,8 @@ pub fn messages(
          LEFT JOIN message_edits qe ON qe.chat = m.chat AND qe.id = m.quoted_id
          LEFT JOIN message_revokes r ON r.chat = m.chat AND r.id = m.id
          LEFT JOIN message_stars st ON st.chat = m.chat AND st.id = m.id
-         WHERE m.chat = ? AND m.ts < ? ORDER BY m.ts DESC, m.id DESC, m.from_me DESC LIMIT ?",
-    )
+         WHERE m.chat = ? AND m.ts < ? ORDER BY m.ts DESC, m.id DESC, m.from_me DESC LIMIT ?"
+    ))
     .bind::<Text, _>(chat)
     .bind::<BigInt, _>(before_ms.unwrap_or(i64::MAX))
     .bind::<BigInt, _>(i64::from(limit.min(500)))
@@ -1003,6 +1054,11 @@ pub fn messages(
         .bind::<BigInt, _>(lo)
         .bind::<BigInt, _>(hi)
         .load(c)?
+    };
+    let mentions = if rows.is_empty() {
+        Default::default()
+    } else {
+        groups::mentions_for(c, chat, lo, hi)?
     };
     let mut out: Vec<MessageView> = rows
         .into_iter()
@@ -1077,6 +1133,7 @@ pub fn messages(
                 revoked,
                 starred: r.starred == 1,
                 forwarded: r.fwd == 1,
+                mentions: mentions.get(&r.id).cloned().unwrap_or_default(),
                 id: r.id,
                 from_me,
                 sender_name: r.sender_name,
@@ -1086,6 +1143,12 @@ pub fn messages(
             }
         })
         .collect();
+    for m in &mut out {
+        if m.kind == MessageKind::System {
+            m.body = m.body.as_deref().and_then(|b| groups::render_system(c, b));
+            m.sender_name = None;
+        }
+    }
     out.reverse();
     Ok(out)
 }
@@ -1504,7 +1567,7 @@ pub fn unread_incoming(c: &mut SqliteConnection, chat: &str) -> R<Vec<UnreadInco
     }
     let rows: Vec<Row> = diesel::sql_query(
         "SELECT m.id, m.sender, m.ts FROM messages m JOIN chats c ON c.jid = m.chat
-         WHERE m.chat = ? AND m.from_me = 0 AND m.ts > c.read_through
+         WHERE m.chat = ? AND m.from_me = 0 AND m.kind <> 'system' AND m.ts > c.read_through
          ORDER BY m.ts DESC LIMIT 300",
     )
     .bind::<Text, _>(chat)
@@ -1632,7 +1695,7 @@ pub fn search_messages(
          JOIN messages m ON m.chat = r.chat AND m.id = r.id AND m.from_me = r.from_me
          JOIN chats ch ON ch.jid = m.chat
          LEFT JOIN contacts ct ON ct.jid = m.chat
-         WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR r.chat = ?2)
+         WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR r.chat = ?2) AND m.kind <> 'system'
          -- O número no índice segue o horário: do mais novo para o mais antigo, sem ordenar tudo.
          ORDER BY f.rowid DESC LIMIT ?3",
     )
@@ -1670,11 +1733,30 @@ pub fn touch_chat(c: &mut SqliteConnection, chat: &str, now_ms: i64) -> R<()> {
 
 /// Resumo de uma conversa pelo identificador (também as arquivadas).
 pub fn chat_summary(c: &mut SqliteConnection, chat: &str) -> R<Option<ChatSummary>> {
-    let rows: Vec<ChatRow> =
-        diesel::sql_query(format!("SELECT * FROM ({CHAT_SELECT}) WHERE jid = ?"))
-            .bind::<Text, _>(chat)
-            .load(c)?;
-    Ok(rows.into_iter().next().map(|r| summary(r).0))
+    let rows: Vec<ChatRow> = diesel::sql_query(format!(
+        "SELECT * FROM ({}) WHERE jid = ?",
+        CHAT_SELECT.as_str()
+    ))
+    .bind::<Text, _>(chat)
+    .load(c)?;
+    Ok(rows.into_iter().next().map(|r| {
+        let mut s = summary(r).0;
+        system_preview(c, &mut s);
+        s
+    }))
+}
+
+/// Prévia da lista quando a última mensagem é uma linha de sistema de grupo: texto com os nomes.
+fn system_preview(c: &mut SqliteConnection, s: &mut ChatSummary) {
+    if let Some(m) = s.last_message.as_mut()
+        && m.kind == MessageKind::System
+    {
+        m.preview = m
+            .preview
+            .as_deref()
+            .and_then(|b| groups::render_system(c, b))
+            .map(|t| t.chars().take(140).collect());
+    }
 }
 
 // ---------------------------------------------------------------- mídia (Fase 6)

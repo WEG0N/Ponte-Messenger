@@ -46,6 +46,17 @@ pub static AVATAR_MINUTE: RateLimit = RateLimit::new(30, 60_000);
 /// Conversas novas abertas (com quem ainda não há conversa) por hora.
 pub static NEW_CHATS_HOUR: RateLimit = RateLimit::new(20, 60 * 60 * 1000);
 
+/// Dados de grupo buscados no servidor (o retrato guardado vale 10 minutos).
+pub static GROUP_FETCH_MINUTE: RateLimit = RateLimit::new(20, 60_000);
+/// Alterações em grupos (nome, descrição, participantes, permissões, link) por minuto.
+pub static GROUP_ADMIN_MINUTE: RateLimit = RateLimit::new(10, 60_000);
+/// Pessoas adicionadas a grupos por hora: adicionar em massa é um dos sinais mais fortes de spam.
+pub static GROUP_ADD_HOUR: RateLimit = RateLimit::new(50, 60 * 60 * 1000);
+
+/// Grupos criados por dia e entradas por link por dia (criar e entrar em massa é sinal de spam).
+pub static GROUP_CREATE_DAY: RateLimit = RateLimit::new(10, 24 * 60 * 60 * 1000);
+pub static GROUP_JOIN_DAY: RateLimit = RateLimit::new(20, 24 * 60 * 60 * 1000);
+
 /// Encaminhar para no máximo 5 conversas de uma vez, como no app oficial.
 pub const FORWARD_MAX_CHATS: usize = 5;
 

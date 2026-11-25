@@ -7,8 +7,9 @@
 #![allow(clippy::unwrap_used)]
 
 use diesel::{Connection, SqliteConnection};
-use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus, Mute, SyncFact};
-use ponte_sync::{ChatFilter, apply, contacts, list_chats, messages};
+use ponte_core_domain::chat::{Mention, MessageKind, MessageRecord, MessageStatus, Mute, SyncFact};
+use ponte_core_domain::group::{GroupInfo, GroupMember, GroupRole};
+use ponte_sync::{ChatFilter, apply, contacts, group_receipts, group_view, list_chats, messages};
 use proptest::prelude::*;
 
 const CHATS: [&str; 3] = [
@@ -43,6 +44,66 @@ fn message() -> impl Strategy<Value = SyncFact> {
             chat,
         })
     })
+}
+
+const GROUP: &str = "120363000000000001@g.us";
+const PEOPLE: [&str; 3] = [
+    "5511900000001@s.whatsapp.net",
+    "5511900000002@s.whatsapp.net",
+    "5511900000003@s.whatsapp.net",
+];
+
+/// Retratos do grupo: participantes, papéis e travas variam; carimbos pequenos forçam empates.
+fn group_snapshot() -> impl Strategy<Value = SyncFact> {
+    (
+        prop::sample::subsequence(&PEOPLE[..], 0..=3),
+        any::<bool>(),
+        any::<bool>(),
+        prop::option::of(prop::sample::select(vec!["Grupo A", "Grupo B"])),
+        at(),
+    )
+        .prop_map(|(ps, admin, locked, subject, fetched_ms)| {
+            let mut members: Vec<GroupMember> = ps
+                .iter()
+                .enumerate()
+                .map(|(i, j)| GroupMember {
+                    jid: (*j).to_owned(),
+                    role: if i == 0 && admin {
+                        GroupRole::Admin
+                    } else {
+                        GroupRole::Member
+                    },
+                    me: false,
+                })
+                .collect();
+            members.push(GroupMember {
+                jid: "5511999999999@s.whatsapp.net".into(),
+                role: GroupRole::Member,
+                me: true,
+            });
+            SyncFact::Group(GroupInfo {
+                jid: GROUP.into(),
+                subject: subject.map(str::to_owned),
+                description: None,
+                description_id: None,
+                creator: None,
+                created_ms: None,
+                locked,
+                announce: false,
+                approval: false,
+                all_can_add: false,
+                members,
+                fetched_ms,
+            })
+        })
+}
+
+fn status() -> impl Strategy<Value = MessageStatus> {
+    prop::sample::select(vec![
+        MessageStatus::Delivered,
+        MessageStatus::Read,
+        MessageStatus::Played,
+    ])
 }
 
 fn fact() -> impl Strategy<Value = SyncFact> {
@@ -85,6 +146,16 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         1 => (chat(), 0u8..6, at()).prop_map(|(chat, id, at_ms)| SyncFact::DeletedForMe { chat, id: format!("M{id}"), at_ms }),
         1 => (chat(), 0u8..6, any::<bool>(), at())
             .prop_map(|(chat, id, starred, at_ms)| SyncFact::Starred { chat, id: format!("M{id}"), starred, at_ms }),
+        1 => group_snapshot(),
+        1 => at().prop_map(|at_ms| SyncFact::GroupStale { chat: GROUP.into(), at_ms }),
+        2 => (0u8..6, prop::sample::select(&PEOPLE[..]), status()).prop_map(|(id, p, status)| {
+            SyncFact::GroupReceipt { chat: GROUP.into(), id: format!("M{id}"), participant: p.to_owned(), status }
+        }),
+        1 => (0u8..6, prop::sample::select(&PEOPLE[..])).prop_map(|(id, p)| SyncFact::Mentions {
+            chat: GROUP.into(),
+            id: format!("M{id}"),
+            mentions: vec![Mention { token: "5511900000001".into(), jid: p.to_owned() }],
+        }),
         1 => (chat(), prop::sample::select(vec!["ana", "Ana!", "bia"]), at())
             .prop_map(|(jid, n, at_ms)| SyncFact::PushName { jid, name: n.to_owned(), at_ms }),
     ]
@@ -117,6 +188,11 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
         out += &format!("{ch}: {:?}\n", messages(&mut c, ch, None, 500).unwrap());
     }
     out += &format!("contatos: {:?}\n", contacts(&mut c, None).unwrap());
+    out += &format!("grupo: {:?}\n", group_view(&mut c, GROUP).unwrap());
+    for id in 0..6 {
+        let r = group_receipts(&mut c, GROUP, &format!("M{id}")).unwrap();
+        out += &format!("recibos M{id}: {r:?}\n");
+    }
     out
 }
 

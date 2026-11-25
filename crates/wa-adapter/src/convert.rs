@@ -4,8 +4,9 @@
 use std::collections::{HashMap, HashSet};
 
 use ponte_core_domain::chat::{
-    MediaRef, MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact,
+    MediaRef, Mention, MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact,
 };
+use ponte_core_domain::group::{SystemEvent, SystemOp};
 use wacore::proto_helpers::MessageExt;
 use waproto::whatsapp as wa;
 use whatsapp_rust::prelude::{Event, InboundMessage};
@@ -89,6 +90,7 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         .message
         .context_info()
         .is_some_and(|c| c.is_forwarded == Some(true));
+    let mentions = mentions_of(&m.message);
     let mut out = vec![SyncFact::Message(MessageRecord {
         sender: info.source.is_group.then(|| sender.clone()),
         id: info.id.to_string(),
@@ -103,6 +105,13 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         out.push(SyncFact::Forwarded {
             chat: chat.clone(),
             id: info.id.to_string(),
+        });
+    }
+    if !mentions.is_empty() {
+        out.push(SyncFact::Mentions {
+            chat: chat.clone(),
+            id: info.id.to_string(),
+            mentions,
         });
     }
     if let Some(media) = media {
@@ -362,6 +371,82 @@ pub(crate) fn from_history_message(w: &wa::WebMessageInfo, chat: &str) -> Option
     })
 }
 
+/// Pessoas citadas com "@" (C10): o texto traz "@<número ou LID>" e a mensagem, a lista de JIDs.
+pub(crate) fn mentions_of(msg: &wa::Message) -> Vec<Mention> {
+    let Some(ctx) = msg.context_info() else {
+        return vec![];
+    };
+    ctx.mentioned_jid
+        .iter()
+        .map(|j| strip_device(j))
+        .filter_map(|jid| {
+            let token = jid.split('@').next()?.to_owned();
+            (!token.is_empty()).then_some(Mention { token, jid })
+        })
+        .take(256)
+        .collect()
+}
+
+/// Linha de sistema de um grupo vinda do histórico (C21, F10): criação, entradas, saídas, mudanças de nome…
+pub(crate) fn system_from_history(w: &wa::WebMessageInfo, chat: &str) -> Option<MessageRecord> {
+    use wa::web_message_info::StubType as S;
+    if !chat.ends_with("@g.us") {
+        return None;
+    }
+    let key = w.key.as_option()?;
+    let stub = w.message_stub_type?;
+    let params: Vec<String> = w.message_stub_parameters.clone();
+    let first = params.first().cloned();
+    let on = first.as_deref() == Some("on");
+    let jids = || params.iter().map(|p| strip_device(p)).collect::<Vec<_>>();
+    let (op, targets, value) = match stub {
+        S::GROUP_CREATE => (SystemOp::Create, vec![], first),
+        S::GROUP_CHANGE_SUBJECT => (SystemOp::Subject, vec![], first),
+        S::GROUP_CHANGE_DESCRIPTION => (SystemOp::Description, vec![], None),
+        S::GROUP_CHANGE_ICON => (SystemOp::Icon, vec![], None),
+        S::GROUP_CHANGE_INVITE_LINK => (SystemOp::InviteReset, vec![], None),
+        S::GROUP_CHANGE_RESTRICT if on => (SystemOp::Locked, vec![], None),
+        S::GROUP_CHANGE_RESTRICT => (SystemOp::Unlocked, vec![], None),
+        S::GROUP_CHANGE_ANNOUNCE if on => (SystemOp::Announce, vec![], None),
+        S::GROUP_CHANGE_ANNOUNCE => (SystemOp::NotAnnounce, vec![], None),
+        S::GROUP_MEMBERSHIP_JOIN_APPROVAL_MODE if on => (SystemOp::ApprovalOn, vec![], None),
+        S::GROUP_MEMBERSHIP_JOIN_APPROVAL_MODE => (SystemOp::ApprovalOff, vec![], None),
+        S::GROUP_PARTICIPANT_ADD => (SystemOp::Add, jids(), None),
+        S::GROUP_PARTICIPANT_REMOVE => (SystemOp::Remove, jids(), None),
+        S::GROUP_PARTICIPANT_LEAVE => (SystemOp::Leave, jids(), None),
+        S::GROUP_PARTICIPANT_PROMOTE => (SystemOp::Promote, jids(), None),
+        S::GROUP_PARTICIPANT_DEMOTE => (SystemOp::Demote, jids(), None),
+        S::GROUP_PARTICIPANT_INVITE => (SystemOp::Join, jids(), None),
+        _ => return None,
+    };
+    let actor = key
+        .participant
+        .as_deref()
+        .or(w.participant.as_deref())
+        .map(strip_device)
+        .or_else(|| {
+            (op == SystemOp::Leave || op == SystemOp::Join)
+                .then(|| targets.first().cloned())
+                .flatten()
+        });
+    let ev = SystemEvent {
+        op,
+        actor: actor.clone(),
+        targets,
+        value,
+    };
+    Some(MessageRecord {
+        quoted: None,
+        chat: chat.to_owned(),
+        id: key.id.clone()?,
+        from_me: false,
+        sender: actor,
+        ts_ms: secs_to_ms(w.message_timestamp.unwrap_or(0)),
+        kind: MessageKind::System,
+        text: Some(ev.encode()),
+    })
+}
+
 /// Um bloco de histórico → fatos. Carimbos do histórico são o horário da conversa: perdem para ações de
 /// app-state mais recentes, como deve ser.
 pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
@@ -433,8 +518,29 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
             if let Some(m) = hm
                 .message
                 .as_option()
+                .and_then(|w| system_from_history(w, &chat))
+            {
+                out.push(SyncFact::Message(m));
+                continue;
+            }
+            if let Some(m) = hm
+                .message
+                .as_option()
                 .and_then(|w| from_history_message(w, &chat))
             {
+                let mentions = hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .map(mentions_of)
+                    .unwrap_or_default();
+                if !mentions.is_empty() {
+                    out.push(SyncFact::Mentions {
+                        chat: m.chat.clone(),
+                        id: m.id.clone(),
+                        mentions,
+                    });
+                }
                 if m.from_me
                     && let Some(st) = hm
                         .message
@@ -522,7 +628,18 @@ pub(crate) fn receipt_facts(r: &whatsapp_rust::types::events::Receipt) -> Vec<Sy
         _ => return vec![],
     };
     if r.source.is_group {
-        return vec![];
+        // Recibo de um participante (C13): o estado da mensagem é o agregado de todos.
+        let participant = strip_device(&r.source.sender.to_string());
+        return r
+            .message_ids
+            .iter()
+            .map(|id| SyncFact::GroupReceipt {
+                chat: chat.clone(),
+                id: id.to_string(),
+                participant: participant.clone(),
+                status,
+            })
+            .collect();
     }
     r.message_ids
         .iter()
@@ -532,6 +649,115 @@ pub(crate) fn receipt_facts(r: &whatsapp_rust::types::events::Receipt) -> Vec<Sy
             status,
         })
         .collect()
+}
+
+/// Aviso de mudança num grupo → o retrato guardado fica velho (é buscado de novo ao abrir) e, se for o nome,
+/// a conversa já muda de nome. `now_ms`: hora local do aviso (o relógio que o retrato usa).
+pub(crate) fn group_update_facts(
+    u: &whatsapp_rust::types::events::GroupUpdate,
+    now_ms: i64,
+) -> Vec<SyncFact> {
+    use wacore::stanza::groups::GroupNotificationAction as A;
+    let chat = strip_device(&u.group_jid.to_string());
+    let mut out = vec![SyncFact::GroupStale {
+        chat: chat.clone(),
+        at_ms: now_ms,
+    }];
+    if let A::Subject { subject, .. } = &*u.action {
+        out.push(SyncFact::ChatSeen {
+            chat: chat.clone(),
+            name: Some(subject.clone()),
+            at_ms: u.timestamp.as_millis(),
+        });
+    }
+    let actor = u
+        .participant_pn
+        .as_ref()
+        .or(u.participant.as_ref())
+        .map(|j| strip_device(&j.to_string()));
+    let people = |ps: &[wacore::stanza::groups::GroupParticipantInfo]| -> Vec<String> {
+        ps.iter()
+            .map(|p| strip_device(&p.phone_number.as_ref().unwrap_or(&p.jid).to_string()))
+            .collect()
+    };
+    let (op, targets, value) = match &*u.action {
+        A::Add { participants, .. } => (SystemOp::Add, people(participants), None),
+        A::Remove { participants, .. } => {
+            let t = people(participants);
+            if t.len() == 1 && actor.as_deref() == t.first().map(String::as_str) {
+                (SystemOp::Leave, t, None)
+            } else {
+                (SystemOp::Remove, t, None)
+            }
+        }
+        A::Promote { participants, .. } => (SystemOp::Promote, people(participants), None),
+        A::Demote { participants, .. } => (SystemOp::Demote, people(participants), None),
+        A::Subject { subject, .. } => (SystemOp::Subject, vec![], Some(subject.clone())),
+        A::Description {
+            description: Some(_),
+            ..
+        } => (SystemOp::Description, vec![], None),
+        A::Description {
+            description: None, ..
+        } => (SystemOp::DescriptionRemoved, vec![], None),
+        A::Locked { .. } => (SystemOp::Locked, vec![], None),
+        A::Unlocked => (SystemOp::Unlocked, vec![], None),
+        A::Announce => (SystemOp::Announce, vec![], None),
+        A::NotAnnounce => (SystemOp::NotAnnounce, vec![], None),
+        A::MembershipApprovalMode { enabled: true, .. } => (SystemOp::ApprovalOn, vec![], None),
+        A::MembershipApprovalMode { enabled: false, .. } => (SystemOp::ApprovalOff, vec![], None),
+        A::Invite { .. } => (SystemOp::Join, vec![], None),
+        A::RevokeInvite => (SystemOp::InviteReset, vec![], None),
+        _ => return out,
+    };
+    // Id estável: o mesmo aviso reenviado pelo servidor não vira duas linhas.
+    let id = format!(
+        "PONTE-GRP-{}-{}",
+        u.notification_id
+            .clone()
+            .unwrap_or_else(|| u.timestamp.as_millis().to_string()),
+        u.action_index
+    );
+    let ev = SystemEvent {
+        op,
+        actor: actor.clone(),
+        targets,
+        value,
+    };
+    out.push(SyncFact::Message(MessageRecord {
+        quoted: None,
+        chat,
+        id,
+        from_me: false,
+        sender: actor,
+        ts_ms: u.timestamp.as_millis(),
+        kind: MessageKind::System,
+        text: Some(ev.encode()),
+    }));
+    out
+}
+
+/// Linhas de sistema citam esta conta como `"me"` (o texto mostra "Você"/"você").
+pub(crate) fn mark_me(facts: &mut [SyncFact], own: &[String]) {
+    if own.is_empty() {
+        return;
+    }
+    for f in facts {
+        if let SyncFact::Message(m) = f
+            && m.kind == MessageKind::System
+            && let Some(mut ev) = m.text.as_deref().and_then(SystemEvent::decode)
+        {
+            for j in ev.jids_mut() {
+                if own.contains(j) {
+                    *j = SystemEvent::ME.to_owned();
+                }
+            }
+            if ev.actor.as_deref() == Some(SystemEvent::ME) {
+                m.sender = None;
+            }
+            m.text = Some(ev.encode());
+        }
+    }
 }
 
 /// JIDs `@lid` citados nos fatos (conversa, autor, contato), para resolver o número antes de gravar.
@@ -564,6 +790,14 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
                 if let Some(s) = m.sender.as_mut() {
                     sub(s);
                 }
+                if m.kind == MessageKind::System
+                    && let Some(mut ev) = m.text.as_deref().and_then(SystemEvent::decode)
+                {
+                    for j in ev.jids_mut() {
+                        sub(j);
+                    }
+                    m.text = Some(ev.encode());
+                }
             }
             SyncFact::ChatSeen { chat, .. }
             | SyncFact::UnreadHint { chat, .. }
@@ -587,7 +821,28 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             | SyncFact::Forwarded { chat, .. }
             | SyncFact::Revoked { chat, .. }
             | SyncFact::DeletedForMe { chat, .. }
-            | SyncFact::Starred { chat, .. } => sub(chat),
+            | SyncFact::Starred { chat, .. }
+            | SyncFact::GroupStale { chat, .. } => sub(chat),
+            SyncFact::Group(g) => {
+                if let Some(cr) = g.creator.as_mut() {
+                    sub(cr);
+                }
+                for m in &mut g.members {
+                    sub(&mut m.jid);
+                }
+            }
+            SyncFact::GroupReceipt {
+                chat, participant, ..
+            } => {
+                sub(chat);
+                sub(participant);
+            }
+            SyncFact::Mentions { chat, mentions, .. } => {
+                sub(chat);
+                for m in mentions {
+                    sub(&mut m.jid);
+                }
+            }
         }
     }
 }
@@ -598,6 +853,13 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
             visit(&m.chat);
             if let Some(s) = &m.sender {
                 visit(s);
+            }
+            if m.kind == MessageKind::System
+                && let Some(mut ev) = m.text.as_deref().and_then(SystemEvent::decode)
+            {
+                for j in ev.jids_mut() {
+                    visit(j);
+                }
             }
         }
         SyncFact::ChatSeen { chat, .. }
@@ -622,7 +884,28 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         | SyncFact::Forwarded { chat, .. }
         | SyncFact::Revoked { chat, .. }
         | SyncFact::DeletedForMe { chat, .. }
-        | SyncFact::Starred { chat, .. } => visit(chat),
+        | SyncFact::Starred { chat, .. }
+        | SyncFact::GroupStale { chat, .. } => visit(chat),
+        SyncFact::Group(g) => {
+            if let Some(cr) = &g.creator {
+                visit(cr);
+            }
+            for m in &g.members {
+                visit(&m.jid);
+            }
+        }
+        SyncFact::GroupReceipt {
+            chat, participant, ..
+        } => {
+            visit(chat);
+            visit(participant);
+        }
+        SyncFact::Mentions { chat, mentions, .. } => {
+            visit(chat);
+            for m in mentions {
+                visit(&m.jid);
+            }
+        }
     }
 }
 
@@ -907,10 +1190,150 @@ mod tests {
             }],
             "lida em outro aparelho desta conta"
         );
-        assert!(
-            receipt("120363000000000001@g.us", true, T::Read).is_empty(),
-            "grupo: agregado depende dos participantes (Fase 8)"
-        );
+        // Grupo: um recibo por participante; o estado da mensagem é o agregado (C13).
+        let g = receipt("120363000000000001@g.us", true, T::Read);
+        assert_eq!(g.len(), 2);
+        assert!(g.iter().all(|f| matches!(f, SyncFact::GroupReceipt { status: MessageStatus::Read, participant, .. } if participant == "120363000000000001@g.us")));
         assert!(receipt(chat, false, T::Retry).is_empty());
+    }
+
+    fn stub(
+        id: &str,
+        t: wa::web_message_info::StubType,
+        participant: Option<&str>,
+        params: &[&str],
+    ) -> wa::WebMessageInfo {
+        let mut w = wa::WebMessageInfo::default();
+        let mut key = wa::MessageKey::default();
+        key.id = Some(id.into());
+        key.from_me = Some(false);
+        key.participant = participant.map(str::to_owned);
+        w.key = buffa::MessageField::some(key);
+        w.message_stub_type = Some(t);
+        w.message_stub_parameters = params.iter().map(|p| (*p).to_owned()).collect();
+        w.message_timestamp = Some(1_700_000_000);
+        w
+    }
+
+    #[test]
+    fn group_history_stubs_become_system_lines() {
+        use wa::web_message_info::StubType as S;
+        let g = "120363000000000001@g.us";
+        let ana = "5511900000001@s.whatsapp.net";
+        let me = "5511999999999@s.whatsapp.net";
+        let add = system_from_history(
+            &stub(
+                "S1",
+                S::GROUP_PARTICIPANT_ADD,
+                Some("5511900000001:2@s.whatsapp.net"),
+                &[me],
+            ),
+            g,
+        )
+        .unwrap();
+        assert_eq!(add.kind, MessageKind::System);
+        assert_eq!(add.ts_ms, 1_700_000_000_000);
+        let mut facts = vec![SyncFact::Message(add)];
+        mark_me(&mut facts, &[me.to_owned()]);
+        let SyncFact::Message(m) = &facts[0] else {
+            unreachable!()
+        };
+        let ev = SystemEvent::decode(m.text.as_deref().unwrap()).unwrap();
+        assert_eq!(ev.op, SystemOp::Add);
+        assert_eq!(ev.actor.as_deref(), Some(ana));
+        assert_eq!(ev.targets, ["me"]);
+        assert_eq!(ev.render(|_| "Ana".into()), "Ana adicionou você");
+
+        let subj = system_from_history(
+            &stub("S2", S::GROUP_CHANGE_SUBJECT, Some(ana), &["Família"]),
+            g,
+        )
+        .unwrap();
+        let ev = SystemEvent::decode(subj.text.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            (ev.op, ev.value.as_deref()),
+            (SystemOp::Subject, Some("Família"))
+        );
+        let ann = system_from_history(&stub("S3", S::GROUP_CHANGE_ANNOUNCE, Some(ana), &["on"]), g)
+            .unwrap();
+        assert_eq!(
+            SystemEvent::decode(ann.text.as_deref().unwrap())
+                .unwrap()
+                .op,
+            SystemOp::Announce
+        );
+        // Fora de grupo, ou tipo não tratado: nada.
+        assert!(
+            system_from_history(&stub("S4", S::GROUP_PARTICIPANT_ADD, Some(ana), &[me]), ana)
+                .is_none()
+        );
+        assert!(system_from_history(&stub("S5", S::GROUP_BOUNCED, Some(ana), &[]), g).is_none());
+    }
+
+    #[test]
+    fn system_lines_get_phone_numbers_for_lids() {
+        let g = "120363000000000001@g.us";
+        let ev = SystemEvent {
+            op: SystemOp::Remove,
+            actor: Some("111@lid".into()),
+            targets: vec!["222@lid".into()],
+            value: None,
+        };
+        let mut facts = vec![SyncFact::Message(MessageRecord {
+            quoted: None,
+            chat: g.into(),
+            id: "X".into(),
+            from_me: false,
+            sender: Some("111@lid".into()),
+            ts_ms: 1,
+            kind: MessageKind::System,
+            text: Some(ev.encode()),
+        })];
+        let lids = lid_jids(&facts);
+        assert!(lids.contains("111@lid") && lids.contains("222@lid"));
+        let map: HashMap<String, String> = [
+            (
+                "111@lid".to_owned(),
+                "5511900000001@s.whatsapp.net".to_owned(),
+            ),
+            (
+                "222@lid".to_owned(),
+                "5511900000002@s.whatsapp.net".to_owned(),
+            ),
+        ]
+        .into();
+        rewrite_jids(&mut facts, &map);
+        let SyncFact::Message(m) = &facts[0] else {
+            unreachable!()
+        };
+        let back = SystemEvent::decode(m.text.as_deref().unwrap()).unwrap();
+        assert_eq!(back.actor.as_deref(), Some("5511900000001@s.whatsapp.net"));
+        assert_eq!(back.targets, ["5511900000002@s.whatsapp.net"]);
+    }
+
+    #[test]
+    fn mentions_come_from_context_info() {
+        let mut ctx = wa::ContextInfo::default();
+        ctx.mentioned_jid = vec![
+            "5511900000001:4@s.whatsapp.net".into(),
+            "123456@lid".into(),
+            "".into(),
+        ];
+        let mut ext = wa::message::ExtendedTextMessage::default();
+        ext.text = Some("oi @5511900000001 e @123456".into());
+        ext.context_info = buffa::MessageField::some(ctx);
+        let mut msg = wa::Message::default();
+        msg.extended_text_message = buffa::MessageField::some(ext);
+        let ms = mentions_of(&msg);
+        assert_eq!(ms.len(), 2);
+        assert_eq!(
+            (ms[0].token.as_str(), ms[0].jid.as_str()),
+            ("5511900000001", "5511900000001@s.whatsapp.net")
+        );
+        assert_eq!(
+            (ms[1].token.as_str(), ms[1].jid.as_str()),
+            ("123456", "123456@lid")
+        );
+        assert!(mentions_of(&text_msg("sem menção")).is_empty());
     }
 }

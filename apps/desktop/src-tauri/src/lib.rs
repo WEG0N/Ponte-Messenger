@@ -4,6 +4,7 @@
 //! destruído na bandeja (ADR 0002). A interface só lê estado e pede ações via IPC tipado (tauri-specta).
 
 mod appearance;
+mod groups;
 mod ipc;
 mod limits;
 mod media;
@@ -304,7 +305,9 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             continue;
         };
         let muted = s.muted_until_ms == -1.0 || s.muted_until_ms > now;
-        if s.archived || muted || last.from_me {
+        // Menção a esta conta avisa mesmo com o grupo silenciado, como no app oficial (C10).
+        let mentions_me = last.mentions.iter().any(|m| m.me);
+        if s.archived || (muted && !mentions_me) || last.from_me {
             continue;
         }
         let count = {
@@ -313,11 +316,15 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             *e += n;
             *e
         };
-        let preview = last
+        let mut preview = last
             .body
             .clone()
             .or(last.placeholder.clone())
             .unwrap_or_else(|| "Mensagem".into());
+        // "@5511…" no texto vira "@Nome" no aviso.
+        for m in &last.mentions {
+            preview = preview.replace(&format!("@{}", m.token), &format!("@{}", m.name));
+        }
         let body = if s.kind == ponte_core_domain::chat::ChatKind::Group {
             format!(
                 "{}: {preview}",

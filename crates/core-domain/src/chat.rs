@@ -373,6 +373,33 @@ pub enum SyncFact {
         name: String,
         at_ms: i64,
     },
+    /// Retrato dos dados de um grupo (Fase 8); o de `fetched_ms` maior vence e substitui os participantes.
+    Group(crate::group::GroupInfo),
+    /// Algo mudou no grupo (aviso do servidor): o retrato guardado ficou velho e é buscado de novo.
+    GroupStale {
+        chat: String,
+        at_ms: i64,
+    },
+    /// Recibo de um participante para uma mensagem desta conta num grupo (C13). O maior vence.
+    GroupReceipt {
+        chat: String,
+        id: String,
+        participant: String,
+        status: MessageStatus,
+    },
+    /// Pessoas citadas com @ na mensagem `id` (C10).
+    Mentions {
+        chat: String,
+        id: String,
+        mentions: Vec<Mention>,
+    },
+}
+
+/// Menção: `token` é o que aparece no texto depois do "@" (número ou LID); `jid` é a pessoa (canônico).
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Mention {
+    pub token: String,
+    pub jid: String,
 }
 
 impl std::fmt::Debug for SyncFact {
@@ -399,6 +426,10 @@ impl std::fmt::Debug for SyncFact {
             Self::ChatCleared { .. } => "ChatCleared",
             Self::ContactName { .. } => "ContactName",
             Self::PushName { .. } => "PushName",
+            Self::Group(g) => return write!(f, "Group({g:?})"),
+            Self::GroupStale { .. } => "GroupStale",
+            Self::GroupReceipt { status, .. } => return write!(f, "GroupReceipt({status:?})"),
+            Self::Mentions { mentions, .. } => return write!(f, "Mentions({})", mentions.len()),
         };
         f.write_str(k)
     }

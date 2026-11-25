@@ -6,6 +6,7 @@ import { formatMessageTime } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon, type IconName } from "../../ui/Icon";
 import { ForwardDialog } from "./ForwardDialog";
+import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { MediaBlock } from "./MediaBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
@@ -15,16 +16,18 @@ const EDIT_WINDOW_MS = 15 * 60 * 1000;
 const REVOKE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 
 /** Ações disponíveis para a mensagem agora (mesmas regras que o núcleo confere). */
-export function availableActions(m: MessageView, now = Date.now()) {
+/** `group`: a conversa é um grupo; `groupAdmin`: esta conta é admin dele (apaga para todos a mensagem de outros, C08). */
+export function availableActions(m: MessageView, now = Date.now(), opts: { group?: boolean; groupAdmin?: boolean } = {}) {
   const sent = m.status !== "pending" && !m.failed;
   const age = now - (m.ts_ms ?? 0);
   return {
     react: !m.revoked && sent,
     reply: !m.revoked && sent,
     edit: m.from_me && !m.revoked && sent && m.kind === "text" && age <= EDIT_WINDOW_MS,
-    revoke: m.from_me && !m.revoked && sent && age <= REVOKE_WINDOW_MS,
+    revoke: (m.from_me || !!opts.groupAdmin) && !m.revoked && sent && age <= REVOKE_WINDOW_MS,
     star: !m.revoked && sent,
     copy: !m.revoked && !!m.body,
+    info: !!opts.group && m.from_me && !m.revoked && sent,
   };
 }
 
@@ -48,9 +51,13 @@ export function Bubble({
   onError,
   onReply,
   onEdit,
+  group = false,
+  groupAdmin = false,
 }: {
   m: MessageView;
   chat: string;
+  group?: boolean;
+  groupAdmin?: boolean;
   onError: (e: string) => void;
   onReply: (m: MessageView) => void;
   onEdit: (m: MessageView) => void;
@@ -58,8 +65,9 @@ export function Bubble({
   const [retrying, setRetrying] = useState(false);
   const [menu, setMenu] = useState<null | "actions" | "react" | "delete">(null);
   const [forwarding, setForwarding] = useState(false);
+  const [info, setInfo] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const can = availableActions(m);
+  const can = availableActions(m, Date.now(), { group, groupAdmin });
 
   useEffect(() => {
     if (!menu) return;
@@ -99,6 +107,17 @@ export function Bubble({
   const toggleReaction = (emoji: string) => void act({ kind: "react", emoji: mine === emoji ? "" : emoji });
   const side = m.from_me ? "right-full mr-1" : "left-full ml-1";
 
+  // Linha de sistema do grupo (C21, F10): centralizada, sem menu.
+  if (m.kind === "system") {
+    return (
+      <div className="my-1 flex justify-center">
+        <span className="max-w-[80%] rounded-lg bg-surface px-3 py-1 text-center text-xs text-muted shadow-[0_1px_1px_rgb(0_0_0/0.05)]">
+          {m.body ?? "Mudança no grupo"}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div className={`group flex flex-col ${m.from_me ? "items-end" : "items-start"}`}>
       <div ref={ref} className="relative max-w-[min(68%,560px)]">
@@ -129,7 +148,7 @@ export function Bubble({
               {m.placeholder}
             </i>
           ) : m.body ? (
-            <RichText text={m.body} />
+            <RichText text={m.body} mentions={m.mentions} />
           ) : m.media ? null : (
             <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>
           )}
@@ -198,6 +217,7 @@ export function Bubble({
               <MenuItem icon="forward" label="Encaminhar" onClick={() => (setMenu(null), setForwarding(true))} />
             )}
             {can.edit && <MenuItem icon="edit" label="Editar" onClick={() => (setMenu(null), onEdit(m))} />}
+            {can.info && <MenuItem icon="info" label="Dados da mensagem" onClick={() => (setMenu(null), setInfo(true))} />}
             {can.star && (
               <MenuItem icon="star" label={m.starred ? "Desfavoritar" : "Favoritar"} onClick={() => void act({ kind: "star", starred: !m.starred })} />
             )}
@@ -216,6 +236,7 @@ export function Bubble({
       </div>
 
       {forwarding && <ForwardDialog chat={chat} id={m.id} onClose={() => setForwarding(false)} />}
+      {info && <ReceiptsDialog chat={chat} id={m.id} onClose={() => setInfo(false)} />}
       {m.reactions.length > 0 && (
         <div className={`-mt-1.5 flex flex-wrap gap-1 ${m.from_me ? "mr-2 justify-end" : "ml-2"}`}>
           {m.reactions.map((r) => (

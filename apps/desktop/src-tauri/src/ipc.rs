@@ -170,7 +170,7 @@ async fn logout(core: State<'_, Core>) -> Result<(), String> {
     engine.logout().await.map_err(|e| e.to_string())
 }
 
-async fn engine(core: &Core) -> Result<std::sync::Arc<dyn WaEngine>, String> {
+pub(crate) async fn engine(core: &Core) -> Result<std::sync::Arc<dyn WaEngine>, String> {
     core.session
         .read()
         .await
@@ -309,7 +309,29 @@ pub(crate) async fn send_text(
                 }),
             None => None,
         };
+        // Menções (C10): a própria mensagem já mostra os nomes das pessoas citadas.
+        let mentions: Vec<ponte_core_domain::chat::Mention> = if j.ends_with("@g.us") {
+            ponte_wa_adapter::mention_tokens(&body)
+                .into_iter()
+                .map(|t| ponte_core_domain::chat::Mention {
+                    jid: format!("{t}@s.whatsapp.net"),
+                    token: t,
+                })
+                .collect()
+        } else {
+            vec![]
+        };
         ponte_sync::enqueue_text(c, &j, &i, &body, quote, now_ms())?;
+        if !mentions.is_empty() {
+            ponte_sync::apply(
+                c,
+                &[SyncFact::Mentions {
+                    chat: j.clone(),
+                    id: i.clone(),
+                    mentions,
+                }],
+            )?;
+        }
         ponte_sync::set_draft(c, &j, "", now_ms())
     })
     .await?;
@@ -793,11 +815,13 @@ pub const EDIT_WINDOW_MS: i64 = 15 * 60 * 1000;
 pub const REVOKE_WINDOW_MS: i64 = 2 * 24 * 60 * 60 * 1000;
 
 /// Regras do app oficial para cada ação; `Err` com o motivo, em português, para a interface.
+/// `group_admin`: esta conta é administradora do grupo (pode apagar para todos a mensagem de outra pessoa, C08).
 pub fn check_message_action(
     t: &ponte_sync::MessageTarget,
     pending: bool,
     action: &MessageAction,
     now: i64,
+    group_admin: bool,
 ) -> Result<(), String> {
     if t.revoked && *action != MessageAction::DeleteForMe {
         return Err("esta mensagem foi apagada".into());
@@ -818,8 +842,11 @@ pub fn check_message_action(
             }
         }
         MessageAction::Revoke => {
-            if !t.from_me {
+            if !t.from_me && !group_admin {
                 return Err("só dá para apagar para todos as mensagens suas".into());
+            }
+            if !t.from_me && t.sender.is_none() {
+                return Err("autor da mensagem desconhecido".into());
             }
             if now - t.ts_ms > REVOKE_WINDOW_MS {
                 return Err("o prazo para apagar para todos (2 dias) já passou".into());
@@ -843,14 +870,16 @@ async fn message_action(
     action: MessageAction,
 ) -> Result<(), String> {
     let (j, i) = (jid.clone(), id.clone());
-    let (target, pending) = with_db(&core, move |c| {
+    let (target, pending, group_admin) = with_db(&core, move |c| {
         let t = ponte_sync::message_target(c, &j, &i)?;
         let pending = ponte_sync::is_pending(c, &j, &i)?;
-        Ok((t, pending))
+        let admin = j.ends_with("@g.us")
+            && ponte_sync::group_snapshot(c, &j, 0)?.is_some_and(|(g, _)| g.i_am_admin());
+        Ok((t, pending, admin))
     })
     .await?;
     let t = target.ok_or("mensagem não encontrada")?;
-    check_message_action(&t, pending, &action, now_ms())?;
+    check_message_action(&t, pending, &action, now_ms(), group_admin)?;
     let target = ponte_wa_adapter::MsgRef {
         id: t.id,
         from_me: t.from_me,
@@ -1072,6 +1101,15 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_appearance,
             appearance_chosen,
             sync_window_theme,
+            crate::groups::group_info,
+            crate::groups::group_action,
+            crate::groups::group_invite_link,
+            crate::groups::group_message_receipts,
+            crate::groups::mention_candidates,
+            crate::groups::create_group,
+            crate::groups::invite_preview,
+            crate::groups::join_group,
+            crate::groups::group_requests,
             ui_ready
         ])
         .events(tauri_specta::collect_events![
@@ -1142,6 +1180,16 @@ mod tests {
             "setDraft",
             "activityEvent",
             "getAppearance",
+            "groupInfo",
+            "groupAction",
+            "groupInviteLink",
+            "groupMessageReceipts",
+            "mentionCandidates",
+            "createGroup",
+            "invitePreview",
+            "joinGroup",
+            "groupRequests",
+            "GroupView",
             "Palette",
             "MessageStatus",
             "ChatSummary",
@@ -1168,21 +1216,35 @@ mod tests {
         let edit = MessageAction::Edit {
             text: "novo".into(),
         };
-        assert!(check_message_action(&t(true, 60_000), false, &edit, now).is_ok());
-        assert!(check_message_action(&t(true, EDIT_WINDOW_MS + 1), false, &edit, now).is_err());
-        assert!(check_message_action(&t(false, 1), false, &edit, now).is_err());
+        assert!(check_message_action(&t(true, 60_000), false, &edit, now, false).is_ok());
         assert!(
-            check_message_action(&t(true, 1), true, &edit, now).is_err(),
+            check_message_action(&t(true, EDIT_WINDOW_MS + 1), false, &edit, now, false).is_err()
+        );
+        assert!(check_message_action(&t(false, 1), false, &edit, now, false).is_err());
+        assert!(
+            check_message_action(&t(true, 1), true, &edit, now, false).is_err(),
             "pendente"
         );
-        assert!(check_message_action(&t(true, 1), false, &MessageAction::Revoke, now).is_ok());
-        assert!(check_message_action(&t(false, 1), false, &MessageAction::Revoke, now).is_err());
+        assert!(
+            check_message_action(&t(true, 1), false, &MessageAction::Revoke, now, false).is_ok()
+        );
+        assert!(
+            check_message_action(&t(false, 1), false, &MessageAction::Revoke, now, false).is_err()
+        );
         let star = MessageAction::Star { starred: true };
-        assert!(check_message_action(&t(false, 9_000_000), false, &star, now).is_ok());
+        assert!(check_message_action(&t(false, 9_000_000), false, &star, now, false).is_ok());
         let mut gone = t(true, 1);
         gone.revoked = true;
-        assert!(check_message_action(&gone, false, &star, now).is_err());
-        assert!(check_message_action(&gone, false, &MessageAction::DeleteForMe, now).is_ok());
+        assert!(check_message_action(&gone, false, &star, now, false).is_err());
+        assert!(
+            check_message_action(&gone, false, &MessageAction::DeleteForMe, now, false).is_ok()
+        );
+        // Admin do grupo apaga para todos a mensagem de outra pessoa (C08), se o autor é conhecido.
+        let mut other = t(false, 1);
+        assert!(check_message_action(&other, false, &MessageAction::Revoke, now, true).is_err());
+        other.sender = Some("5511900000001@s.whatsapp.net".into());
+        assert!(check_message_action(&other, false, &MessageAction::Revoke, now, true).is_ok());
+        assert!(check_message_action(&other, false, &MessageAction::Revoke, now, false).is_err());
     }
 
     #[test]

@@ -12,6 +12,7 @@ pub mod testing;
 
 use async_trait::async_trait;
 use ponte_core_domain::chat::{Activity, ChatAction, MediaRef, MessageAction, Quote, SyncFact};
+use ponte_core_domain::group::{GroupAction, GroupInfo};
 use ponte_core_domain::{ConnectionState, DomainEvent, PairingSecret};
 use ponte_security::media_file::EncFile;
 use tokio::sync::broadcast;
@@ -40,6 +41,9 @@ pub enum EngineError {
     /// O WhatsApp recusou de forma definitiva (repetir não adianta).
     #[error("o WhatsApp recusou: {0}")]
     Rejected(String),
+    /// Sem permissão; em grupos, também quando esta conta não participa mais (ou o grupo não existe).
+    #[error("o WhatsApp não permitiu (sem permissão ou fora do grupo)")]
+    Forbidden,
     #[error("falha do motor: {0}")]
     Engine(String),
 }
@@ -123,6 +127,90 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError>;
     /// Avisa que esta conta está digitando, gravando ou parou (C14).
     async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError>;
+    /// Dados atuais do grupo, buscados no servidor (F09), com os participantes já com o número quando conhecido.
+    /// Esta conta fora do grupo: [`EngineError::Forbidden`].
+    async fn group_info(&self, jid: &str) -> Result<GroupInfo, EngineError>;
+    /// Ação sobre o grupo (F02–F05, F08). Devolve as pessoas que o WhatsApp recusou (ex.: a privacidade dela
+    /// não permite ser adicionada), com o código da recusa; as demais foram aceitas.
+    async fn group_action(
+        &self,
+        jid: &str,
+        action: &GroupAction,
+    ) -> Result<Vec<MemberRefused>, EngineError>;
+    /// Link de convite do grupo (F06); `reset = true` revoga o atual e gera outro. Só administradores.
+    async fn group_invite_link(&self, jid: &str, reset: bool) -> Result<String, EngineError>;
+    /// Cria um grupo com o nome e as pessoas dadas (F01). Devolve o retrato do grupo novo e quem o WhatsApp não
+    /// deixou adicionar.
+    async fn create_group(
+        &self,
+        subject: &str,
+        members: &[String],
+    ) -> Result<(GroupInfo, Vec<MemberRefused>), EngineError>;
+    /// O grupo de um convite, sem entrar (F06). `code`: só o código (sem o endereço).
+    async fn invite_preview(&self, code: &str) -> Result<InvitePreview, EngineError>;
+    /// Entra no grupo pelo convite. Devolve o JID do grupo e se ficou aguardando aprovação de um admin (F07).
+    async fn join_group(&self, code: &str) -> Result<(String, bool), EngineError>;
+    /// Pedidos de entrada pendentes (F07): quem pediu e quando (ms). Só administradores.
+    async fn group_requests(&self, jid: &str) -> Result<Vec<(String, Option<i64>)>, EngineError>;
+}
+
+/// Grupo de um convite, antes de entrar.
+#[derive(Clone, PartialEq, Eq)]
+pub struct InvitePreview {
+    pub jid: String,
+    pub subject: Option<String>,
+    pub description: Option<String>,
+    pub size: u32,
+    /// Entrar precisa da aprovação de um administrador.
+    pub approval: bool,
+}
+
+impl std::fmt::Debug for InvitePreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "InvitePreview({} participantes)", self.size)
+    }
+}
+
+/// Pessoa recusada pelo WhatsApp numa ação de grupo. `code`: código do servidor (403 = privacidade não permite
+/// adicionar, 408 = saiu há pouco, 409 = já participa).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemberRefused {
+    pub jid: String,
+    pub code: String,
+}
+
+/// Números citados com "@" no texto (C10), na ordem e sem repetir: "@" no começo ou depois de algo que não é
+/// letra nem número, seguido de 8 a 15 dígitos.
+pub fn mention_tokens(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out: Vec<String> = vec![];
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '@' && (i == 0 || !chars[i - 1].is_alphanumeric()) {
+            let digits: String = chars[i + 1..]
+                .iter()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            let end = i + 1 + digits.len();
+            let boundary = chars.get(end).is_none_or(|c| !c.is_alphanumeric());
+            if (8..=15).contains(&digits.len()) && boundary && !out.contains(&digits) {
+                out.push(digits.clone());
+            }
+            i = end.max(i + 1);
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Link de convite completo a partir do código devolvido pelo servidor.
+pub fn invite_url(code: &str) -> String {
+    if code.starts_with("https://") {
+        code.to_owned()
+    } else {
+        format!("https://chat.whatsapp.com/{code}")
+    }
 }
 
 /// Mensagem sobre a qual se age: id, se é desta conta e o autor (em grupos).
@@ -256,6 +344,18 @@ pub fn normalize_phone(raw: &str) -> Result<String, EngineError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mentions_in_text() {
+        assert_eq!(
+            mention_tokens("@5511900000001 oi @5511900000002, e @5511900000001 de novo"),
+            ["5511900000001", "5511900000002"]
+        );
+        assert!(
+            mention_tokens("email@5511900000001 @123 @1234567890123456 @55119000000a").is_empty()
+        );
+        assert_eq!(mention_tokens("(@5511900000003)"), ["5511900000003"]);
+    }
 
     #[test]
     fn phone_normalization() {

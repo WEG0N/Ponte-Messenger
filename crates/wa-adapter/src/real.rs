@@ -22,9 +22,10 @@ use whatsapp_rust::prelude::{Bot, BotHandle, Client, Event, InboundMessage, Jid}
 use whatsapp_rust::types::durability_hook::InboundDurabilityHook;
 
 use crate::{
-    EngineError, MsgRef, ReadMark, SyncSink, WaEngine, convert, fact_for_message_action,
-    facts_for_action, map, normalize_phone, now_ms, protocol_db,
+    EngineError, MemberRefused, MsgRef, ReadMark, SyncSink, WaEngine, convert,
+    fact_for_message_action, facts_for_action, map, normalize_phone, now_ms, protocol_db,
 };
+use ponte_core_domain::group::{GroupAction, GroupInfo, GroupMember, GroupRole};
 
 /// Mensagens enviadas por este motor aguardando a confirmação do servidor: id → conversa.
 /// O ACK do servidor traz só o id; a conversa vem daqui.
@@ -605,6 +606,273 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn group_info(&self, jid: &str) -> Result<GroupInfo, EngineError> {
+        let g = group_jid(jid)?;
+        let client = self.online().await?;
+        let meta = client
+            .groups()
+            .fetch_metadata(&g)
+            .await
+            .map_err(group_error)?;
+        info_of(&client, &meta).await
+    }
+
+    async fn create_group(
+        &self,
+        subject: &str,
+        members: &[String],
+    ) -> Result<(GroupInfo, Vec<MemberRefused>), EngineError> {
+        use whatsapp_rust::features::{GroupCreateOptions, GroupParticipantOptions};
+        let subject = subject.trim();
+        if subject.is_empty() || subject.chars().count() > ponte_core_domain::group::SUBJECT_MAX {
+            return Err(EngineError::Rejected("nome de grupo inválido".into()));
+        }
+        let client = self.online().await?;
+        let participants: Vec<GroupParticipantOptions> = members
+            .iter()
+            .map(|m| m.parse::<Jid>().map(GroupParticipantOptions::new))
+            .collect::<Result<_, _>>()
+            .map_err(|_| EngineError::InvalidChat)?;
+        let opts = GroupCreateOptions::builder()
+            .subject(subject)
+            .participants(participants)
+            .finish();
+        let created = client
+            .groups()
+            .create_group(opts)
+            .await
+            .map_err(group_error)?;
+        let info = info_of(&client, &created.metadata).await?;
+        // Quem não entrou na criação (privacidade): o app oficial oferece mandar o convite.
+        let refused = members
+            .iter()
+            .filter(|m| !info.members.iter().any(|x| &x.jid == *m))
+            .map(|m| MemberRefused {
+                jid: m.clone(),
+                code: "403".into(),
+            })
+            .collect();
+        Ok((info, refused))
+    }
+
+    async fn invite_preview(&self, code: &str) -> Result<crate::InvitePreview, EngineError> {
+        let client = self.online().await?;
+        let meta = client
+            .groups()
+            .get_invite_info(code)
+            .await
+            .map_err(group_error)?;
+        Ok(crate::InvitePreview {
+            jid: meta.id.to_non_ad_string(),
+            subject: meta.subject.clone(),
+            description: meta.description.clone(),
+            size: meta
+                .participant_count
+                .unwrap_or(u32::try_from(meta.participants.len()).unwrap_or(u32::MAX)),
+            approval: meta.membership_approval,
+        })
+    }
+
+    async fn join_group(&self, code: &str) -> Result<(String, bool), EngineError> {
+        use whatsapp_rust::features::JoinGroupResult as J;
+        let client = self.online().await?;
+        let r = client
+            .groups()
+            .join_with_invite_code(code)
+            .await
+            .map_err(group_error)?;
+        Ok(match r {
+            J::Joined(j) => (j.to_non_ad_string(), false),
+            J::PendingApproval(j) => (j.to_non_ad_string(), true),
+        })
+    }
+
+    async fn group_requests(&self, jid: &str) -> Result<Vec<(String, Option<i64>)>, EngineError> {
+        let g = group_jid(jid)?;
+        let client = self.online().await?;
+        let reqs = client
+            .groups()
+            .get_membership_requests(g)
+            .await
+            .map_err(group_error)?;
+        let mut out = vec![];
+        for r in reqs {
+            out.push((
+                pn_of(&client, &r.jid).await,
+                r.request_time
+                    .and_then(|t| i64::try_from(t).ok())
+                    .map(|t| t * 1000),
+            ));
+        }
+        Ok(out)
+    }
+
+    async fn group_action(
+        &self,
+        jid: &str,
+        action: &GroupAction,
+    ) -> Result<Vec<MemberRefused>, EngineError> {
+        use whatsapp_rust::features::{
+            GroupDescription, GroupSubject, MembershipApprovalMode, PreviousDescription,
+        };
+        let g = group_jid(jid)?;
+        let client = self.online().await?;
+        let groups = client.groups();
+        let refused = |r: Vec<whatsapp_rust::features::ParticipantChangeResponse>| {
+            r.into_iter()
+                .filter(|x| !x.is_ok())
+                .map(|x| MemberRefused {
+                    jid: x.phone_number.as_ref().unwrap_or(&x.jid).to_non_ad_string(),
+                    code: x.error.unwrap_or_default(),
+                })
+                .collect::<Vec<_>>()
+        };
+        // Remover/promover/rebaixar: o servidor espera o endereço do participante no grupo (LID nos grupos
+        // endereçados por LID); o núcleo conhece o número.
+        let address = |member: &str| {
+            let member = member.to_owned();
+            let groups = client.groups();
+            let g = g.clone();
+            async move {
+                let meta = groups.fetch_metadata(&g).await.map_err(group_error)?;
+                meta.participants
+                    .iter()
+                    .find(|p| {
+                        p.jid.to_non_ad_string() == member
+                            || p.phone_number
+                                .as_ref()
+                                .is_some_and(|n| n.to_non_ad_string() == member)
+                    })
+                    .map(|p| p.jid.clone())
+                    .ok_or_else(|| {
+                        EngineError::Rejected("essa pessoa não participa do grupo".into())
+                    })
+            }
+        };
+        let none = Ok(vec![]);
+        match action {
+            GroupAction::SetSubject { subject } => {
+                let s = GroupSubject::new(subject.trim())
+                    .map_err(|e| EngineError::Rejected(e.to_string()))?;
+                groups.set_subject(g, s).await.map_err(group_error)?;
+                none
+            }
+            GroupAction::SetDescription { description } => {
+                let d = description
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|d| !d.is_empty())
+                    .map(GroupDescription::new)
+                    .transpose()
+                    .map_err(|e| EngineError::Rejected(e.to_string()))?;
+                groups
+                    .set_description(g, d, PreviousDescription::Resolve)
+                    .await
+                    .map_err(group_error)?;
+                none
+            }
+            GroupAction::Add { members } => {
+                let jids: Vec<Jid> = members
+                    .iter()
+                    .map(|m| m.parse().map_err(|_| EngineError::InvalidChat))
+                    .collect::<Result<_, _>>()?;
+                Ok(refused(
+                    groups
+                        .add_participants(g, &jids)
+                        .await
+                        .map_err(group_error)?,
+                ))
+            }
+            GroupAction::Remove { member } => {
+                let a = address(member).await?;
+                Ok(refused(
+                    groups
+                        .remove_participants(g, &[a])
+                        .await
+                        .map_err(group_error)?,
+                ))
+            }
+            GroupAction::Promote { member } => {
+                let a = address(member).await?;
+                Ok(refused(
+                    groups
+                        .promote_participants(g, &[a])
+                        .await
+                        .map_err(group_error)?,
+                ))
+            }
+            GroupAction::Demote { member } => {
+                let a = address(member).await?;
+                Ok(refused(
+                    groups
+                        .demote_participants(g, &[a])
+                        .await
+                        .map_err(group_error)?,
+                ))
+            }
+            GroupAction::SetLocked { on } => {
+                groups.set_locked(g, *on).await.map_err(group_error)?;
+                none
+            }
+            GroupAction::SetAnnounce { on } => {
+                groups.set_announce(g, *on).await.map_err(group_error)?;
+                none
+            }
+            GroupAction::SetApproval { on } => {
+                let mode = if *on {
+                    MembershipApprovalMode::On
+                } else {
+                    MembershipApprovalMode::Off
+                };
+                groups
+                    .set_membership_approval(g, mode)
+                    .await
+                    .map_err(group_error)?;
+                none
+            }
+            GroupAction::Leave => {
+                groups.leave(g).await.map_err(group_error)?;
+                none
+            }
+            GroupAction::Approve { member } | GroupAction::Reject { member } => {
+                // O pedido pode estar por LID; o núcleo conhece o número.
+                let reqs = groups
+                    .get_membership_requests(g.clone())
+                    .await
+                    .map_err(group_error)?;
+                let mut who = None;
+                for r in &reqs {
+                    if r.jid.to_non_ad_string() == *member
+                        || pn_of(&client, &r.jid).await == *member
+                    {
+                        who = Some(r.jid.clone());
+                        break;
+                    }
+                }
+                let who = who.ok_or_else(|| {
+                    EngineError::Rejected("esse pedido de entrada não existe mais".into())
+                })?;
+                let r = if matches!(action, GroupAction::Approve { .. }) {
+                    groups.approve_membership_requests(g, &[who]).await
+                } else {
+                    groups.reject_membership_requests(g, &[who]).await
+                };
+                Ok(refused(r.map_err(group_error)?))
+            }
+        }
+    }
+
+    async fn group_invite_link(&self, jid: &str, reset: bool) -> Result<String, EngineError> {
+        let g = group_jid(jid)?;
+        let client = self.online().await?;
+        let code = client
+            .groups()
+            .get_invite_link(g, reset)
+            .await
+            .map_err(group_error)?;
+        Ok(crate::invite_url(&code))
+    }
+
     async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError> {
         use whatsapp_rust::features::ChatActivity;
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
@@ -844,28 +1112,127 @@ fn text_message(
 ) -> waproto::whatsapp::Message {
     use wacore::proto_helpers::MessageBuilderExt;
     use waproto::whatsapp as wa;
-    let Some(q) = quote else {
-        return wa::Message::text(text);
+    // Menções (C10): "@<número>" no texto de um grupo vira a lista de pessoas citadas.
+    let mentions: Vec<String> = if chat.to_string().ends_with("@g.us") {
+        crate::mention_tokens(text)
+            .into_iter()
+            .map(|t| format!("{t}@s.whatsapp.net"))
+            .collect()
+    } else {
+        vec![]
     };
-    let mut ctx = wa::ContextInfo::default();
-    ctx.stanza_id = Some(q.id.clone());
-    // Autor da citada: em grupos vem gravado; em conversa direta é esta conta ou a outra pessoa.
-    ctx.participant = q.sender.clone().or_else(|| {
-        if q.from_me {
-            client.pn().map(|j| j.to_non_ad_string())
-        } else {
-            Some(chat.to_non_ad_string())
-        }
-    });
-    let mut quoted = wa::Message::default();
-    quoted.conversation = q.preview.clone();
-    ctx.quoted_message = buffa::MessageField::some(quoted);
+    if quote.is_none() && mentions.is_empty() {
+        return wa::Message::text(text);
+    }
+    let mut ctx = match quote {
+        Some(q) => quote_context(client, chat, q),
+        None => wa::ContextInfo::default(),
+    };
+    ctx.mentioned_jid = mentions;
     let mut ext = wa::message::ExtendedTextMessage::default();
     ext.text = Some(text.to_owned());
     ext.context_info = buffa::MessageField::some(ctx);
     let mut m = wa::Message::default();
     m.extended_text_message = buffa::MessageField::some(ext);
     m
+}
+
+/// Número de quem está por LID, quando a biblioteca conhece o mapeamento; senão o próprio JID.
+async fn pn_of(client: &Client, j: &Jid) -> String {
+    let s = j.to_non_ad_string();
+    if s.ends_with("@lid")
+        && let Ok(Some(e)) = client.get_lid_pn_entry(j).await
+    {
+        return format!("{}@s.whatsapp.net", e.phone_number);
+    }
+    s
+}
+
+/// Retrato do grupo a partir dos metadados da biblioteca, com os participantes já com o número quando conhecido.
+async fn info_of(
+    client: &Client,
+    meta: &whatsapp_rust::features::GroupMetadata,
+) -> Result<GroupInfo, EngineError> {
+    let g = &meta.id;
+    let own: Vec<String> = [client.pn(), client.lid()]
+        .into_iter()
+        .flatten()
+        .map(|j| j.to_non_ad_string())
+        .collect();
+    let members = meta
+        .participants
+        .iter()
+        .map(|p| {
+            let addr = p.jid.to_non_ad_string();
+            let pn = p.phone_number.as_ref().map(|j| j.to_non_ad_string());
+            GroupMember {
+                me: own.contains(&addr) || pn.as_ref().is_some_and(|n| own.contains(n)),
+                jid: pn.unwrap_or(addr),
+                role: match p.participant_type {
+                    whatsapp_rust::features::ParticipantType::SuperAdmin => GroupRole::SuperAdmin,
+                    whatsapp_rust::features::ParticipantType::Admin => GroupRole::Admin,
+                    _ => GroupRole::Member,
+                },
+            }
+        })
+        .collect();
+    let info = GroupInfo {
+        jid: g.to_non_ad_string(),
+        subject: meta.subject.clone(),
+        description: meta.description.clone(),
+        description_id: meta.description_id.clone(),
+        creator: meta
+            .creator_pn
+            .as_ref()
+            .or(meta.creator.as_ref())
+            .map(|j| j.to_non_ad_string()),
+        created_ms: meta
+            .creation_time
+            .and_then(|t| i64::try_from(t).ok())
+            .map(|t| t * 1000),
+        locked: meta.is_locked,
+        announce: meta.is_announcement,
+        approval: meta.membership_approval,
+        all_can_add: meta.member_add_mode
+            == Some(whatsapp_rust::features::MemberAddMode::AllMemberAdd),
+        members,
+        fetched_ms: now_ms(),
+    };
+    // Participantes ainda por LID: resolve para o número quando a biblioteca conhece o mapeamento.
+    let mut facts = [SyncFact::Group(info)];
+    canonicalize(client, &mut facts, HashMap::new()).await;
+    let [SyncFact::Group(info)] = facts else {
+        return Err(EngineError::Engine("retrato de grupo perdido".into()));
+    };
+    Ok(info)
+}
+
+fn group_jid(jid: &str) -> Result<Jid, EngineError> {
+    if !jid.ends_with("@g.us") {
+        return Err(EngineError::InvalidChat);
+    }
+    jid.parse().map_err(|_| EngineError::InvalidChat)
+}
+
+/// Erro de grupo → erro do motor.
+fn group_error(e: whatsapp_rust::features::GroupError) -> EngineError {
+    use whatsapp_rust::IqError as I;
+    use whatsapp_rust::features::GroupError as G;
+    match e {
+        G::Iq(I::NotConnected | I::Timeout | I::Socket(_) | I::Disconnected(_)) => {
+            EngineError::Offline
+        }
+        G::Iq(I::ServerError {
+            code: 401 | 403 | 404,
+            ..
+        }) => EngineError::Forbidden,
+        G::Iq(I::ServerError { code, .. }) => EngineError::Rejected(format!("código {code}")),
+        G::InvalidRequest(m) => EngineError::Rejected(m),
+        G::DescriptionConflict => EngineError::Rejected(
+            "a descrição mudou em outro aparelho; abra de novo e tente outra vez".into(),
+        ),
+        other => EngineError::Engine(other.to_string()),
+    }
 }
 
 /// Erro de envio → erro do motor: o que adianta repetir e o que não adianta.
@@ -895,6 +1262,12 @@ async fn canonicalize(client: &Client, facts: &mut [SyncFact], known: HashMap<St
         }
     }
     convert::rewrite_jids(facts, &map);
+    let own: Vec<String> = [client.pn(), client.lid()]
+        .into_iter()
+        .flatten()
+        .map(|j| j.to_non_ad_string())
+        .collect();
+    convert::mark_me(facts, &own);
 }
 
 fn activity_event(u: &whatsapp_rust::types::events::ChatPresenceUpdate) -> Option<DomainEvent> {
@@ -957,6 +1330,7 @@ async fn on_sync_event(
             }
         }
         Event::Receipt(r) => convert::receipt_facts(r),
+        Event::GroupUpdate(u) => convert::group_update_facts(u, now_ms()),
         Event::ServerAck(a) if a.class.as_deref() == Some("message") => {
             let chat = inflight
                 .lock()

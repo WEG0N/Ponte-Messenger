@@ -2,7 +2,9 @@
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
+import { commands, type MemberView, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
+import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions";
+import { Avatar } from "./Avatar";
 import { AttachmentDialog } from "./AttachmentDialog";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
@@ -19,8 +21,11 @@ export function Composer({
   editing = null,
   onCancel,
   onSent,
+  group = false,
 }: {
   chat: string;
+  /** Conversa de grupo: "@" sugere participantes (C10). */
+  group?: boolean;
   /** Respondendo a esta mensagem (C03). */
   replyTo?: MessageView | null;
   /** Editando esta mensagem (C06): o texto dela vai para o campo, e enviar troca o texto. */
@@ -29,6 +34,33 @@ export function Composer({
   onSent?: () => void;
 }) {
   const [text, setText] = useState("");
+  // Menções (C10): participantes carregados no primeiro "@", sugestão aberta e item destacado.
+  const [candidates, setCandidates] = useState<MemberView[] | null>(null);
+  const [caret, setCaret] = useState(0);
+  const [pick, setPick] = useState(0);
+  const [mentionClosed, setMentionClosed] = useState(false);
+  const mq = group && !mentionClosed ? mentionQuery(text, caret) : null;
+  const suggestions = mq && candidates ? matchCandidates(candidates, mq.query) : [];
+  useEffect(() => {
+    if (mq && candidates == null) {
+      void commands
+        .mentionCandidates(chat)
+        .then((c) => setCandidates(c as MemberView[]))
+        .catch(() => setCandidates([]));
+    }
+  }, [mq, candidates, chat]);
+  function chooseMention(m: MemberView) {
+    if (!mq) return;
+    const r = insertMention(text, mq.start, caret, m);
+    setText(r.text);
+    latest.current = r.text;
+    setCaret(r.caret);
+    setPick(0);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(r.caret, r.caret);
+    });
+  }
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -280,7 +312,29 @@ export function Composer({
           </button>
         </div>
       ) : (
-      <div className="flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
+      <div className="relative flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
+        {suggestions.length > 0 && (
+          <ul role="listbox" aria-label="Mencionar participante" className="absolute bottom-full left-0 z-30 mb-2 max-h-72 w-72 list-none overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
+            {suggestions.map((m, i) => (
+              <li key={m.jid}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === pick}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm ${i === pick ? "bg-surface-2" : "hover:bg-surface-2"}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    chooseMention(m);
+                  }}
+                >
+                  <Avatar id={m.jid} name={m.name} size={30} />
+                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                  {m.phone && m.phone !== m.name && <span className="shrink-0 text-xs text-muted">{m.phone}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {!editing && (
           <button
             type="button"
@@ -308,6 +362,9 @@ export function Composer({
           className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:text-muted"
           onChange={(e) => {
             setText(e.target.value);
+            setCaret(e.target.selectionStart ?? e.target.value.length);
+            setMentionClosed(false);
+            setPick(0);
             if (!editing) latest.current = e.target.value;
             if (e.target.value && !editing) typing();
           }}
@@ -325,7 +382,26 @@ export function Composer({
               .catch((err: unknown) => setError(String(err)))
               .finally(() => setPreparing(false));
           }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
           onKeyDown={(e) => {
+            if (suggestions.length > 0) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const d = e.key === "ArrowDown" ? 1 : -1;
+                setPick((p) => (p + d + suggestions.length) % suggestions.length);
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                chooseMention(suggestions[Math.min(pick, suggestions.length - 1)]!);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setMentionClosed(true);
+                return;
+              }
+            }
             if (e.key === "Escape" && (replyTo || editing)) {
               e.preventDefault();
               onCancel?.();

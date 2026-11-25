@@ -4,6 +4,7 @@
 //! (camada anti-corrupção, ADR 0001). A interface recebe estes tipos via IPC.
 
 pub mod chat;
+pub mod group;
 
 use std::fmt;
 

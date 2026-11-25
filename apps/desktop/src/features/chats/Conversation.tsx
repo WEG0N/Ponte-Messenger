@@ -1,7 +1,9 @@
 // Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { commands, events, type ChatSummary, type MessageView } from "../../lib/ipc/bindings";
+import { commands, events, type ChatSummary, type GroupView, type MessageView } from "../../lib/ipc/bindings";
+import { memberSummary, sendBlockedReason } from "../../lib/group";
+import { GroupPanel } from "../groups/GroupPanel";
 import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { activityLabel, useActivity } from "../../lib/activity";
 import { Avatar } from "./Avatar";
@@ -15,7 +17,29 @@ function windowActive() {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
-export function Conversation({ chat }: { chat: ChatSummary }) {
+export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenChat?: (jid: string) => void }) {
+  const isGroup = chat.kind === "group";
+  const [group, setGroup] = useState<GroupView | null>(null);
+  const [panel, setPanel] = useState(false);
+
+  // Dados do grupo (Fase 8): buscados no servidor ao abrir quando estão velhos; depois, lidos do banco local.
+  useEffect(() => {
+    if (!isGroup) return;
+    setGroup(null);
+    let alive = true;
+    const load = () =>
+      commands
+        .groupInfo(chat.jid, false)
+        .then((g) => alive && setGroup((g as GroupView | null) ?? null))
+        .catch(() => {});
+    load();
+    const un = events.chatsChangedEvent.listen(() => load());
+    return () => {
+      alive = false;
+      void un.then((f) => f());
+    };
+  }, [chat.jid, isGroup]);
+
   const [msgs, setMsgs] = useState<MessageView[]>([]);
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,15 +110,24 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
   }
 
   return (
-    <div className="flex h-full flex-col bg-chat">
-      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-5">
-        <Avatar id={chat.jid} name={chat.title} size={40} group={chat.kind === "group"} />
-        <div className="min-w-0">
-          <h2 className="m-0 truncate text-base font-semibold">{chat.title}</h2>
-          <p className={`m-0 truncate text-xs ${activity ? "font-medium text-accent" : "text-muted"}`}>
-            {activity ? activityLabel(activity) : chat.kind === "group" ? "Grupo" : "Conversa"}
-          </p>
-        </div>
+    <div className="flex h-full">
+    <div className="flex h-full min-w-0 flex-1 flex-col bg-chat">
+      <header className="flex h-16 shrink-0 items-center border-b border-border bg-surface px-3">
+        <button
+          type="button"
+          className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-left ${isGroup ? "hover:bg-surface-2" : "cursor-default"}`}
+          onClick={() => isGroup && setPanel((p) => !p)}
+          title={isGroup ? "Dados do grupo" : undefined}
+          disabled={!isGroup}
+        >
+          <Avatar id={chat.jid} name={chat.title} size={40} group={isGroup} />
+          <div className="min-w-0">
+            <h2 className="m-0 truncate text-base font-semibold">{chat.title}</h2>
+            <p className={`m-0 truncate text-xs ${activity ? "font-medium text-accent" : "text-muted"}`}>
+              {activity ? activityLabel(activity) : isGroup ? memberSummary(group) : "Conversa"}
+            </p>
+          </div>
+        </button>
       </header>
       {error && (
         <p className="m-0 px-4 py-1 text-sm text-danger" role="alert">
@@ -131,6 +164,8 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
                 <Bubble
                   m={m}
                   chat={chat.jid}
+                  group={isGroup}
+                  groupAdmin={group?.i_am_admin ?? false}
                   onError={setError}
                   onReply={(x) => {
                     setEditing(null);
@@ -146,8 +181,12 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
           }}
         />
       )}
+      {sendBlockedReason(group) ? (
+        <footer className="shrink-0 bg-surface px-6 py-4 text-center text-sm text-muted">{sendBlockedReason(group)}</footer>
+      ) : (
       <Composer
         chat={chat.jid}
+        group={isGroup}
         replyTo={replyTo}
         editing={editing}
         onCancel={() => {
@@ -161,6 +200,11 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
           if (!wasEditing) list.current?.scrollToIndex({ index: "LAST", behavior: "smooth" });
         }}
       />
+      )}
+    </div>
+    {isGroup && panel && (
+      <GroupPanel jid={chat.jid} group={group} title={chat.title} onClose={() => setPanel(false)} onOpenChat={(j) => onOpenChat?.(j)} />
+    )}
     </div>
   );
 }

@@ -92,6 +92,30 @@ export const commands = {
 	appearanceChosen: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("appearance_chosen", undefined, options),
 	/**  Barra de título da janela no mesmo tema da interface (`system` segue o Windows). */
 	syncWindowTheme: (theme: ThemeMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_window_theme", { theme }, options),
+	/**
+	 *  Dados do grupo (F09). Busca no servidor quando nunca buscou, quando ficou velho (10 min ou aviso de
+	 *  mudança) ou com `refresh`. Sem conexão, devolve o que está guardado (pode ser `None`).
+	 */
+	groupInfo: (jid: string, refreshNow: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GroupView_Serialize | null>("group_info", { jid, refreshNow }, options),
+	/**
+	 *  Ação sobre o grupo (F02–F05, F08): confere a permissão com os dados atuais, pede ao WhatsApp e atualiza o
+	 *  retrato. Devolve as pessoas recusadas (as demais foram aceitas).
+	 */
+	groupAction: (jid: string, action: GroupAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<RefusedMember[]>("group_action", { jid, action }, options),
+	/**  Link de convite do grupo (F06); `reset` revoga o atual e gera outro. Só administradores. */
+	groupInviteLink: (jid: string, reset: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("group_invite_link", { jid, reset }, options),
+	/**  "Dados da mensagem" (C13): quem recebeu e quem leu uma mensagem sua num grupo. */
+	groupMessageReceipts: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<ReceiptView_Serialize[]>("group_message_receipts", { jid, id }, options),
+	/**  Participantes para sugerir depois do "@" (C10). */
+	mentionCandidates: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<MemberView_Serialize[]>("mention_candidates", { jid }, options),
+	/**  Criar grupo (F01): nome e participantes escolhidos nos contatos. */
+	createGroup: (subject: string, members: string[], options?: InvokeOptions) => __TAURI_INVOKE<CreatedGroup_Serialize>("create_group", { subject, members }, options),
+	/**  Mostra o grupo de um link de convite (nome, descrição, tamanho) sem entrar. */
+	invitePreview: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<InviteView_Serialize>("invite_preview", { link }, options),
+	/**  Entrar no grupo pelo link de convite (F06). Com aprovação ligada, fica aguardando um admin (F07). */
+	joinGroup: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<JoinResult_Serialize>("join_group", { link }, options),
+	/**  Pedidos de entrada do grupo (só administradores). */
+	groupRequests: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<RequestView_Serialize[]>("group_requests", { jid }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
@@ -284,6 +308,21 @@ export type ContactView_Serialize = {
 	has_chat: boolean,
 };
 
+/**  Grupo criado: a conversa nova e quem o WhatsApp não deixou adicionar. */
+export type CreatedGroup = CreatedGroup_Serialize | CreatedGroup_Deserialize;
+
+/**  Grupo criado: a conversa nova e quem o WhatsApp não deixou adicionar. */
+export type CreatedGroup_Deserialize = {
+	chat: ChatSummary_Deserialize,
+	refused: RefusedMember[],
+};
+
+/**  Grupo criado: a conversa nova e quem o WhatsApp não deixou adicionar. */
+export type CreatedGroup_Serialize = {
+	chat: ChatSummary_Serialize,
+	refused: RefusedMember[],
+};
+
 export type EngineKind = 
 /**  Nenhum motor (`PONTE_ENGINE=none`): só para diagnóstico. */
 "none" | 
@@ -292,9 +331,116 @@ export type EngineKind =
 /**  Motor real (whatsapp-rust). */
 "real";
 
+/**  Ações sobre um grupo (F02–F05, F08). */
+export type GroupAction = GroupAction_Serialize | GroupAction_Deserialize;
+
+/**  Ações sobre um grupo (F02–F05, F08). */
+export type GroupAction_Deserialize = { kind: "set_subject"; subject: string } | 
+/**  `None` (ou texto vazio) apaga a descrição. */
+{ kind: "set_description"; description?: string | null } | { kind: "add"; members: string[] } | { kind: "remove"; member: string } | { kind: "promote"; member: string } | { kind: "demote"; member: string } | { kind: "set_locked"; on: boolean } | { kind: "set_announce"; on: boolean } | { kind: "set_approval"; on: boolean } | { kind: "leave" } | 
+/**  Aprovar ou recusar um pedido de entrada (F07). Só administradores. */
+{ kind: "approve"; member: string } | { kind: "reject"; member: string };
+
+/**  Ações sobre um grupo (F02–F05, F08). */
+export type GroupAction_Serialize = { kind: "set_subject"; subject: string } | 
+/**  `None` (ou texto vazio) apaga a descrição. */
+{ kind: "set_description"; description: string | null } | { kind: "add"; members: string[] } | { kind: "remove"; member: string } | { kind: "promote"; member: string } | { kind: "demote"; member: string } | { kind: "set_locked"; on: boolean } | { kind: "set_announce"; on: boolean } | { kind: "set_approval"; on: boolean } | { kind: "leave" } | 
+/**  Aprovar ou recusar um pedido de entrada (F07). Só administradores. */
+{ kind: "approve"; member: string } | { kind: "reject"; member: string };
+
+/**  Papel no grupo. */
+export type GroupRole = "member" | "admin" | 
+/**  Quem criou o grupo: é administrador e não pode ser removido nem rebaixado. */
+"super_admin";
+
+/**  Dados do grupo como a interface mostra, com o que esta conta pode fazer (o núcleo confere de novo). */
+export type GroupView = GroupView_Serialize | GroupView_Deserialize;
+
+/**  Dados do grupo como a interface mostra, com o que esta conta pode fazer (o núcleo confere de novo). */
+export type GroupView_Deserialize = {
+	jid: string,
+	subject?: string | null,
+	description?: string | null,
+	created_ms?: number | null,
+	creator_name?: string | null,
+	locked: boolean,
+	announce: boolean,
+	approval: boolean,
+	all_can_add: boolean,
+	/**  Papel desta conta; `None` se não participa mais. */
+	my_role?: GroupRole | null,
+	can_send: boolean,
+	can_edit_info: boolean,
+	can_add: boolean,
+	i_am_admin: boolean,
+	/**  Esta conta primeiro, depois administradores, depois em ordem alfabética. */
+	members: MemberView_Deserialize[],
+};
+
+/**  Dados do grupo como a interface mostra, com o que esta conta pode fazer (o núcleo confere de novo). */
+export type GroupView_Serialize = {
+	jid: string,
+	subject: string | null,
+	description: string | null,
+	created_ms: number | null,
+	creator_name: string | null,
+	locked: boolean,
+	announce: boolean,
+	approval: boolean,
+	all_can_add: boolean,
+	/**  Papel desta conta; `None` se não participa mais. */
+	my_role: GroupRole | null,
+	can_send: boolean,
+	can_edit_info: boolean,
+	can_add: boolean,
+	i_am_admin: boolean,
+	/**  Esta conta primeiro, depois administradores, depois em ordem alfabética. */
+	members: MemberView_Serialize[],
+};
+
 /**  Progresso da sincronização inicial do histórico (0–100). */
 export type HistorySyncProgressEvent = {
 	percent: number,
+};
+
+/**  Grupo de um convite, antes de entrar (F06). */
+export type InviteView = InviteView_Serialize | InviteView_Deserialize;
+
+/**  Grupo de um convite, antes de entrar (F06). */
+export type InviteView_Deserialize = {
+	jid: string,
+	subject?: string | null,
+	description?: string | null,
+	size: number,
+	approval: boolean,
+	/**  Esta conta já participa (abrir a conversa em vez de entrar). */
+	already_member: boolean,
+};
+
+/**  Grupo de um convite, antes de entrar (F06). */
+export type InviteView_Serialize = {
+	jid: string,
+	subject: string | null,
+	description: string | null,
+	size: number,
+	approval: boolean,
+	/**  Esta conta já participa (abrir a conversa em vez de entrar). */
+	already_member: boolean,
+};
+
+/**  Resultado de entrar por convite: a conversa (quando entrou) ou o aviso de que aguarda aprovação. */
+export type JoinResult = JoinResult_Serialize | JoinResult_Deserialize;
+
+/**  Resultado de entrar por convite: a conversa (quando entrou) ou o aviso de que aguarda aprovação. */
+export type JoinResult_Deserialize = {
+	chat?: ChatSummary_Deserialize | null,
+	pending: boolean,
+};
+
+/**  Resultado de entrar por convite: a conversa (quando entrou) ou o aviso de que aguarda aprovação. */
+export type JoinResult_Serialize = {
+	chat: ChatSummary_Serialize | null,
+	pending: boolean,
 };
 
 export type LastMessage = LastMessage_Serialize | LastMessage_Deserialize;
@@ -354,6 +500,39 @@ export type MediaView_Serialize = {
 	downloaded: boolean,
 };
 
+/**  Participante como a interface mostra. */
+export type MemberView = MemberView_Serialize | MemberView_Deserialize;
+
+/**  Participante como a interface mostra. */
+export type MemberView_Deserialize = {
+	jid: string,
+	/**  Nome na agenda ou o que a pessoa definiu; número com "+" quando não há nome. */
+	name: string,
+	/**  Número com "+", quando o identificador é um número. */
+	phone?: string | null,
+	role: GroupRole,
+	me: boolean,
+};
+
+/**  Participante como a interface mostra. */
+export type MemberView_Serialize = {
+	jid: string,
+	/**  Nome na agenda ou o que a pessoa definiu; número com "+" quando não há nome. */
+	name: string,
+	/**  Número com "+", quando o identificador é um número. */
+	phone: string | null,
+	role: GroupRole,
+	me: boolean,
+};
+
+/**  Menção como a interface mostra: o "@token" do texto vira "@nome". */
+export type MentionView = {
+	token: string,
+	name: string,
+	/**  A menção é a esta conta (destaque mais forte). */
+	me: boolean,
+};
+
 /**  Ações sobre uma mensagem (C06–C09, C12), enviadas ao WhatsApp e aplicadas localmente. */
 export type MessageAction = 
 /**  Reagir; `emoji` vazio remove a reação. */
@@ -408,6 +587,8 @@ export type MessageView_Deserialize = {
 	revoked: boolean,
 	starred: boolean,
 	forwarded: boolean,
+	/**  Pessoas citadas com "@" (C10). */
+	mentions: MentionView[],
 };
 
 export type MessageView_Serialize = {
@@ -432,6 +613,8 @@ export type MessageView_Serialize = {
 	revoked: boolean,
 	starred: boolean,
 	forwarded: boolean,
+	/**  Pessoas citadas com "@" (C10). */
+	mentions: MentionView[],
 };
 
 /**  Um aviso pediu para abrir esta conversa. */
@@ -499,6 +682,48 @@ export type ReactionView = {
 	count: number,
 	/**  Esta conta reagiu com este emoji. */
 	mine: boolean,
+};
+
+/**  Recibo de um participante, para a tela "Dados da mensagem". */
+export type ReceiptView = ReceiptView_Serialize | ReceiptView_Deserialize;
+
+/**  Recibo de um participante, para a tela "Dados da mensagem". */
+export type ReceiptView_Deserialize = {
+	jid: string,
+	name: string,
+	/**  `None`: ainda não recebeu. */
+	status?: MessageStatus | null,
+};
+
+/**  Recibo de um participante, para a tela "Dados da mensagem". */
+export type ReceiptView_Serialize = {
+	jid: string,
+	name: string,
+	/**  `None`: ainda não recebeu. */
+	status: MessageStatus | null,
+};
+
+/**  Pessoa que o WhatsApp recusou, com o motivo em português. */
+export type RefusedMember = {
+	jid: string,
+	reason: string,
+};
+
+/**  Pedido de entrada pendente (F07). */
+export type RequestView = RequestView_Serialize | RequestView_Deserialize;
+
+/**  Pedido de entrada pendente (F07). */
+export type RequestView_Deserialize = {
+	jid: string,
+	name: string,
+	at_ms?: number | null,
+};
+
+/**  Pedido de entrada pendente (F07). */
+export type RequestView_Serialize = {
+	jid: string,
+	name: string,
+	at_ms: number | null,
 };
 
 /**  Mensagem encontrada na busca. `snippet` traz o trecho com os termos entre `\u{1}` e `\u{2}`. */

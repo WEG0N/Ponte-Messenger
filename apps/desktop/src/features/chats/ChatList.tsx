@@ -5,6 +5,8 @@ import { commands, events, type ChatFilter, type ChatList as Data, type ChatSumm
 import { formatChatTime, isMuted } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { activityLabel, useActivity } from "../../lib/activity";
+import { JoinGroupDialog } from "../groups/JoinGroupDialog";
+import { NewGroupDialog } from "../groups/NewGroupDialog";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
@@ -146,6 +148,7 @@ function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[
 
 function NewChat({ onOpen, onClose }: { onOpen: (c: ChatSummary) => void; onClose: () => void }) {
   const [phone, setPhone] = useState("");
+  const [dialog, setDialog] = useState<null | "group" | "join">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function go(e: React.FormEvent) {
@@ -162,6 +165,7 @@ function NewChat({ onOpen, onClose }: { onOpen: (c: ChatSummary) => void; onClos
     }
   }
   return (
+    <>
     <form className="mx-4 mb-2 flex flex-col gap-2 rounded-xl border border-border bg-surface-2 p-3" onSubmit={(e) => void go(e)}>
       <label htmlFor="new-chat-phone" className="text-sm font-medium">
         Nova conversa por número
@@ -182,7 +186,18 @@ function NewChat({ onOpen, onClose }: { onOpen: (c: ChatSummary) => void; onClos
       </div>
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
       <p className="m-0 text-xs text-muted">Com DDI e DDD. O Ponte Messenger confere se o número tem WhatsApp.</p>
+      <div className="flex flex-wrap gap-2 border-t border-border pt-2">
+        <button type="button" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-accent hover:bg-surface" onClick={() => setDialog("group")}>
+          <Icon name="contacts" size={16} /> Novo grupo
+        </button>
+        <button type="button" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-accent hover:bg-surface" onClick={() => setDialog("join")}>
+          <Icon name="attach" size={16} /> Entrar com link de convite
+        </button>
+      </div>
     </form>
+    {dialog === "group" && <NewGroupDialog onClose={() => setDialog(null)} onCreated={(c) => (onOpen(c), onClose())} />}
+    {dialog === "join" && <JoinGroupDialog onClose={() => setDialog(null)} onJoined={(c) => (onOpen(c), onClose())} />}
+    </>
   );
 }
 

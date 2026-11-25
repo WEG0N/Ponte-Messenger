@@ -298,7 +298,7 @@ function Workspace({
         </div>
       </aside>
 
-      <section className="min-h-0 min-w-0">{open ? <Conversation key={open.jid} chat={open} /> : <EmptyMain status={status} />}</section>
+      <section className="min-h-0 min-w-0">{open ? <Conversation key={open.jid} chat={open} onOpenChat={(j) => void openByJid(j)} /> : <EmptyMain status={status} />}</section>
       </div>
     </div>
   );
