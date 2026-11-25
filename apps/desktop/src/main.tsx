@@ -217,6 +217,19 @@ function Workspace({
 }) {
   const [pane, setPane] = useState<Pane>("chats");
 
+  // Clique num aviso do Windows: abre a conversa (também quando a janela acabou de abrir por causa dele).
+  useEffect(() => {
+    void commands.takePendingOpen().then((j) => j && void openByJid(j));
+    const un = events.openChatEvent.listen((e) => {
+      void commands.takePendingOpen();
+      void openByJid(e.payload.jid);
+    });
+    return () => {
+      void un.then((f) => f());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Presença como o WhatsApp Web: "online" com a janela em uso; "indisponível" ao sair dela.
   useEffect(() => {
     let timer: number | undefined;

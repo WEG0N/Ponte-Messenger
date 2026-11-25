@@ -110,12 +110,21 @@ pub enum DomainEvent {
     HistorySyncProgress {
         percent: u32,
     },
+    /// Mensagens recebidas agora (ao vivo, não do histórico): base dos avisos do Windows (Fase 7).
+    NewMessages(Vec<NewMessage>),
     /// Alguém está digitando ou gravando numa conversa (C14). `sender` em grupos.
     Activity {
         chat: Jid,
         sender: Option<Jid>,
         activity: chat::Activity,
     },
+}
+
+/// Mensagem recebida ao vivo (conversa e id). `Debug` não mostra a conversa.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewMessage {
+    pub chat: Jid,
+    pub id: String,
 }
 
 /// Segredo de vinculação (QR ou código). `Debug` não mostra o valor.

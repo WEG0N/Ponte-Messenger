@@ -1022,10 +1022,27 @@ impl InboundDurabilityHook for Durability {
             .flat_map(|m| convert::from_inbound(m, &own))
             .collect();
         canonicalize(&client, &mut facts, HashMap::new()).await;
+        let new: Vec<ponte_core_domain::NewMessage> = facts
+            .iter()
+            .filter_map(|f| match f {
+                SyncFact::Message(m) if !m.from_me => {
+                    DomainJid::parse(&m.chat)
+                        .ok()
+                        .map(|chat| ponte_core_domain::NewMessage {
+                            chat,
+                            id: m.id.clone(),
+                        })
+                }
+                _ => None,
+            })
+            .collect();
         apply_blocking(self.sink.clone(), facts)
             .await
             .map_err(|e| anyhow::anyhow!(e.to_string()))?;
         let _ = self.tx.send(DomainEvent::ChatsChanged);
+        if !new.is_empty() {
+            let _ = self.tx.send(DomainEvent::NewMessages(new));
+        }
         Ok(())
     }
 }

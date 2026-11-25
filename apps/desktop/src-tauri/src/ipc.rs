@@ -77,6 +77,12 @@ pub struct ActivityEvent {
     pub activity: Activity,
 }
 
+/// Um aviso pediu para abrir esta conversa.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct OpenChatEvent {
+    pub jid: String,
+}
+
 /// A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 pub struct SessionWipedEvent;
@@ -265,7 +271,7 @@ pub const MAX_TEXT_CHARS: usize = 65_536;
 /// houver conexão. Devolve o id da mensagem.
 #[tauri::command]
 #[specta::specta]
-async fn send_text(
+pub(crate) async fn send_text(
     app: AppHandle,
     core: State<'_, Core>,
     jid: String,
@@ -634,6 +640,21 @@ async fn prepare_media_bytes(
     .map_err(|e| e.to_string())?
 }
 
+/// Conversa aberta na tela (sem aviso para ela enquanto a janela estiver em foco).
+#[tauri::command]
+#[specta::specta]
+async fn set_active_chat(core: State<'_, Core>, jid: Option<String>) -> Result<(), String> {
+    *core.active_chat.lock().map_err(|e| e.to_string())? = jid;
+    Ok(())
+}
+
+/// Conversa pedida por um aviso antes de a janela abrir (a interface abre ao iniciar).
+#[tauri::command]
+#[specta::specta]
+async fn take_pending_open(core: State<'_, Core>) -> Result<Option<String>, String> {
+    Ok(core.pending_open.lock().map_err(|e| e.to_string())?.take())
+}
+
 /// Escolher arquivos para anexar (seletor do Windows).
 #[tauri::command]
 #[specta::specta]
@@ -868,7 +889,18 @@ async fn retry_send(
 /// Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
 #[tauri::command]
 #[specta::specta]
-async fn mark_chat_read(app: AppHandle, core: State<'_, Core>, jid: String) -> Result<(), String> {
+pub(crate) async fn mark_chat_read(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+) -> Result<(), String> {
+    // Lida: some o aviso da conversa e zera a contagem.
+    core.unread_toasts
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&jid);
+    #[cfg(windows)]
+    crate::notify::remove(&jid);
     let j = jid.clone();
     let unread = with_db(&core, move |c| ponte_sync::unread_incoming(c, &j)).await?;
     if !unread.is_empty() {
@@ -1023,6 +1055,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_presence,
             voice_start,
             forward_message,
+            set_active_chat,
+            take_pending_open,
             prepare_media_bytes,
             voice_chunk,
             voice_cancel,
@@ -1048,6 +1082,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ChatsChangedEvent,
             HistorySyncProgressEvent,
             ActivityEvent,
+            OpenChatEvent,
             SessionWipedEvent
         ])
 }

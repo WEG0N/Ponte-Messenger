@@ -67,3 +67,32 @@ fn forward_copies_current_text_with_label() {
             .is_err()
     );
 }
+
+#[test]
+fn chat_summary_returns_the_requested_chat() {
+    let mut c = db();
+    for (chat, id) in [(A, "1"), (B, "2")] {
+        apply(
+            &mut c,
+            &[SyncFact::Message(MessageRecord {
+                chat: chat.into(),
+                id: id.into(),
+                sender: None,
+                from_me: false,
+                ts_ms: 1,
+                kind: MessageKind::Text,
+                text: Some("oi".into()),
+                quoted: None,
+            })],
+        )
+        .unwrap();
+    }
+    // Regressão: o filtro por conversa precisa valer mesmo com o OR do filtro de visibilidade.
+    assert_eq!(ponte_sync::chat_summary(&mut c, B).unwrap().unwrap().jid, B);
+    assert_eq!(ponte_sync::chat_summary(&mut c, A).unwrap().unwrap().jid, A);
+    assert!(
+        ponte_sync::chat_summary(&mut c, "5511900000009@s.whatsapp.net")
+            .unwrap()
+            .is_none()
+    );
+}

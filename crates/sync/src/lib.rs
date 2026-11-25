@@ -1670,9 +1670,10 @@ pub fn touch_chat(c: &mut SqliteConnection, chat: &str, now_ms: i64) -> R<()> {
 
 /// Resumo de uma conversa pelo identificador (também as arquivadas).
 pub fn chat_summary(c: &mut SqliteConnection, chat: &str) -> R<Option<ChatSummary>> {
-    let rows: Vec<ChatRow> = diesel::sql_query(format!("{CHAT_SELECT} AND c.jid = ?"))
-        .bind::<Text, _>(chat)
-        .load(c)?;
+    let rows: Vec<ChatRow> =
+        diesel::sql_query(format!("SELECT * FROM ({CHAT_SELECT}) WHERE jid = ?"))
+            .bind::<Text, _>(chat)
+            .load(c)?;
     Ok(rows.into_iter().next().map(|r| summary(r).0))
 }
 

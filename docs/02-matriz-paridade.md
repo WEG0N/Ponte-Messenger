@@ -239,13 +239,13 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| M01 | Notificações nativas | Toast com foto, prévia, responder inline, marcar como lida; toast de chamada com atender/recusar | ✅ | 🧩 | WinRT ToastNotification com AUMID registrado pelo instalador | M10 | Resposta inline envia mensagem sem abrir janela | ⬜ |
-| M02 | Contador na barra de tarefas | Badge de não lidas | ✅ | 🧩 | Overlay icon / badge | B01 | — | ⬜ |
-| M03 | Bandeja do sistema | Ícone com contador, menu, fechar para bandeja | ✅ | 🧩 | **Destruir o WebView ao ir para a bandeja** (economia de RAM) | perf | RAM na bandeja < 60 MB | ⬜ |
+| M01 | Notificações nativas | Toast com foto, prévia, responder inline, marcar como lida; toast de chamada com atender/recusar | ✅ | 🧩 | WinRT ToastNotification com AUMID registrado pelo instalador | M10 | Resposta inline envia mensagem sem abrir janela | 🟨 aviso por conversa com prévia, contagem, responder pelo aviso e marcar como lida; sem aviso para silenciadas, arquivadas e conversa aberta (Fase 7); foto no aviso, chamadas e abrir com o app fechado (ativador COM) pendentes |
+| M02 | Contador na barra de tarefas | Badge de não lidas | ✅ | 🧩 | Overlay icon / badge | B01 | — | 🟨 ponto no ícone da barra de tarefas e contagem no título (Fase 7) |
+| M03 | Bandeja do sistema | Ícone com contador, menu, fechar para bandeja | ✅ | 🧩 | **Destruir o WebView ao ir para a bandeja** (economia de RAM) | perf | RAM na bandeja < 60 MB | 🟨 bandeja com contagem na dica, menu, fechar para a bandeja com o WebView destruído: 11 MB (Fase 7) |
 | M04 | Atalhos globais | Ex.: mostrar/ocultar app | 🔎 | 🧩 | Plugin global-shortcut, configurável | L08 | — | ⬜ |
 | M05 | Arrastar e soltar | Do Explorer para a conversa; da conversa para o Explorer | ✅ | 🧩 | — | C27 | — | ⬜ |
 | M06 | Compartilhar do Windows | Destino do "Compartilhar" do Windows | 🔎 | 🧩 | Exige pacote MSIX (share target) | M10 | Confirmar | ⬜ |
-| M07 | Instância única | Segundo clique foca a janela existente | ✅ | 🧩 | single-instance | — | — | ⬜ |
+| M07 | Instância única | Segundo clique foca a janela existente | ✅ | 🧩 | single-instance | — | — | 🟨 instância única: segundo clique foca a janela (Fase 2) |
 | M08 | Não perturbe | Respeitar o modo Foco do Windows | ✅ | 🧩 | — | M01 | — | ⬜ |
 | M09 | Atualização automática | Assinada, em segundo plano | ✅ (Store) | 🧩 | Updater assinado + canal estável/beta | Fase 14 | Assinatura inválida → recusa | ⬜ |
 

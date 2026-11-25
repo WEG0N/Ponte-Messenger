@@ -24,6 +24,12 @@ export function Conversation({ chat }: { chat: ChatSummary }) {
   const lastMarked = useRef(0);
   const activity = useActivity(chat.jid);
   const [replyTo, setReplyTo] = useState<MessageView | null>(null);
+
+  // Conversa aberta: sem aviso do Windows para ela enquanto a janela estiver em foco.
+  useEffect(() => {
+    void commands.setActiveChat(chat.jid).catch(() => {});
+    return () => void commands.setActiveChat(null).catch(() => {});
+  }, [chat.jid]);
   const [editing, setEditing] = useState<MessageView | null>(null);
 
   const loadLatest = useCallback(() => {

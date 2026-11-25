@@ -7,6 +7,7 @@ mod appearance;
 mod ipc;
 mod limits;
 mod media;
+mod notify;
 mod outbox;
 mod session;
 mod voice;
@@ -42,6 +43,14 @@ pub struct Core {
     pub outbox_wake: Arc<tokio::sync::Notify>,
     /// Laço da fila de saída do motor atual (um só por vez).
     pub outbox_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// Conversa aberta na tela (sem aviso para ela com a janela em foco).
+    pub active_chat: Mutex<Option<String>>,
+    /// Mensagens novas por conversa desde a última leitura (contagem no aviso).
+    pub unread_toasts: Mutex<std::collections::HashMap<String, u32>>,
+    /// Ações vindas dos avisos.
+    pub notify_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<notify::ToastAction>>>,
+    /// Conversa a abrir quando a janela terminar de carregar (clique num aviso com a janela fechada).
+    pub pending_open: Mutex<Option<String>>,
     /// Mensagem de voz sendo gravada (uma por vez).
     pub voice: Mutex<Option<voice::VoiceRecorder>>,
     pub smoke_out: Option<PathBuf>,
@@ -76,6 +85,10 @@ fn boot_core(app: &AppHandle) -> Core {
         outbox_wake: Arc::new(tokio::sync::Notify::new()),
         outbox_task: Mutex::new(None),
         voice: Mutex::new(None),
+        active_chat: Mutex::new(None),
+        unread_toasts: Mutex::new(std::collections::HashMap::new()),
+        notify_tx: Mutex::new(None),
+        pending_open: Mutex::new(None),
         smoke_out: std::env::var_os("PONTE_SMOKE_OUT").map(PathBuf::from),
         _telemetry: Mutex::new(Some(telemetry)),
     }
@@ -193,6 +206,7 @@ async fn start_engine_inner(
                                 .chats_dirty
                                 .store(false, std::sync::atomic::Ordering::Release);
                             let _ = ChatsChangedEvent.emit(&h);
+                            update_badge(&h).await;
                             // Mídias apagadas na conversa saem do disco.
                             media::sweep_trash(&h.state::<Core>()).await;
                         });
@@ -213,6 +227,7 @@ async fn start_engine_inner(
                     }
                     .emit(&handle);
                 }
+                DomainEvent::NewMessages(list) => notify_new(&handle, list).await,
                 DomainEvent::PairingCode { .. } | DomainEvent::PairingSucceeded => {}
             }
         }
@@ -252,6 +267,163 @@ async fn start_outbox(app: &AppHandle, engine: Arc<dyn WaEngine>) {
         .replace(task)
     {
         old.abort();
+    }
+}
+
+/// Avisos de mensagens novas (Fase 7). Sem aviso para: a conversa aberta com a janela em foco, conversas
+/// silenciadas ou arquivadas, e mensagens desta conta. Um aviso por conversa, com a contagem.
+async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
+    let core = app.state::<Core>();
+    let focused = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false);
+    let active = core
+        .active_chat
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
+    let mut per_chat: std::collections::BTreeMap<String, u32> = Default::default();
+    for m in list {
+        *per_chat.entry(m.chat.expose().to_owned()).or_default() += 1;
+    }
+    let now = ponte_wa_adapter::now_ms() as f64;
+    for (chat, n) in per_chat {
+        if focused && active.as_deref() == Some(chat.as_str()) {
+            continue;
+        }
+        let c2 = chat.clone();
+        let info = ipc::with_db(&core, move |c| {
+            Ok((
+                ponte_sync::chat_summary(c, &c2)?,
+                ponte_sync::messages(c, &c2, None, 1)?.pop(),
+            ))
+        })
+        .await;
+        let Ok((Some(s), Some(last))) = info else {
+            continue;
+        };
+        let muted = s.muted_until_ms == -1.0 || s.muted_until_ms > now;
+        if s.archived || muted || last.from_me {
+            continue;
+        }
+        let count = {
+            let mut m = core.unread_toasts.lock().unwrap_or_else(|p| p.into_inner());
+            let e = m.entry(chat.clone()).or_default();
+            *e += n;
+            *e
+        };
+        let preview = last
+            .body
+            .clone()
+            .or(last.placeholder.clone())
+            .unwrap_or_else(|| "Mensagem".into());
+        let body = if s.kind == ponte_core_domain::chat::ChatKind::Group {
+            format!(
+                "{}: {preview}",
+                last.sender_name.as_deref().unwrap_or("Alguém")
+            )
+        } else {
+            preview
+        };
+        let tx = core
+            .notify_tx
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        #[cfg(windows)]
+        if let Some(tx) = tx {
+            let toast = notify::Toast {
+                chat,
+                title: s.title,
+                body,
+                count,
+            };
+            let r = tauri::async_runtime::spawn_blocking(move || notify::show(&toast, tx)).await;
+            if let Ok(Err(e)) = r {
+                tracing::warn!(erro = %e, "aviso não exibido");
+            }
+        }
+    }
+}
+
+/// O que o usuário fez num aviso.
+async fn on_toast(app: AppHandle, act: notify::ToastAction) {
+    use notify::ToastAction as A;
+    match act {
+        A::Open { chat } => {
+            *app.state::<Core>()
+                .pending_open
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = Some(chat.clone());
+            open_window(&app);
+            let _ = ipc::OpenChatEvent { jid: chat }.emit(&app);
+        }
+        A::Reply { chat, text } => {
+            if let Err(e) =
+                ipc::send_text(app.clone(), app.state::<Core>(), chat.clone(), text, None).await
+            {
+                tracing::warn!(erro = %e, "resposta pelo aviso falhou");
+            }
+            let _ = ipc::mark_chat_read(app.clone(), app.state::<Core>(), chat).await;
+        }
+        A::Read { chat } => {
+            let _ = ipc::mark_chat_read(app.clone(), app.state::<Core>(), chat).await;
+        }
+    }
+}
+
+/// Ponto no ícone da barra de tarefas quando há não lidas.
+fn badge_dot() -> tauri::image::Image<'static> {
+    let n = 16u32;
+    let mut rgba = vec![0u8; (n * n * 4) as usize];
+    for y in 0..n {
+        for x in 0..n {
+            let (dx, dy) = (x as f32 - 7.5, y as f32 - 7.5);
+            let d = (dx * dx + dy * dy).sqrt();
+            let i = ((y * n + x) * 4) as usize;
+            let px: [u8; 4] = if d <= 6.0 {
+                [0x4a, 0x73, 0x47, 255]
+            } else if d <= 7.5 {
+                [255, 255, 255, 255]
+            } else {
+                [0, 0, 0, 0]
+            };
+            rgba[i..i + 4].copy_from_slice(&px);
+        }
+    }
+    tauri::image::Image::new_owned(rgba, n, n)
+}
+
+/// Contador de conversas não lidas: título da janela, bandeja e barra de tarefas.
+pub(crate) async fn update_badge(app: &AppHandle) {
+    let core = app.state::<Core>();
+    let n = ipc::with_db(&core, |c| {
+        ponte_sync::list_chats(c, ponte_sync::ChatFilter::All, None)
+    })
+    .await
+    .map(|l| l.unread_chats)
+    .unwrap_or(0);
+    let label = if n > 0 {
+        format!("({n}) Ponte Messenger")
+    } else {
+        "Ponte Messenger".to_owned()
+    };
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_title(&label);
+        let _ = w.set_overlay_icon(if n > 0 { Some(badge_dot()) } else { None });
+    }
+    if let Some(t) = app.tray_by_id("ponte") {
+        let tip = if n > 0 {
+            format!(
+                "Ponte Messenger — {n} conversa{} não lida{}",
+                if n > 1 { "s" } else { "" },
+                if n > 1 { "s" } else { "" }
+            )
+        } else {
+            "Ponte Messenger".to_owned()
+        };
+        let _ = t.set_tooltip(Some(tip));
     }
 }
 
@@ -339,6 +511,24 @@ pub fn run() {
         .setup(move |app| {
             specta.mount_events(app);
             app.manage(boot_core(app.handle()));
+            // Avisos do Windows: registro do app (nome e ícone) e canal das ações.
+            #[cfg(windows)]
+            {
+                let core = app.state::<Core>();
+                let icon = core.dir.join("notify-icon.png");
+                let _ = std::fs::write(&icon, include_bytes!("../icons/128x128.png"));
+                if let Err(e) = notify::register(&icon) {
+                    tracing::warn!(erro = %e, "registro de avisos falhou");
+                }
+                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+                *core.notify_tx.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    while let Some(act) = rx.recv().await {
+                        on_toast(h.clone(), act).await;
+                    }
+                });
+            }
             tracing::info!(ms = uptime_ms(), "marco: núcleo pronto");
 
             let show =

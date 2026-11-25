@@ -26,6 +26,11 @@ pub enum Step {
     Wait(Duration),
     /// Grava fatos no banco (pelo `SyncSink`) e avisa `ChatsChanged`, como o motor real faz com o histórico.
     Sync(Vec<SyncFact>),
+    /// Mensagem fictícia recebida "ao vivo" (grava e emite `NewMessages`, para testar os avisos).
+    Incoming {
+        chat: String,
+        text: String,
+    },
 }
 
 /// Roteiros prontos.
@@ -72,6 +77,19 @@ pub mod scripts {
     pub fn linked_with_chats() -> Vec<Step> {
         let mut s = linked();
         s.push(Step::Sync(synthetic::chats(40)));
+        s
+    }
+
+    /// Conectado, com conversas sintéticas; depois de 4 s chega uma mensagem fictícia (avisos do Windows).
+    pub fn with_incoming() -> Vec<Step> {
+        let mut s = linked_with_chats();
+        s.extend([
+            Step::Wait(Duration::from_secs(4)),
+            Step::Incoming {
+                chat: "5500900000002@s.whatsapp.net".into(),
+                text: "Mensagem de teste chegando agora (motor simulado)".into(),
+            },
+        ]);
         s
     }
 
@@ -314,6 +332,31 @@ impl WaEngine for SimulatedEngine {
                             let ok = tokio::task::spawn_blocking(move || sink.apply(facts)).await;
                             if matches!(ok, Ok(Ok(()))) {
                                 let _ = tx.send(DomainEvent::ChatsChanged);
+                            }
+                        }
+                    }
+                    Step::Incoming { chat, text } => {
+                        let id = format!("SIMIN{}", now_ms());
+                        let fact = SyncFact::Message(ponte_core_domain::chat::MessageRecord {
+                            chat: chat.clone(),
+                            id: id.clone(),
+                            sender: None,
+                            from_me: false,
+                            ts_ms: now_ms(),
+                            kind: ponte_core_domain::chat::MessageKind::Text,
+                            text: Some(text),
+                            quoted: None,
+                        });
+                        if let Some(sink) = sink.clone() {
+                            let ok =
+                                tokio::task::spawn_blocking(move || sink.apply(vec![fact])).await;
+                            if matches!(ok, Ok(Ok(()))) {
+                                let _ = tx.send(DomainEvent::ChatsChanged);
+                                if let Ok(chat) = ponte_core_domain::Jid::parse(&chat) {
+                                    let _ = tx.send(DomainEvent::NewMessages(vec![
+                                        ponte_core_domain::NewMessage { chat, id },
+                                    ]));
+                                }
                             }
                         }
                     }

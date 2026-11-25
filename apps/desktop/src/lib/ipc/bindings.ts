@@ -57,6 +57,10 @@ export const commands = {
 	voiceStart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_start", undefined, options),
 	/**  Encaminhar uma mensagem para até 5 conversas (C05). Devolve os ids das mensagens novas. */
 	forwardMessage: (jid: string, id: string, targets: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("forward_message", { jid, id, targets }, options),
+	/**  Conversa aberta na tela (sem aviso para ela enquanto a janela estiver em foco). */
+	setActiveChat: (jid: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_active_chat", { jid }, options),
+	/**  Conversa pedida por um aviso antes de a janela abrir (a interface abre ao iniciar). */
+	takePendingOpen: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_pending_open", undefined, options),
 	/**  Imagem colada (C27): prepara como um arquivo escolhido. */
 	prepareMediaBytes: (name: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media_bytes", { name, bytes }, options),
 	/**  Áudio capturado (PCM 16 bits, 48 kHz, mono), em pedaços de ~100 ms. */
@@ -98,6 +102,7 @@ export const events = {
 	chatsChangedEvent: makeEvent<ChatsChangedEvent, ChatsChangedEvent>("chats-changed-event"),
 	connectionChangedEvent: makeEvent<ConnectionChangedEvent_Serialize, ConnectionChangedEvent_Deserialize>("connection-changed-event"),
 	historySyncProgressEvent: makeEvent<HistorySyncProgressEvent, HistorySyncProgressEvent>("history-sync-progress-event"),
+	openChatEvent: makeEvent<OpenChatEvent, OpenChatEvent>("open-chat-event"),
 	pairingCodeFailedEvent: makeEvent<PairingCodeFailedEvent_Serialize, PairingCodeFailedEvent_Deserialize>("pairing-code-failed-event"),
 	pairingQrEvent: makeEvent<PairingQrEvent, PairingQrEvent>("pairing-qr-event"),
 	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
@@ -427,6 +432,11 @@ export type MessageView_Serialize = {
 	revoked: boolean,
 	starred: boolean,
 	forwarded: boolean,
+};
+
+/**  Um aviso pediu para abrir esta conversa. */
+export type OpenChatEvent = {
+	jid: string,
 };
 
 /**  O pedido de código por número falhou. */
