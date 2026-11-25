@@ -12,6 +12,7 @@ mod notify;
 mod outbox;
 mod session;
 mod status;
+mod transcribe;
 mod voice;
 
 use std::path::PathBuf;

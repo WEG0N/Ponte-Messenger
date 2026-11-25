@@ -27,6 +27,7 @@ tauri-build.workspace = true
 ponte-core-domain = { workspace = true, features = ["specta"] }
 ponte-telemetry.workspace = true
 ponte-security.workspace = true
+ponte-transcribe.workspace = true
 ponte-store.workspace = true
 ponte-wa-adapter.workspace = true
 ponte-wa-engine-sim.workspace = true

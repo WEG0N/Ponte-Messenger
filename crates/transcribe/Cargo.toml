@@ -1,0 +1,21 @@
+[package]
+name = "ponte-transcribe"
+description = "Transcrição local de mensagens de voz (Whisper), sem enviar áudio para fora do computador"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+whisper-rs = "0.16"
+opus = "0.3"
+ogg = "0.9"
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+# Mesmas opções da biblioteca do WhatsApp (sem dependências novas).
+ureq = { version = "3.3", default-features = false, features = ["rustls"] }
+
+[lints]
+workspace = true

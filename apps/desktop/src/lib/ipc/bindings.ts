@@ -135,6 +135,13 @@ export const commands = {
 	/**  Apaga um status meu para todos que o receberam. */
 	deleteStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_status", { id }, options),
 	statusViewers: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusViewers>("status_viewers", { id }, options),
+	transcriptionState: (options?: InvokeOptions) => __TAURI_INVOKE<TranscriptionState_Serialize>("transcription_state", undefined, options),
+	/**  Ativa a transcrição: baixa o modelo em segundo plano (o andamento chega por `TranscriptionStateEvent`). */
+	enableTranscription: (options?: InvokeOptions) => __TAURI_INVOKE<null>("enable_transcription", undefined, options),
+	/**  Desativa: cancela o download, se houver, e apaga o modelo. As transcrições já feitas continuam nas mensagens. */
+	disableTranscription: (options?: InvokeOptions) => __TAURI_INVOKE<null>("disable_transcription", undefined, options),
+	/**  Transcreve uma mensagem de voz ou de áudio (baixa a mídia se preciso) e guarda o texto na mensagem. */
+	transcribeMessage: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("transcribe_message", { jid, id }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
@@ -150,6 +157,7 @@ export const events = {
 	pairingQrEvent: makeEvent<PairingQrEvent, PairingQrEvent>("pairing-qr-event"),
 	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
 	sessionWipedEvent: makeEvent<SessionWipedEvent, SessionWipedEvent>("session-wiped-event"),
+	transcriptionStateEvent: makeEvent<TranscriptionStateEvent_Serialize, TranscriptionStateEvent_Deserialize>("transcription-state-event"),
 };
 
 /* Types */
@@ -610,6 +618,8 @@ export type MessageView_Deserialize = {
 	mentions: MentionView[],
 	/**  Autor (em grupos e status). */
 	sender?: string | null,
+	/**  Transcrição local da mensagem de voz (D08), quando feita. */
+	transcript?: string | null,
 };
 
 export type MessageView_Serialize = {
@@ -638,6 +648,8 @@ export type MessageView_Serialize = {
 	mentions: MentionView[],
 	/**  Autor (em grupos e status). */
 	sender: string | null,
+	/**  Transcrição local da mensagem de voz (D08), quando feita. */
+	transcript: string | null,
 };
 
 /**  Um aviso pediu para abrir esta conversa. */
@@ -834,6 +846,46 @@ export type StatusViewers = {
 export type ThemeMode = 
 /**  Segue o tema claro/escuro do Windows. */
 "system" | "light" | "dark";
+
+/**  Andamento do download do modelo. */
+export type TranscriptionState = TranscriptionState_Serialize | TranscriptionState_Deserialize;
+
+/**  Emitido durante o download e quando ele termina (com sucesso ou erro). */
+export type TranscriptionStateEvent = TranscriptionStateEvent_Serialize | TranscriptionStateEvent_Deserialize;
+
+/**  Emitido durante o download e quando ele termina (com sucesso ou erro). */
+export type TranscriptionStateEvent_Deserialize = TranscriptionState_Deserialize;
+
+/**  Emitido durante o download e quando ele termina (com sucesso ou erro). */
+export type TranscriptionStateEvent_Serialize = TranscriptionState_Serialize;
+
+/**  Andamento do download do modelo. */
+export type TranscriptionState_Deserialize = {
+	/**  O processador tem as instruções necessárias (AVX2). */
+	supported: boolean,
+	/**  O modelo está baixado: dá para transcrever. */
+	installed: boolean,
+	downloading: boolean,
+	/**  0 a 1, durante o download. */
+	progress: number | null,
+	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
+	size: number | null,
+	error?: string | null,
+};
+
+/**  Andamento do download do modelo. */
+export type TranscriptionState_Serialize = {
+	/**  O processador tem as instruções necessárias (AVX2). */
+	supported: boolean,
+	/**  O modelo está baixado: dá para transcrever. */
+	installed: boolean,
+	downloading: boolean,
+	/**  0 a 1, durante o download. */
+	progress: number | null,
+	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
+	size: number | null,
+	error: string | null,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

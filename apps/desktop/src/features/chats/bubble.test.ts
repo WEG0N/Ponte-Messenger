@@ -20,6 +20,7 @@ const base: MessageView = {
   forwarded: false,
   mentions: [],
   sender: null,
+  transcript: null,
 };
 
 describe("ações da mensagem", () => {

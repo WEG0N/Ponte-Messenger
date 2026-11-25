@@ -51,6 +51,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
   const [viewer, setViewer] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
+  const [transcribing, setTranscribing] = useState(false);
   const [speed, setSpeed] = useState(1);
   const ref = useRef<HTMLDivElement>(null);
   const visual = media.kind === "image" || media.kind === "sticker";
@@ -141,7 +142,8 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
 
   if (media.kind === "voice_note" || media.kind === "audio") {
     return (
-      <div className="mb-1 flex w-[260px] items-center gap-2">
+      <div className="mb-1 flex w-[260px] flex-col gap-1">
+      <div className="flex items-center gap-2">
         {url ? (
           <>
             <audio ref={audio} src={url} controls autoPlay className="h-9 w-full" />
@@ -173,6 +175,27 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
             <span className="shrink-0 text-xs opacity-80">{media.duration_secs ? formatClock(media.duration_secs) : ""}</span>
           </>
         )}
+      </div>
+      {/* Transcrição local (D08) */}
+      {m.transcript ? (
+        <p className="m-0 border-l-2 border-current/30 pl-2 text-[13px] italic opacity-90">{m.transcript}</p>
+      ) : (
+        <button
+          type="button"
+          disabled={transcribing}
+          className="self-start rounded-full px-2 py-0.5 text-xs opacity-75 hover:bg-black/10 hover:opacity-100 disabled:opacity-50"
+          title="Transcrever neste computador (o áudio não sai daqui)"
+          onClick={() => {
+            setTranscribing(true);
+            void commands
+              .transcribeMessage(chat, m.id)
+              .catch((e: unknown) => onError(String(e)))
+              .finally(() => setTranscribing(false));
+          }}
+        >
+          {transcribing ? "Transcrevendo…" : "Transcrever"}
+        </button>
+      )}
       </div>
     );
   }

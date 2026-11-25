@@ -1123,6 +1123,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::status::post_media_status,
             crate::status::delete_status,
             crate::status::status_viewers,
+            crate::transcribe::transcription_state,
+            crate::transcribe::enable_transcription,
+            crate::transcribe::disable_transcription,
+            crate::transcribe::transcribe_message,
             ui_ready
         ])
         .events(tauri_specta::collect_events![
@@ -1134,6 +1138,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             HistorySyncProgressEvent,
             ActivityEvent,
             OpenChatEvent,
+            crate::transcribe::TranscriptionStateEvent,
             SessionWipedEvent
         ])
 }
@@ -1205,6 +1210,8 @@ mod tests {
             "statusOverview",
             "postTextStatus",
             "replyStatus",
+            "transcribeMessage",
+            "transcriptionStateEvent",
             "GroupView",
             "Palette",
             "MessageStatus",

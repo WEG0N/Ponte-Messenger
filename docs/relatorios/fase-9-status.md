@@ -1,7 +1,7 @@
 # Fase 9 — Status e recursos adicionais: relatório
 
 **Data:** 25/11/2026 · **Situação:** Status e recursos adicionais implementados e conferidos com o motor simulado. A
-transcrição de voz (D08) aguarda a aprovação de uma dependência nova e do download do modelo. A validação com status
+transcrição de voz (D08) roda localmente, desligada até o usuário ativar. A validação com status
 reais fica para a Fase 15. O plano original está em `fase-9-plano.md`.
 
 ## Correção
@@ -78,10 +78,38 @@ lista de conversas, das não lidas, dos avisos do Windows e da busca (teste).
   configuração chega na Fase 11.
 - Um status meu publicado em outro aparelho é apagado para a privacidade atual, a melhor aproximação da lista do envio.
 
-## Pendente desta fase: transcrição de voz (D08)
+## Transcrição de voz (D08)
 
-A transcrição roda no próprio computador, com Whisper (whisper.cpp, licença MIT). Ela precisa de duas coisas, ambas
-dependendo de aprovação:
+- **Tudo neste computador.** Usa o Whisper (whisper.cpp, MIT, via `whisper-rs` 0.16, novo crate
+  `ponte-transcribe`), e o áudio nunca sai do computador.
+- **Desligada até o usuário ativar.** Em Configurações → Mensagens de voz → Ativar, o modelo oficial "base"
+  (141 MB) é baixado do repositório do whisper.cpp no Hugging Face, com barra de progresso e opção de cancelar.
+  - O arquivo é conferido por tamanho e SHA-256 (o SHA-1 confere com a lista oficial); se não conferir, é apagado.
+  - "Desativar" apaga o modelo.
+- **Uso.** Mensagens de voz e de áudio ganham "Transcrever". O texto fica guardado no banco cifrado, embaixo do áudio,
+  e some quando a mensagem é apagada, para mim ou para todos.
+- **Memória.** O modelo só fica na memória durante a transcrição (zero de RAM extra quando desligada ou parada), e
+  uma transcrição roda de cada vez.
+- **Medição.** Uma fala de 10 s em português, gerada pela voz do Windows e passada pelo caminho completo de mensagem
+  de voz (OGG/Opus → PCM 16 kHz → Whisper), foi transcrita em **4,3 s**, com o idioma detectado sozinho:
+  > Olá! Esta é uma mensagem de teste do Pontimescender. Amanhã a gente se encontra às três horas.
 
-- uma dependência nova de compilação (`whisper-rs`, que compila o whisper.cpp);
-- baixar um modelo, de 75 a 150 MB, só quando o usuário ativar a transcrição.
+  Só o nome do app saiu errado.
+- **Processador.** É preciso AVX2 (processadores desde 2013). Sem ele, o app explica que não dá para transcrever, em
+  vez de travar.
+
+### Correções de build encontradas
+
+- **Código C/C++ sem otimização.** O crate `cmake` troca as flags padrão do MSVC por outras sem `/O2`, então o código
+  C/C++ era compilado sem otimização: a transcrição levava 35 s. Com as flags de otimização definidas em
+  `.cargo/config.toml`, caiu para 4,3 s. A libopus das mensagens de voz também passou a sair otimizada.
+- **libclang.** As definições em Rust do whisper.cpp que vêm no pacote foram geradas para Linux e não servem no
+  Windows. Elas agora são geradas na compilação com o libclang portátil: o pacote `libclang` 18.1.1 do PyPI, com
+  licença Apache-2.0 do LLVM, fica extraído em `tools/libclang` (fora do Git) e só é usado para compilar.
+
+### Testes
+
+- **Decodificação:** mensagem de voz OGG/Opus para PCM 16 kHz mono, com o pre-skip; o que não é voz é recusado.
+- **Banco:** a transcrição aparece na mensagem, some ao apagar para todos (e não volta) e ao apagar para mim.
+- **Testes manuais** (`--ignored`, precisam de rede ou do modelo): a transcrição real da fala acima e o download pelo
+  app, com conferência do SHA-256.

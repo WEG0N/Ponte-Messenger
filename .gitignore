@@ -28,3 +28,4 @@ apps/desktop/src-tauri/gen/
 
 # Log bruto de build verboso (2,5 MB, só variáveis de ambiente)
 /spikes/s4-sqlcipher/logs/build-vv.log
+/tools/libclang/

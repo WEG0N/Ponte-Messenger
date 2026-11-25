@@ -568,6 +568,15 @@ fn gone(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
 /// Remove o conteúdo de uma mensagem apagada para todos (texto, prévia da citação e a prévia na lista).
 fn hide_revoked(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
     diesel::sql_query(
+        "DELETE FROM transcripts WHERE chat = ? AND id = ?
+           AND EXISTS (SELECT 1 FROM message_revokes r WHERE r.chat = ? AND r.id = ?)",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .execute(c)?;
+    diesel::sql_query(
         "UPDATE messages SET body = NULL, quoted_preview = NULL WHERE chat = ? AND id = ?
            AND EXISTS (SELECT 1 FROM message_revokes r WHERE r.chat = ? AND r.id = ?)",
     )
@@ -950,6 +959,29 @@ pub struct MessageView {
     pub mentions: Vec<MentionView>,
     /// Autor (em grupos e status).
     pub sender: Option<String>,
+    /// Transcrição local da mensagem de voz (D08), quando feita.
+    pub transcript: Option<String>,
+}
+
+/// Guarda a transcrição local de uma mensagem de voz (D08). Só se a mensagem ainda existe e não foi apagada.
+pub fn set_transcript(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+    text: &str,
+    at_ms: i64,
+) -> R<bool> {
+    let n = diesel::sql_query(
+        "INSERT OR REPLACE INTO transcripts (chat, id, body, at)
+         SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM messages WHERE chat = ?1 AND id = ?2)
+           AND NOT EXISTS (SELECT 1 FROM message_revokes WHERE chat = ?1 AND id = ?2)",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .bind::<Text, _>(text)
+    .bind::<BigInt, _>(at_ms)
+    .execute(c)?;
+    Ok(n > 0)
 }
 
 /// Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`.
@@ -1000,6 +1032,8 @@ struct MsgRow {
     quoted_status: i32,
     #[diesel(sql_type = Nullable<Text>)]
     sender: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    transcript: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
     edit_body: Option<String>,
     #[diesel(sql_type = BigInt)]
@@ -1060,7 +1094,7 @@ pub fn messages(
         "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name,
                 m.ts, m.kind, m.body, {st} AS status, s.failed,
                 m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
-                COALESCE(qe.body, m.quoted_preview) AS quoted_preview, m.quoted_status, m.sender,
+                COALESCE(qe.body, m.quoted_preview) AS quoted_preview, m.quoted_status, m.sender, tr.body AS transcript,
                 e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred,
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
@@ -1069,6 +1103,7 @@ pub fn messages(
          FROM messages m
          LEFT JOIN media md ON md.chat = m.chat AND md.id = m.id
          LEFT JOIN message_forwarded fw ON fw.chat = m.chat AND fw.id = m.id
+         LEFT JOIN transcripts tr ON tr.chat = m.chat AND tr.id = m.id
          LEFT JOIN contacts ct ON ct.jid = m.sender
          LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
          LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id
@@ -1184,6 +1219,7 @@ pub fn messages(
                 from_me,
                 sender_name: r.sender_name,
                 sender: r.sender,
+                transcript: if revoked { None } else { r.transcript },
                 ts_ms: r.ts as f64,
                 kind,
                 body,

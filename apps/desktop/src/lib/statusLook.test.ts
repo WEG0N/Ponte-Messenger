@@ -21,6 +21,7 @@ const msg = (over: Partial<MessageView> = {}): MessageView => ({
   starred: false,
   forwarded: false,
   mentions: [],
+  transcript: null,
   ...over,
 });
 const item = (viewed: boolean, over: Partial<MessageView> = {}): StatusItem => ({ message: msg(over), viewed, background: null, font: null });

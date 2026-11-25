@@ -1,6 +1,7 @@
 // Configurações: aparência (paleta e tema) e conta (conexão, banco local, desconectar).
-import { useState } from "react";
-import { commands, type AppStatus, type Appearance } from "../../lib/ipc/bindings";
+import { useEffect, useState } from "react";
+import { commands, events, type AppStatus, type Appearance, type TranscriptionState } from "../../lib/ipc/bindings";
+import { formatSize } from "../../lib/format";
 import { connectionLabel } from "../../lib/status";
 import { PALETTES } from "../../lib/theme";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -13,6 +14,61 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h2 className="m-0 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** Transcrição de mensagens de voz (D08): desligada até o usuário ativar, que baixa o modelo. */
+function TranscriptionSettings() {
+  const [st, setSt] = useState<TranscriptionState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void commands.transcriptionState().then(setSt).catch(() => {});
+    const un = events.transcriptionStateEvent.listen((e) => setSt(e.payload));
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
+  if (!st) return null;
+  const run = (p: Promise<unknown>) => void p.catch((e: unknown) => setError(String(e))).then(() => commands.transcriptionState().then(setSt));
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="font-medium">Transcrever mensagens de voz</div>
+          <div className="text-xs text-muted">Roda neste computador: o áudio não é enviado para lugar nenhum.</div>
+        </div>
+        {st.installed ? (
+          <button type="button" className="shrink-0 rounded-lg px-3 py-1.5 text-danger hover:bg-surface" onClick={() => run(commands.disableTranscription())}>
+            Desativar
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!st.supported || st.downloading}
+            className="shrink-0 rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50"
+            onClick={() => run(commands.enableTranscription())}
+          >
+            {st.downloading ? `${Math.round((st.progress ?? 0) * 100)}%` : "Ativar"}
+          </button>
+        )}
+      </div>
+      {!st.installed && st.supported && !st.downloading && (
+        <p className="m-0 text-xs text-muted">Ativar baixa o modelo de reconhecimento de fala ({formatSize(st.size)}) uma vez.</p>
+      )}
+      {st.downloading && (
+        <div className="flex items-center gap-2">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
+            <span className="block h-full bg-accent" style={{ width: `${(st.progress ?? 0) * 100}%` }} />
+          </span>
+          <button type="button" className="text-xs text-muted hover:text-text" onClick={() => run(commands.disableTranscription())}>
+            Cancelar
+          </button>
+        </div>
+      )}
+      {!st.supported && <p className="m-0 text-xs text-muted">Este processador não tem as instruções (AVX2) necessárias para transcrever.</p>}
+      {(error ?? st.error) && <p className="m-0 text-xs text-danger">{error ?? st.error}</p>}
+      {st.installed && <p className="m-0 text-xs text-muted">Pronto: use "Transcrever" nas mensagens de voz.</p>}
+    </div>
   );
 }
 
@@ -93,6 +149,10 @@ export function Settings({
         <Section title="Aparência">
           <AppearancePicker value={appearance} onChange={(a) => void set(a)} />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
+        </Section>
+
+        <Section title="Mensagens de voz">
+          <TranscriptionSettings />
         </Section>
 
         <Section title="Conta">

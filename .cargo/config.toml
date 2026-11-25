@@ -2,3 +2,19 @@
 [env]
 # CMake 4 não aceita mais projetos que pedem versão mínima < 3.5 (caso da libopus, usada para as mensagens de voz).
 CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+# whisper.cpp (transcrição, D08): as definições em Rust são geradas na compilação com o libclang portátil
+# (pacote `libclang` do PyPI, extraído em tools/libclang; só é usado para compilar).
+LIBCLANG_PATH = { value = "tools/libclang", relative = true }
+# Whisper com instruções vetoriais de processadores desde 2013 (AVX2/FMA); sem elas, a transcrição fica ~3× mais
+# lenta. O app confere o processador antes de transcrever (ver `ponte_transcribe::cpu_supported`).
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+# O crate `cmake` troca as flags padrão do MSVC por outras sem otimização; com isto o código C/C++ (whisper.cpp,
+# libopus) sai otimizado. Sem isso a transcrição fica ~10× mais lenta.
+CMAKE_C_FLAGS_RELEASE = "-nologo -MD -O2 -Ob2 -DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "/utf-8 -nologo -MD -O2 -Ob2 -DNDEBUG -EHsc"
+CMAKE_C_FLAGS_RELWITHDEBINFO = "-nologo -MD -O2 -Ob1 -DNDEBUG"
+CMAKE_CXX_FLAGS_RELWITHDEBINFO = "/utf-8 -nologo -MD -O2 -Ob1 -DNDEBUG -EHsc"

@@ -19,6 +19,7 @@ ponte-store = { path = "crates/store" }
 ponte-wa-adapter = { path = "crates/wa-adapter" }
 ponte-wa-engine-sim = { path = "crates/wa-engine-sim" }
 ponte-sync = { path = "crates/sync" }
+ponte-transcribe = { path = "crates/transcribe" }
 
 # Motor (ADR 0001): fonte vendorizada, commit em vendor/WHATSAPP_RUST_REV. Nunca usar versões publicadas ≤ 0.7.0 (AGPL, ADR 0007).
 whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, features = [
