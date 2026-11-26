@@ -9,6 +9,9 @@ mod calls;
 mod channels;
 mod communities;
 mod devices;
+mod external;
+#[cfg(test)]
+mod fuzz_tests;
 mod groups;
 mod ipc;
 mod limits;
@@ -607,6 +610,14 @@ pub(crate) fn open_window(app: &AppHandle) {
         // redimensionamento pelas bordas continuam do Windows.
         .decorations(false)
         .shadow(true)
+        // Segurança: a janela só carrega o próprio app; links externos vão para o navegador (`open_external`).
+        .on_navigation(|url| {
+            let ok = external::internal(url);
+            if !ok {
+                tracing::warn!("navegação para fora do app bloqueada");
+            }
+            ok
+        })
         .on_page_load(|_w, p| {
             let fase = match p.event() {
                 tauri::webview::PageLoadEvent::Started => "página iniciada",

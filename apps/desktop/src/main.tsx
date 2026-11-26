@@ -1,5 +1,5 @@
 // Interface do Ponte. Regra do projeto: nenhum botão sem função — cada um chama uma ação real do núcleo.
-import { StrictMode, useEffect, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/app.css";
 import { commands, events, type AppStatus, type ChatSummary, type ConnectionState } from "./lib/ipc/bindings";
@@ -15,13 +15,18 @@ import { isMuted } from "./lib/format";
 import { Pairing } from "./features/pairing/Pairing";
 import { ChatList } from "./features/chats/ChatList";
 import { Conversation } from "./features/chats/Conversation";
-import { StatusList, type StatusTarget } from "./features/status/StatusList";
-import { StatusMain } from "./features/status/StatusMain";
-import { CommunityList, CommunityPage } from "./features/communities/Communities";
-import { CallHistory } from "./features/calls/CallHistory";
+import type { StatusTarget } from "./features/status/StatusList";
 import { CallOverlay } from "./features/calls/CallOverlay";
-import { Contacts } from "./features/chats/Contacts";
-import { AppearancePicker, Settings } from "./features/settings/Settings";
+import { AppearancePicker } from "./features/settings/AppearancePicker";
+
+// Telas que não aparecem na abertura: carregam só quando abertas (a 1ª pintura lê menos código).
+const StatusList = lazy(() => import("./features/status/StatusList").then((m) => ({ default: m.StatusList })));
+const StatusMain = lazy(() => import("./features/status/StatusMain").then((m) => ({ default: m.StatusMain })));
+const CommunityList = lazy(() => import("./features/communities/Communities").then((m) => ({ default: m.CommunityList })));
+const CommunityPage = lazy(() => import("./features/communities/Communities").then((m) => ({ default: m.CommunityPage })));
+const CallHistory = lazy(() => import("./features/calls/CallHistory").then((m) => ({ default: m.CallHistory })));
+const Contacts = lazy(() => import("./features/chats/Contacts").then((m) => ({ default: m.Contacts })));
+const Settings = lazy(() => import("./features/settings/Settings").then((m) => ({ default: m.Settings })));
 import { BrandMark } from "./ui/Brand";
 import { Icon, type IconName } from "./ui/Icon";
 import { TitleBar } from "./ui/TitleBar";
@@ -367,16 +372,19 @@ function Workspace({
           </p>
         )}
         <div className="min-h-0 flex-1">
+          <Suspense fallback={null}>
           {pane === "chats" && <ChatList selected={open?.jid ?? null} onOpen={setOpen} />}
           {pane === "status" && <StatusList selected={statusTarget} onOpen={setStatusTarget} />}
           {pane === "calls" && <CallHistory onOpenChat={(j) => void openByJid(j)} />}
           {pane === "communities" && <CommunityList selected={community} onSelect={setCommunity} />}
           {pane === "contacts" && <Contacts onOpenChat={(j) => void openByJid(j)} />}
           {pane === "settings" && <Settings status={status} appearance={appearance[0]} onAppearance={appearance[1]} />}
+          </Suspense>
         </div>
       </aside>
 
       <section className="min-h-0 min-w-0">
+        <Suspense fallback={null}>
         {pane === "status" ? (
           <StatusMain target={statusTarget} onTarget={setStatusTarget} />
         ) : pane === "communities" && community ? (
@@ -386,6 +394,7 @@ function Workspace({
         ) : (
           <EmptyMain status={status} />
         )}
+        </Suspense>
       </section>
       </div>
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}

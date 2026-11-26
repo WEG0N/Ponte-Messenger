@@ -1159,6 +1159,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::storage::storage_usage,
             crate::storage::clear_storage,
             crate::ui_lang::set_ui_language,
+            crate::external::open_external,
             crate::applock::set_lock,
             crate::prefs::set_preferences,
             crate::profile::set_profile_name,

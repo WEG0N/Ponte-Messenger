@@ -41,6 +41,13 @@ fn sim_script() -> Vec<ponte_wa_engine_sim::Step> {
         Ok("empty") => scripts::linked(),
         Ok("incoming") => scripts::with_incoming(),
         Ok("incoming_call") => scripts::with_incoming_call(),
+        // Longa duração: PONTE_SOAK_MS entre mensagens (padrão 500 ms).
+        Ok("soak") => scripts::soak(
+            std::env::var("PONTE_SOAK_MS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(500),
+        ),
         _ => scripts::linked_with_chats(),
     }
 }

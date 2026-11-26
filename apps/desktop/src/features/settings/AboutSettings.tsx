@@ -1,6 +1,13 @@
 // Sobre (L11): versão, aviso de cliente não oficial e licenças de terceiros (com busca).
 import { useMemo, useState } from "react";
 import { AGPL_URL, allComponents, filterComponents, sourceUrl, webUrl } from "../../lib/licenses";
+import { commands } from "../../lib/ipc/bindings";
+
+/** Abre no navegador do Windows (a janela do app não navega para fora). */
+const openLink = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  e.preventDefault();
+  void commands.openExternal(e.currentTarget.href).catch(() => {});
+};
 import { t } from "../../lib/i18n";
 
 export function AboutSettings({ version }: { version: string }) {
@@ -19,12 +26,12 @@ export function AboutSettings({ version }: { version: string }) {
       </p>
       <p className="m-0 text-xs text-muted">
         {t("O código do Ponte é MIT. O programa, com todas as dependências, é distribuído nos termos da")}{" "}
-        <a href={AGPL_URL} target="_blank" rel="noreferrer" className="underline">
+        <a href={AGPL_URL} onClick={openLink} rel="noreferrer" className="underline">
           {t("GNU AGPL-3.0")}
         </a>
         {t(", e o código-fonte completo de cada versão fica disponível")}{" "}
         {source ? (
-          <a href={source} target="_blank" rel="noreferrer" className="underline">
+          <a href={source} onClick={openLink} rel="noreferrer" className="underline">
             {t("neste endereço")}
           </a>
         ) : (
@@ -51,7 +58,7 @@ export function AboutSettings({ version }: { version: string }) {
                 <li key={`${c.name}@${c.version}`} className="flex items-center gap-2 border-b border-border py-1 last:border-0">
                   <span className="min-w-0 flex-1 truncate">
                     {url ? (
-                      <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
+                      <a href={url} onClick={openLink} rel="noreferrer" className="hover:underline">
                         {c.name}
                       </a>
                     ) : (

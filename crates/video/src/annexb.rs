@@ -106,3 +106,33 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(4000))]
+
+        /// Dados quaisquer vindos da rede: separar, classificar e reparar nunca entram em pânico, e o reparo só
+        /// acrescenta (nunca perde bytes).
+        #[test]
+        fn annexb_never_panics(chunks in proptest::collection::vec(proptest::collection::vec(any::<u8>(), 0..64), 0..8)) {
+            let mut au = vec![];
+            for (i, c) in chunks.iter().enumerate() {
+                if i % 2 == 0 { au.extend_from_slice(&[0, 0, 0, 1]); } else { au.extend_from_slice(&[0, 0, 1]); }
+                au.extend_from_slice(c);
+            }
+            for n in nals(&au) {
+                let _ = nal_type(n);
+            }
+            let _ = is_keyframe(&au);
+            let mut ps = ParamSets::default();
+            let fixed = ps.fix(au.clone());
+            prop_assert!(fixed.len() >= au.len());
+            let _ = nals(&[]);
+            let _ = is_keyframe(&[0, 0, 1]);
+        }
+    }
+}

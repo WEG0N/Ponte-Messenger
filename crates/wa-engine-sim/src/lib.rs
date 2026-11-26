@@ -32,6 +32,12 @@ pub enum Step {
         chat: String,
         text: String,
     },
+    /// Longa duração (Fase 13): mensagens fictícias sem parar, uma a cada `interval_ms`, em 40 conversas, e uma queda
+    /// com reconexão a cada `reconnect_every` mensagens. Só termina quando o motor para.
+    Soak {
+        interval_ms: u64,
+        reconnect_every: u32,
+    },
     /// Chamada de voz fictícia recebida (toca até atender, recusar ou o tempo acabar).
     IncomingCall {
         from: String,
@@ -138,6 +144,16 @@ pub mod scripts {
                 text: "Mensagem de teste chegando agora (motor simulado)".into(),
             },
         ]);
+        s
+    }
+
+    /// Longa duração (Fase 13): conversas fictícias e tráfego sem parar, com quedas periódicas.
+    pub fn soak(interval_ms: u64) -> Vec<Step> {
+        let mut s = linked_with_chats();
+        s.push(Step::Soak {
+            interval_ms,
+            reconnect_every: 200,
+        });
         s
     }
 
@@ -640,6 +656,59 @@ impl WaEngine for SimulatedEngine {
                             let ok = tokio::task::spawn_blocking(move || sink.apply(facts)).await;
                             if matches!(ok, Ok(Ok(()))) {
                                 let _ = tx.send(DomainEvent::ChatsChanged);
+                            }
+                        }
+                    }
+                    Step::Soak {
+                        interval_ms,
+                        reconnect_every,
+                    } => {
+                        let mut n: u64 = 0;
+                        loop {
+                            tokio::time::sleep(Duration::from_millis(interval_ms.max(1))).await;
+                            n += 1;
+                            let chat = format!("55009000000{:02}@s.whatsapp.net", n % 40);
+                            let fact = SyncFact::Message(ponte_core_domain::chat::MessageRecord {
+                                chat: chat.clone(),
+                                id: format!("SIMSOAK{n}"),
+                                sender: None,
+                                from_me: false,
+                                ts_ms: now_ms(),
+                                kind: ponte_core_domain::chat::MessageKind::Text,
+                                text: Some(format!(
+                                    "Mensagem de longa duração {n} (motor simulado)"
+                                )),
+                                quoted: None,
+                            });
+                            if let Some(sink) = sink.clone() {
+                                let ok =
+                                    tokio::task::spawn_blocking(move || sink.apply(vec![fact]))
+                                        .await;
+                                if matches!(ok, Ok(Ok(()))) {
+                                    let _ = tx.send(DomainEvent::ChatsChanged);
+                                    if let Ok(c) = ponte_core_domain::Jid::parse(&chat) {
+                                        let _ = tx.send(DomainEvent::NewMessages(vec![
+                                            ponte_core_domain::NewMessage {
+                                                chat: c,
+                                                id: format!("SIMSOAK{n}"),
+                                            },
+                                        ]));
+                                    }
+                                }
+                            }
+                            if reconnect_every > 0 && n.is_multiple_of(u64::from(reconnect_every)) {
+                                let _ = tx.send(DomainEvent::ConnectionChanged(
+                                    ConnectionState::Disconnected {
+                                        retry_in_secs: Some(1),
+                                    },
+                                ));
+                                tokio::time::sleep(Duration::from_millis(300)).await;
+                                let _ = tx.send(DomainEvent::ConnectionChanged(
+                                    ConnectionState::Connecting,
+                                ));
+                                let _ = tx.send(DomainEvent::ConnectionChanged(
+                                    ConnectionState::Connected,
+                                ));
                             }
                         }
                     }
@@ -2857,6 +2926,44 @@ mod tests {
             .unwrap();
         e.set_profile_photo(None).await.unwrap();
         e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn soak_delivers_messages_and_reconnects() {
+        let sink = Arc::new(MemSink(Mutex::new(vec![])));
+        let e = SimulatedEngine::new(scripts::soak(5)).with_sink(sink.clone());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        let mut news = 0;
+        let mut drops = 0;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while (news < 210 || drops == 0) && tokio::time::Instant::now() < deadline {
+            match tokio::time::timeout(Duration::from_secs(1), rx.recv()).await {
+                Ok(Ok(DomainEvent::NewMessages(_))) => news += 1,
+                Ok(Ok(DomainEvent::ConnectionChanged(ConnectionState::Disconnected {
+                    ..
+                }))) => drops += 1,
+                _ => {}
+            }
+        }
+        e.stop().await.unwrap();
+        assert!(news >= 210, "mensagens: {news}");
+        assert!(drops >= 1, "quedas: {drops}");
+        // Sem duplicar: cada mensagem com id próprio.
+        let ids: Vec<String> = sink
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|f| match f {
+                SyncFact::Message(m) if m.id.starts_with("SIMSOAK") => Some(m.id.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut uniq = ids.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!(uniq.len(), ids.len());
     }
 
     #[tokio::test]
