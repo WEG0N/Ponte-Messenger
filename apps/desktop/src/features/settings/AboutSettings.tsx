@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { AGPL_URL, allComponents, filterComponents, sourceUrl, webUrl } from "../../lib/licenses";
 import { commands } from "../../lib/ipc/bindings";
+import { UpdateCheck } from "../update/Update";
 
 /** Abre no navegador do Windows (a janela do app não navega para fora). */
 const openLink = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -39,6 +40,7 @@ export function AboutSettings({ version }: { version: string }) {
         )}
         .
       </p>
+      <UpdateCheck version={version} />
       <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? t("Esconder") : t("Ver")} {t("licenças de terceiros (")}{all.length})
       </button>

@@ -89,7 +89,7 @@ As fases 2 a 13 seguem a análise (§8), com três mudanças:
 | Fase | Conteúdo |
 |---|---|
 | 14 — Empacotamento e atualização | Instalador assinado, bootstrap do WebView2, updater (como na análise) |
-| **15 — Campanha de homologação** | Dois números dedicados; roteiro do S2; chamada real (S3c, incluindo MLow); 29 verificações da matriz; validação de cada linha da matriz |
+| **15 — Campanha de homologação** | Um número dedicado vinculado ao app, com a conta pessoal só como contato do outro lado (decisão de 26/11/2026, `docs/roteiro-homologacao.md`); roteiro do S2; chamada real (S3c, incluindo MLow); 29 verificações da matriz; validação de cada linha da matriz |
 | **16 — Estabilização** | Correção do que a campanha encontrar; nova rodada de medições; release pessoal |
 
 ## 7. Riscos atualizados

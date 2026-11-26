@@ -14,6 +14,7 @@ export const DEFAULT_PREFS: Preferences = {
   zoom: 100,
   start_with_windows: false,
   start_minimized: true,
+  auto_update: true,
 };
 
 export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;

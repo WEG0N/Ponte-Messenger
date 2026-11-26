@@ -16,11 +16,51 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "WEG0N",
+    "copyright": "Copyright (c) 2026 WEG0N. Código MIT; programa distribuído sob a AGPL-3.0 (veja NOTICE).",
+    "category": "SocialNetworking",
+    "shortDescription": "Cliente independente para Windows",
+    "longDescription": "Ponte Messenger: cliente independente para Windows. Não é um produto oficial do WhatsApp nem da Meta.",
+    "licenseFile": "../../../LICENSES/AGPL-3.0.txt",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "../../../NOTICE": "NOTICE.txt",
+      "../../../LICENSE": "LICENSE-MIT.txt",
+      "../../../LICENSES/AGPL-3.0.txt": "LICENSES/AGPL-3.0.txt",
+      "../src/generated/licenses.json": "LICENSES/third-party.json"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "PortugueseBR",
+          "English"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY0QzQzMTkyMkVEOTE4MzEKUldReEdOa3VrakhFWkZVU0ErcjhmRVRnYmtKdVpyMjZOT0VVSmQxRVFEMGk2dTh6K0N4bEdvWE0K",
+      "endpoints": [
+        "https://github.com/WEG0N/ponte/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

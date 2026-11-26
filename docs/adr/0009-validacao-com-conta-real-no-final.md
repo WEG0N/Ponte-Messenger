@@ -15,7 +15,7 @@ O usuário decidiu que tudo que depende de números reais do WhatsApp será test
    - testes de integração do Ponte com um **motor simulado** que implementa `WaEngine` (ADR 0001) e reproduz eventos gravados das fixtures da biblioteca;
    - testes de propriedade do materializador (ordem, duplicatas, mutações pendentes);
    - os testes acústicos e de áudio locais (ADR 0005, ADR 0006).
-3. A **campanha final de homologação** usa dois números dedicados (nunca a conta pessoal ou profissional) e cobre o roteiro do S2,
+3. A **campanha final de homologação** usa um número dedicado vinculado ao app. A conta pessoal entra só como contato do outro lado: o app nunca se vincula a ela nem a lê. Revisto em 26/11/2026, porque o usuário só tem um número de teste; antes eram dois números dedicados e cobre o roteiro do S2,
    a chamada real (S3c), as 29 verificações manuais da matriz de paridade e a validação de cada linha da matriz.
 4. As ferramentas `spikes/s2-mensagens` e `voip-cli` ficam prontas para servir de diagnóstico na campanha.
 

@@ -26,6 +26,7 @@ mod status;
 mod storage;
 mod transcribe;
 mod ui_lang;
+mod updater;
 mod voice;
 
 use std::path::PathBuf;
@@ -640,6 +641,7 @@ pub fn run() {
     }
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             open_window(app)
         }))
@@ -711,6 +713,7 @@ pub fn run() {
             })
             .build(app)?;
             tracing::info!(ms = uptime_ms(), "marco: bandeja pronta");
+            updater::schedule(app.handle());
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

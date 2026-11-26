@@ -40,6 +40,8 @@ pub struct Preferences {
     pub start_with_windows: bool,
     /// Ao abrir com o Windows, ficar só na bandeja.
     pub start_minimized: bool,
+    /// Procurar atualizações sozinho (uma vez por dia).
+    pub auto_update: bool,
 }
 
 impl Default for Preferences {
@@ -55,6 +57,7 @@ impl Default for Preferences {
             zoom: 100,
             start_with_windows: false,
             start_minimized: true,
+            auto_update: true,
         }
     }
 }

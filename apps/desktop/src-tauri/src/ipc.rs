@@ -1160,6 +1160,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::storage::clear_storage,
             crate::ui_lang::set_ui_language,
             crate::external::open_external,
+            crate::updater::check_update,
+            crate::updater::install_update,
             crate::applock::set_lock,
             crate::prefs::set_preferences,
             crate::profile::set_profile_name,
@@ -1201,6 +1203,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::privacy::AccountSettingsEvent,
             crate::prefs::PreferencesEvent,
             crate::applock::LockStateEvent,
+            crate::updater::UpdateAvailableEvent,
+            crate::updater::UpdateProgressEvent,
             SessionWipedEvent
         ])
 }

@@ -41,7 +41,7 @@ O risco não pode ser eliminado, mas os sinais mais associados a restrições s�
 
 ## Guia para a campanha com números reais (Fase 15)
 
-- Usar os dois números de teste por alguns dias antes, no celular, com conversas normais com contatos reais.
+- Usar o número de teste por alguns dias antes, no celular, com conversas normais com contatos reais.
 - Não testar envio em massa nem verificação de muitos números. Os roteiros usam poucas conversas, com contatos que
   se conhecem.
 - Espaçar os testes de vínculo e desvínculo (não vincular e desvincular dezenas de vezes no mesmo dia).

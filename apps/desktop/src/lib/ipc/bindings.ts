@@ -214,6 +214,10 @@ export const commands = {
 	setUiLanguage: (lang: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_ui_language", { lang }, options),
 	/**  Abre o link no navegador padrão do Windows. */
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
+	/**  Procura agora (botão "Procurar atualizações"). */
+	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_update", undefined, options),
+	/**  Baixa, confere a assinatura e instala. O app fecha para o instalador e reabre na versão nova. */
+	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("install_update", undefined, options),
 	/**  Liga, troca ou desliga o bloqueio. Só com o app desbloqueado; trocar a senha ou sair da senha pede a atual. */
 	setLock: (mode: LockMode, password: string | null, current: string | null, idleMinutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_lock", { mode, password, current, idleMinutes }, options),
 	setPreferences: (prefs: Preferences_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_preferences", { prefs }, options),
@@ -286,6 +290,8 @@ export const events = {
 	preferencesEvent: makeEvent<PreferencesEvent_Serialize, PreferencesEvent_Deserialize>("preferences-event"),
 	sessionWipedEvent: makeEvent<SessionWipedEvent, SessionWipedEvent>("session-wiped-event"),
 	transcriptionStateEvent: makeEvent<TranscriptionStateEvent_Serialize, TranscriptionStateEvent_Deserialize>("transcription-state-event"),
+	updateAvailableEvent: makeEvent<UpdateAvailableEvent_Serialize, UpdateAvailableEvent_Deserialize>("update-available-event"),
+	updateProgressEvent: makeEvent<UpdateProgressEvent_Serialize, UpdateProgressEvent_Deserialize>("update-progress-event"),
 };
 
 /* Types */
@@ -1255,6 +1261,8 @@ export type Preferences_Deserialize = {
 	start_with_windows?: boolean,
 	/**  Ao abrir com o Windows, ficar só na bandeja. */
 	start_minimized?: boolean,
+	/**  Procurar atualizações sozinho (uma vez por dia). */
+	auto_update?: boolean,
 };
 
 export type Preferences_Serialize = {
@@ -1278,6 +1286,8 @@ export type Preferences_Serialize = {
 	start_with_windows: boolean,
 	/**  Ao abrir com o Windows, ficar só na bandeja. */
 	start_minimized: boolean,
+	/**  Procurar atualizações sozinho (uma vez por dia). */
+	auto_update: boolean,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */
@@ -1566,6 +1576,46 @@ export type TranscriptionState_Serialize = {
 	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
 	size: number | null,
 	error: string | null,
+};
+
+/**  Há versão nova (a interface mostra o aviso). */
+export type UpdateAvailableEvent = UpdateAvailableEvent_Serialize | UpdateAvailableEvent_Deserialize;
+
+/**  Há versão nova (a interface mostra o aviso). */
+export type UpdateAvailableEvent_Deserialize = UpdateInfo_Deserialize;
+
+/**  Há versão nova (a interface mostra o aviso). */
+export type UpdateAvailableEvent_Serialize = UpdateInfo_Serialize;
+
+export type UpdateInfo = UpdateInfo_Serialize | UpdateInfo_Deserialize;
+
+export type UpdateInfo_Deserialize = {
+	version: string,
+	current: string,
+	notes?: string | null,
+	date?: string | null,
+};
+
+export type UpdateInfo_Serialize = {
+	version: string,
+	current: string,
+	notes: string | null,
+	date: string | null,
+};
+
+/**  Andamento do download (bytes baixados e total, se o servidor informou). */
+export type UpdateProgressEvent = UpdateProgressEvent_Serialize | UpdateProgressEvent_Deserialize;
+
+/**  Andamento do download (bytes baixados e total, se o servidor informou). */
+export type UpdateProgressEvent_Deserialize = {
+	downloaded: number | null,
+	total?: number | null,
+};
+
+/**  Andamento do download (bytes baixados e total, se o servidor informou). */
+export type UpdateProgressEvent_Serialize = {
+	downloaded: number | null,
+	total: number | null,
 };
 
 export type UsageRow = {
