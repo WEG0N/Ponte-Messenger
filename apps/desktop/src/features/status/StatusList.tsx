@@ -1,13 +1,14 @@
 // Aba Status (I01): meu status, recentes, vistos e silenciados (últimas 24 horas). O anel em volta da foto fica
 // destacado enquanto houver status não visto.
 import { useEffect, useState } from "react";
-import { commands, events, type StatusOverview, type StatusPerson } from "../../lib/ipc/bindings";
+import { commands, events, type ChannelView, type StatusOverview, type StatusPerson } from "../../lib/ipc/bindings";
+import { FollowChannelDialog } from "../channels/FollowChannelDialog";
 import { formatChatTime } from "../../lib/format";
 import { splitPeople } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 
-export type StatusTarget = { kind: "me" } | { kind: "person"; jid: string } | { kind: "compose"; mode: "text" | "media" };
+export type StatusTarget = { kind: "me" } | { kind: "person"; jid: string } | { kind: "compose"; mode: "text" | "media" } | { kind: "channel"; jid: string };
 
 function Ring({ id, name, unseen, size = 46, mine = false }: { id: string; name: string; unseen: boolean; size?: number; mine?: boolean }) {
   return (
@@ -24,6 +25,22 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
   const [privacy, setPrivacy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showMuted, setShowMuted] = useState(false);
+  const [channels, setChannels] = useState<ChannelView[]>([]);
+  const [following, setFollowing] = useState(false);
+
+  // Canais (H01): atualiza a lista no servidor ao abrir a aba; depois, só do banco.
+  useEffect(() => {
+    const load = (refresh: boolean) =>
+      commands
+        .listChannels(refresh)
+        .then((c) => setChannels(c as ChannelView[]))
+        .catch(() => {});
+    void load(true);
+    const un = events.chatsChangedEvent.listen(() => void load(false));
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
 
   useEffect(() => {
     const load = () =>
@@ -97,7 +114,48 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
           </button>
         )}
         {showMuted && parts.muted.map(row)}
+
+        <div className="mt-5 flex items-center justify-between px-3 pb-1">
+          <h2 className="m-0 text-xs font-medium uppercase tracking-wide text-muted">Canais</h2>
+          <button type="button" aria-label="Seguir canal pelo link" title="Seguir canal pelo link" className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => setFollowing(true)}>
+            <Icon name="plus" size={18} />
+          </button>
+        </div>
+        {channels.length === 0 && <p className="px-3 py-2 text-xs text-muted">Você não segue nenhum canal. Siga pelo link de um canal.</p>}
+        {channels.map((ch) => {
+          const sel = selected?.kind === "channel" && selected.jid === ch.jid;
+          return (
+            <button
+              key={ch.jid}
+              type="button"
+              className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left ${sel ? "bg-surface-2" : "hover:bg-surface-2"}`}
+              onClick={() => onOpen({ kind: "channel", jid: ch.jid })}
+            >
+              <Avatar id={ch.jid} name={ch.name} size={46} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{ch.name}</span>
+                  {ch.last_ms != null && <span className={`shrink-0 text-xs ${ch.unread > 0 ? "text-accent" : "text-muted"}`}>{formatChatTime(ch.last_ms)}</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{ch.last_preview ?? "Canal"}</span>
+                  {ch.unread > 0 && !ch.muted && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-on-accent">{ch.unread}</span>}
+                </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
+      {following && (
+        <FollowChannelDialog
+          onClose={() => setFollowing(false)}
+          onFollowed={(jid) => {
+            setFollowing(false);
+            void commands.listChannels(true).then((c) => setChannels(c as ChannelView[]));
+            onOpen({ kind: "channel", jid });
+          }}
+        />
+      )}
       <p className="m-0 flex items-start gap-2 border-t border-border px-4 py-3 text-xs text-muted">
         <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
         <span>

@@ -1,6 +1,7 @@
 // Área principal da aba Status: o visualizador da pessoa escolhida, o editor de status ou um convite a escolher.
 import { useEffect, useState } from "react";
-import { commands, events, type StatusOverview } from "../../lib/ipc/bindings";
+import { commands, events, type ChannelView as Channel, type StatusOverview } from "../../lib/ipc/bindings";
+import { ChannelView } from "../channels/ChannelView";
 import { splitPeople } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
 import type { StatusTarget } from "./StatusList";
@@ -9,13 +10,19 @@ import { StatusViewer } from "./StatusViewer";
 
 export function StatusMain({ target, onTarget }: { target: StatusTarget | null; onTarget: (t: StatusTarget | null) => void }) {
   const [data, setData] = useState<StatusOverview | null>(null);
+  const [channels, setChannels] = useState<Channel[]>([]);
 
   useEffect(() => {
-    const load = () =>
-      commands
+    const load = () => {
+      void commands
+        .listChannels(false)
+        .then((c) => setChannels(c as Channel[]))
+        .catch(() => {});
+      return commands
         .statusOverview()
         .then((o) => setData(o as StatusOverview))
         .catch(() => {});
+    };
     load();
     const un = events.chatsChangedEvent.listen(() => load());
     return () => {
@@ -25,6 +32,10 @@ export function StatusMain({ target, onTarget }: { target: StatusTarget | null; 
 
   if (target?.kind === "compose") {
     return <StatusComposer key={target.mode} mode={target.mode} onCancel={() => onTarget(null)} onDone={() => onTarget({ kind: "me" })} />;
+  }
+  if (target?.kind === "channel") {
+    const ch = channels.find((c) => c.jid === target.jid);
+    return ch ? <ChannelView key={ch.jid} channel={ch} onLeft={() => onTarget(null)} /> : <Empty />;
   }
   if (target && data) {
     if (target.kind === "me") {

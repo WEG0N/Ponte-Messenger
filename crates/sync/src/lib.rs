@@ -14,11 +14,16 @@ use ponte_core_domain::chat::{
 };
 use serde::{Deserialize, Serialize};
 
+mod channels;
+pub use channels::{
+    ChannelPostView, ChannelView, ReactionCount, channel_posts, channel_server_id, list_channels,
+    oldest_server_id,
+};
 mod groups;
 mod status;
 pub use groups::{
-    GROUP_TTL_MS, GroupView, MemberView, MentionView, ReceiptView, group_receipts, group_snapshot,
-    group_view, mention_candidates, person_name,
+    GROUP_TTL_MS, GroupView, MemberView, MentionView, ReceiptView, admin_groups, group_receipts,
+    group_snapshot, group_view, mention_candidates, person_name,
 };
 pub use status::{
     STATUS_CHAT, StatusItem, StatusOverview, StatusPerson, address_book, record_status_sent,
@@ -69,8 +74,17 @@ fn mute_value(m: Mute) -> i64 {
     }
 }
 
-fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
+pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
     match f {
+        SyncFact::Channel(ch) => channels::apply_channel(c, ch)?,
+        SyncFact::ChannelLeft { chat, at_ms } => channels::apply_left(c, chat, *at_ms)?,
+        SyncFact::ChannelPost {
+            chat,
+            id,
+            server_id,
+            reactions,
+            at_ms,
+        } => channels::apply_post(c, chat, id, *server_id, reactions, *at_ms)?,
         SyncFact::Group(g) => {
             groups::apply_group(c, g)?;
             // O nome do grupo também é o nome da conversa.
@@ -761,7 +775,7 @@ FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 LEFT JOIN message_edits le ON le.chat = c.jid AND le.id = c.last_id
 LEFT JOIN message_revokes lr ON lr.chat = c.jid AND lr.id = c.last_id
 LEFT JOIN message_status s ON c.last_from_me = 1 AND s.chat = c.jid AND s.id = c.last_id
-WHERE c.jid <> 'status@broadcast' AND (c.deleted_at = 0 OR c.seen_at > c.deleted_at OR c.last_ts IS NOT NULL)";
+WHERE c.jid <> 'status@broadcast' AND c.kind <> 'newsletter' AND (c.deleted_at = 0 OR c.seen_at > c.deleted_at OR c.last_ts IS NOT NULL)";
 
 /// Título de reserva: número com "+" para conversas diretas por telefone; texto genérico para o resto.
 fn fallback_title(jid: &str, kind: ChatKind) -> String {
@@ -779,7 +793,7 @@ fn fallback_title(jid: &str, kind: ChatKind) -> String {
     }
 }
 
-fn preview(kind: MessageKind, body: Option<String>) -> Option<String> {
+pub(crate) fn preview(kind: MessageKind, body: Option<String>) -> Option<String> {
     let body = body.filter(|b| !b.trim().is_empty());
     match (kind, body) {
         // Linha de sistema: o texto é montado depois, com os nomes (ver `system_previews`).

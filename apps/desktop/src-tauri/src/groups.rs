@@ -33,7 +33,7 @@ fn without_me(mut g: GroupInfo, now: i64) -> GroupInfo {
 }
 
 /// Busca o retrato no servidor e grava. Fora do grupo: grava o retrato guardado sem esta conta.
-async fn refresh(core: &Core, jid: &str) -> Result<(), String> {
+pub(crate) async fn refresh(core: &Core, jid: &str) -> Result<(), String> {
     GROUP_FETCH_MINUTE
         .take(now_ms())
         .map_err(|w| too_fast("Consultas de grupo", w))?;

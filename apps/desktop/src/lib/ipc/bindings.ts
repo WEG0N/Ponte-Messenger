@@ -136,6 +136,42 @@ export const commands = {
 	deleteStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_status", { id }, options),
 	statusViewers: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusViewers>("status_viewers", { id }, options),
 	transcriptionState: (options?: InvokeOptions) => __TAURI_INVOKE<TranscriptionState_Serialize>("transcription_state", undefined, options),
+	/**
+	 *  Canais seguidos (H01). Com `refresh`, busca no servidor antes (o que deixou de ser seguido em outro aparelho
+	 *  sai da lista).
+	 */
+	listChannels: (refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ChannelView_Serialize[]>("list_channels", { refresh }, options),
+	/**  Comunidades de que esta conta participa (G01). */
+	listCommunities: (options?: InvokeOptions) => __TAURI_INVOKE<CommunityView_Serialize[]>("list_communities", undefined, options),
+	/**  Uma comunidade e os grupos dela (G01, G04). */
+	communityDetail: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<CommunityDetail_Serialize>("community_detail", { jid }, options),
+	/**  Entrar num grupo da comunidade (G05). Com aprovação ligada, fica aguardando um admin. */
+	joinCommunityGroup: (community: string, group: string, options?: InvokeOptions) => __TAURI_INVOKE<JoinResult_Serialize>("join_community_group", { community, group }, options),
+	/**  Criar comunidade (G02). Devolve o JID dela. */
+	createCommunity: (name: string, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_community", { name, description }, options),
+	/**  Vincular um grupo (de que esta conta é admin) à comunidade (G03). */
+	linkCommunityGroup: (community: string, group: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("link_community_group", { community, group }, options),
+	/**  Desvincular um grupo da comunidade (G03). O grupo continua existindo, fora da comunidade. */
+	unlinkCommunityGroup: (community: string, group: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unlink_community_group", { community, group }, options),
+	/**  Desativar a comunidade (G06): só quem criou. Os grupos continuam, sem a comunidade. */
+	deactivateCommunity: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deactivate_community", { jid }, options),
+	/**  Sair da comunidade (G06): sai do grupo "pai" (e, com ele, do de avisos). */
+	leaveCommunity: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("leave_community", { jid }, options),
+	/**
+	 *  Publicações do canal (H01). `older`: busca as anteriores às já guardadas; senão, as mais recentes. Sem conexão,
+	 *  mostra o que está guardado. Abrir marca o canal como lido.
+	 */
+	channelPosts: (jid: string, older: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ChannelPostView_Serialize[]>("channel_posts", { jid, older }, options),
+	/**  Mostra o canal de um link `whatsapp.com/channel/…` (H02). */
+	channelPreview: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<ChannelPreview_Serialize>("channel_preview", { link }, options),
+	/**  Seguir um canal (H02). */
+	followChannel: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("follow_channel", { jid }, options),
+	/**  Deixar de seguir (H02). */
+	unfollowChannel: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unfollow_channel", { jid }, options),
+	/**  Silenciar as atualizações do canal (H06). */
+	muteChannel: (jid: string, muted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mute_channel", { jid, muted }, options),
+	/**  Reagir a uma publicação (H04); emoji vazio remove. */
+	reactChannel: (jid: string, id: string, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("react_channel", { jid, id, emoji }, options),
 	/**  Ativa a transcrição: baixa o modelo em segundo plano (o andamento chega por `TranscriptionStateEvent`). */
 	enableTranscription: (options?: InvokeOptions) => __TAURI_INVOKE<null>("enable_transcription", undefined, options),
 	/**  Desativa: cancela o download, se houver, e apaga o modelo. As transcrições já feitas continuam nas mensagens. */
@@ -206,6 +242,88 @@ export type Appearance = {
 	theme: ThemeMode,
 };
 
+/**  Publicação de canal: a mensagem e o que é só de canal. */
+export type ChannelPostView = ChannelPostView_Serialize | ChannelPostView_Deserialize;
+
+/**  Publicação de canal: a mensagem e o que é só de canal. */
+export type ChannelPostView_Deserialize = {
+	message: MessageView_Deserialize,
+	server_id?: number | null,
+	reactions: ReactionCount[],
+};
+
+/**  Publicação de canal: a mensagem e o que é só de canal. */
+export type ChannelPostView_Serialize = {
+	message: MessageView_Serialize,
+	server_id: number | null,
+	reactions: ReactionCount[],
+};
+
+/**  Canal de um link, antes de seguir. */
+export type ChannelPreview = ChannelPreview_Serialize | ChannelPreview_Deserialize;
+
+/**  Canal de um link, antes de seguir. */
+export type ChannelPreview_Deserialize = {
+	jid: string,
+	name: string,
+	description?: string | null,
+	followers: number | null,
+	verified: boolean,
+	following: boolean,
+};
+
+/**  Canal de um link, antes de seguir. */
+export type ChannelPreview_Serialize = {
+	jid: string,
+	name: string,
+	description: string | null,
+	followers: number | null,
+	verified: boolean,
+	following: boolean,
+};
+
+/**  Papel desta conta no canal. */
+export type ChannelRole = "owner" | "admin" | "follower" | 
+/**  Vendo sem seguir (pela prévia de um link). */
+"guest";
+
+/**  Canal como a lista mostra. */
+export type ChannelView = ChannelView_Serialize | ChannelView_Deserialize;
+
+/**  Canal como a lista mostra. */
+export type ChannelView_Deserialize = {
+	jid: string,
+	name: string,
+	description?: string | null,
+	followers: number | null,
+	verified: boolean,
+	role: ChannelRole,
+	muted: boolean,
+	link?: string | null,
+	/**  Prévia da publicação mais recente. */
+	last_preview?: string | null,
+	last_ms?: number | null,
+	/**  Publicações depois da última vez que o canal foi aberto. */
+	unread: number,
+};
+
+/**  Canal como a lista mostra. */
+export type ChannelView_Serialize = {
+	jid: string,
+	name: string,
+	description: string | null,
+	followers: number | null,
+	verified: boolean,
+	role: ChannelRole,
+	muted: boolean,
+	link: string | null,
+	/**  Prévia da publicação mais recente. */
+	last_preview: string | null,
+	last_ms: number | null,
+	/**  Publicações depois da última vez que o canal foi aberto. */
+	unread: number,
+};
+
 /**  Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente). */
 export type ChatAction = ChatAction_Serialize | ChatAction_Deserialize;
 
@@ -270,6 +388,66 @@ export type ChatSummary_Serialize = {
 
 /**  Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo). */
 export type ChatsChangedEvent = null;
+
+export type CommunityDetail = CommunityDetail_Serialize | CommunityDetail_Deserialize;
+
+export type CommunityDetail_Deserialize = {
+	jid: string,
+	name: string,
+	description?: string | null,
+	i_am_admin: boolean,
+	/**  Esta conta criou a comunidade (só ela pode desativar). */
+	i_am_owner: boolean,
+	groups: CommunityGroupView_Deserialize[],
+	/**  Grupos meus (admin) que ainda não estão na comunidade, para vincular (G03). */
+	linkable: CommunityGroupView_Deserialize[],
+};
+
+export type CommunityDetail_Serialize = {
+	jid: string,
+	name: string,
+	description: string | null,
+	i_am_admin: boolean,
+	/**  Esta conta criou a comunidade (só ela pode desativar). */
+	i_am_owner: boolean,
+	groups: CommunityGroupView_Serialize[],
+	/**  Grupos meus (admin) que ainda não estão na comunidade, para vincular (G03). */
+	linkable: CommunityGroupView_Serialize[],
+};
+
+export type CommunityGroupView = CommunityGroupView_Serialize | CommunityGroupView_Deserialize;
+
+export type CommunityGroupView_Deserialize = {
+	jid: string,
+	name: string,
+	members?: number | null,
+	announcements: boolean,
+	/**  Esta conta participa (abrir a conversa em vez de entrar). */
+	joined: boolean,
+};
+
+export type CommunityGroupView_Serialize = {
+	jid: string,
+	name: string,
+	members: number | null,
+	announcements: boolean,
+	/**  Esta conta participa (abrir a conversa em vez de entrar). */
+	joined: boolean,
+};
+
+export type CommunityView = CommunityView_Serialize | CommunityView_Deserialize;
+
+export type CommunityView_Deserialize = {
+	jid: string,
+	name: string,
+	size?: number | null,
+};
+
+export type CommunityView_Serialize = {
+	jid: string,
+	name: string,
+	size: number | null,
+};
 
 /**  Emitido sempre que o estado da conexão muda. */
 export type ConnectionChangedEvent = ConnectionChangedEvent_Serialize | ConnectionChangedEvent_Deserialize;
@@ -714,6 +892,12 @@ export type QuotedView_Serialize = {
 	preview: string | null,
 	/**  A citada é um status (resposta a status). */
 	status: boolean,
+};
+
+/**  Reação contada numa publicação. */
+export type ReactionCount = {
+	emoji: string,
+	count: number | null,
 };
 
 export type ReactionView = {

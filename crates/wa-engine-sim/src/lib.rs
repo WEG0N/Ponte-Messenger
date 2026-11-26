@@ -121,6 +121,26 @@ pub mod synthetic {
     /// Esta conta no motor simulado.
     pub const ME: &str = "5500900000999@s.whatsapp.net";
 
+    /// Canal fictício.
+    pub fn channel(jid: &str, following: bool) -> ponte_core_domain::channel::ChannelInfo {
+        let n = jid.as_bytes().get(17).map_or(0, |b| b.wrapping_sub(b'0'));
+        ponte_core_domain::channel::ChannelInfo {
+            jid: jid.to_owned(),
+            name: format!("Canal de teste {n}"),
+            description: Some("Canal fictício do motor simulado.".into()),
+            followers: 1_250 * u64::from(n.max(1)),
+            verified: n == 1,
+            role: if following {
+                ponte_core_domain::channel::ChannelRole::Follower
+            } else {
+                ponte_core_domain::channel::ChannelRole::Guest
+            },
+            muted: false,
+            invite: Some(format!("SIMULADOCANAL{n:04}")),
+            fetched_ms: super::now_ms(),
+        }
+    }
+
     /// Status fictícios das últimas horas (texto com cor de fundo), de cinco contatos sintéticos.
     pub fn statuses(now_ms: i64) -> Vec<SyncFact> {
         const COLORS: [u32; 4] = [0xFF2F7D4F, 0xFF4A7347, 0xFF0E8461, 0xFF5B4B8A];
@@ -291,6 +311,8 @@ pub mod synthetic {
 
 /// Quem pede para entrar nos grupos simulados com aprovação ligada (número fictício da faixa reservada).
 const SIM_REQUESTER: &str = "5500900000777@s.whatsapp.net";
+/// Comunidade simulada.
+const SIM_COMMUNITY: &str = "120363444000000001@g.us";
 /// Grupo dos convites simulados.
 const SIM_INVITE_GROUP: &str = "120363888000000001@g.us";
 
@@ -338,6 +360,10 @@ pub struct SimulatedEngine {
     groups: Arc<Mutex<HashMap<String, GroupInfo>>>,
     /// Pedidos de entrada pendentes por grupo (aparecem ao ligar a aprovação de novos participantes).
     requests: Arc<Mutex<HashMap<String, Vec<String>>>>,
+    /// Canais seguidos.
+    follows: Arc<Mutex<Vec<String>>>,
+    /// Comunidades criadas aqui (JID, nome).
+    communities: Arc<Mutex<Vec<(String, String)>>>,
 }
 
 impl SimulatedEngine {
@@ -355,6 +381,11 @@ impl SimulatedEngine {
             received: Received::default(),
             groups: Arc::default(),
             requests: Arc::default(),
+            follows: Arc::new(Mutex::new(vec![
+                "120363777000000001@newsletter".into(),
+                "120363777000000002@newsletter".into(),
+            ])),
+            communities: Arc::default(),
         }
     }
 
@@ -1100,6 +1131,229 @@ impl WaEngine for SimulatedEngine {
         .await
     }
 
+    /// Simulado: dois canais fictícios seguidos.
+    async fn channels(&self) -> Result<Vec<ponte_core_domain::channel::ChannelInfo>, EngineError> {
+        self.connected()?;
+        let follows = self
+            .follows
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        Ok(follows
+            .into_iter()
+            .map(|j| synthetic::channel(&j, true))
+            .collect())
+    }
+
+    /// Simulado: 30 publicações fictícias por canal, de hora em hora, com reações.
+    async fn channel_posts(
+        &self,
+        jid: &str,
+        before: Option<u64>,
+        count: u32,
+    ) -> Result<Vec<SyncFact>, EngineError> {
+        use ponte_core_domain::chat::{MessageKind, MessageRecord};
+        if !jid.ends_with("@newsletter") {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        let top = before.unwrap_or(31).min(31);
+        let now = now_ms();
+        let mut out = vec![];
+        for sid in (1..top).rev().take(count as usize) {
+            let id = format!("SIMCH{sid}");
+            out.push(SyncFact::Message(MessageRecord {
+                quoted: None,
+                chat: jid.to_owned(),
+                id: id.clone(),
+                sender: None,
+                from_me: false,
+                ts_ms: now - (31 - sid as i64) * 3_600_000,
+                kind: MessageKind::Text,
+                text: Some(format!("Publicação de teste {sid} (canal simulado)")),
+            }));
+            out.push(SyncFact::ChannelPost {
+                chat: jid.to_owned(),
+                id,
+                server_id: sid,
+                reactions: vec![("👍".into(), sid * 3), ("❤️".into(), sid)],
+                at_ms: now,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Simulado: códigos "SIMULADO…" abrem um canal fictício.
+    async fn channel_preview(
+        &self,
+        code: &str,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        self.connected()?;
+        if !code.starts_with("SIMULADO") {
+            return Err(EngineError::Forbidden);
+        }
+        let jid = "120363777000000003@newsletter";
+        let following = self
+            .follows
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(&jid.to_owned());
+        Ok(synthetic::channel(jid, following))
+    }
+
+    async fn follow_channel(
+        &self,
+        jid: &str,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        if !jid.ends_with("@newsletter") {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        let mut f = self.follows.lock().unwrap_or_else(|p| p.into_inner());
+        if !f.contains(&jid.to_owned()) {
+            f.push(jid.to_owned());
+        }
+        Ok(synthetic::channel(jid, true))
+    }
+
+    async fn unfollow_channel(&self, jid: &str) -> Result<(), EngineError> {
+        self.connected()?;
+        self.follows
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|j| j != jid);
+        Ok(())
+    }
+
+    async fn mute_channel(&self, jid: &str, _muted: bool) -> Result<(), EngineError> {
+        if !jid.ends_with("@newsletter") {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()
+    }
+
+    async fn react_channel(
+        &self,
+        jid: &str,
+        _server_id: u64,
+        _emoji: &str,
+    ) -> Result<(), EngineError> {
+        if !jid.ends_with("@newsletter") {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()
+    }
+
+    /// Simulado: uma comunidade fictícia, com o grupo de avisos e dois grupos.
+    async fn communities(&self) -> Result<Vec<ponte_wa_adapter::CommunityInfo>, EngineError> {
+        self.connected()?;
+        let mut v = vec![ponte_wa_adapter::CommunityInfo {
+            jid: SIM_COMMUNITY.into(),
+            name: Some("Comunidade de teste".into()),
+            size: Some(42),
+        }];
+        v.extend(
+            self.communities
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .iter()
+                .map(|(j, n)| ponte_wa_adapter::CommunityInfo {
+                    jid: j.clone(),
+                    name: Some(n.clone()),
+                    size: Some(1),
+                }),
+        );
+        Ok(v)
+    }
+
+    async fn community_groups(
+        &self,
+        jid: &str,
+    ) -> Result<Vec<ponte_wa_adapter::CommunityGroup>, EngineError> {
+        self.connected()?;
+        if jid != SIM_COMMUNITY {
+            return Ok(vec![]);
+        }
+        let g = |j: &str, n: &str, m: u32, a: bool| ponte_wa_adapter::CommunityGroup {
+            jid: j.into(),
+            name: n.into(),
+            members: Some(m),
+            announcements: a,
+        };
+        Ok(vec![
+            g("120363000000000024@g.us", "Avisos", 42, true),
+            g("120363000000000010@g.us", "Grupo de teste 10", 6, false),
+            g(
+                "120363555000000001@g.us",
+                "Grupo aberto da comunidade",
+                12,
+                false,
+            ),
+        ])
+    }
+
+    async fn join_community_group(
+        &self,
+        community: &str,
+        group: &str,
+    ) -> Result<bool, EngineError> {
+        self.connected()?;
+        if community != SIM_COMMUNITY {
+            return Err(EngineError::Forbidden);
+        }
+        let mut groups = self.groups.lock().unwrap_or_else(|p| p.into_inner());
+        let g = groups
+            .entry(group.to_owned())
+            .or_insert_with(|| synthetic::group(group));
+        if !g.members.iter().any(|m| m.me) {
+            g.members.push(GroupMember {
+                jid: synthetic::ME.into(),
+                role: GroupRole::Member,
+                me: true,
+            });
+        }
+        Ok(false)
+    }
+
+    async fn create_community(
+        &self,
+        name: &str,
+        _description: Option<&str>,
+    ) -> Result<GroupInfo, EngineError> {
+        let (info, _) = self.create_group(name, &[]).await?;
+        self.communities
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push((info.jid.clone(), name.trim().to_owned()));
+        Ok(info)
+    }
+
+    async fn link_community_group(&self, _community: &str, group: &str) -> Result<(), EngineError> {
+        self.connected()?;
+        let g = self.group_info(group).await?;
+        if !g.i_am_admin() {
+            return Err(EngineError::Forbidden);
+        }
+        Ok(())
+    }
+
+    async fn unlink_community_group(
+        &self,
+        _community: &str,
+        _group: &str,
+    ) -> Result<(), EngineError> {
+        self.connected()
+    }
+
+    async fn deactivate_community(&self, jid: &str) -> Result<(), EngineError> {
+        self.connected()?;
+        self.communities
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|(j, _)| j != jid);
+        Ok(())
+    }
+
     async fn logout(&self) -> Result<(), EngineError> {
         let handle = self.task.lock().unwrap_or_else(|p| p.into_inner()).take();
         match handle {
@@ -1325,6 +1579,78 @@ mod tests {
             facts
                 .iter()
                 .any(|f| matches!(f, SyncFact::Revoked { id, .. } if id == "ST1"))
+        );
+        e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn channels_and_communities() {
+        let e = SimulatedEngine::new(scripts::linked());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        })
+        .await
+        .expect("conectado");
+        // Canais: seguidos, publicações paginadas pelo número no servidor, seguir e deixar.
+        let chs = e.channels().await.unwrap();
+        assert_eq!(chs.len(), 2);
+        let jid = chs[0].jid.clone();
+        let first = e.channel_posts(&jid, None, 10).await.unwrap();
+        let sids: Vec<u64> = first
+            .iter()
+            .filter_map(|f| match f {
+                SyncFact::ChannelPost { server_id, .. } => Some(*server_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sids.len(), 10);
+        let older = e
+            .channel_posts(&jid, sids.iter().min().copied(), 10)
+            .await
+            .unwrap();
+        assert!(older.iter().all(
+            |f| !matches!(f, SyncFact::ChannelPost { server_id, .. } if sids.contains(server_id))
+        ));
+        let p = e.channel_preview("SIMULADO-X").await.unwrap();
+        e.follow_channel(&p.jid).await.unwrap();
+        assert_eq!(e.channels().await.unwrap().len(), 3);
+        e.unfollow_channel(&p.jid).await.unwrap();
+        assert_eq!(e.channels().await.unwrap().len(), 2);
+        assert!(e.channel_preview("INVALIDO").await.is_err());
+        assert!(matches!(
+            e.channel_posts("x@g.us", None, 5).await,
+            Err(EngineError::InvalidChat)
+        ));
+        // Comunidades: avisos primeiro, entrar num grupo, criar.
+        let cs = e.communities().await.unwrap();
+        let groups = e.community_groups(&cs[0].jid).await.unwrap();
+        assert!(groups[0].announcements);
+        let open = groups
+            .iter()
+            .find(|g| g.jid.starts_with("120363555"))
+            .unwrap();
+        assert!(!e.join_community_group(&cs[0].jid, &open.jid).await.unwrap());
+        assert!(e.group_info(&open.jid).await.unwrap().my_role().is_some());
+        let new = e
+            .create_community("Minha comunidade", Some("teste"))
+            .await
+            .unwrap();
+        assert!(
+            e.communities()
+                .await
+                .unwrap()
+                .iter()
+                .any(|c| c.jid == new.jid)
+        );
+        e.deactivate_community(&new.jid).await.unwrap();
+        assert!(
+            !e.communities()
+                .await
+                .unwrap()
+                .iter()
+                .any(|c| c.jid == new.jid)
         );
         e.stop().await.unwrap();
     }

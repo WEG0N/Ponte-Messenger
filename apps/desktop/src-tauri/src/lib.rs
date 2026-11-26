@@ -4,6 +4,8 @@
 //! destruído na bandeja (ADR 0002). A interface só lê estado e pede ações via IPC tipado (tauri-specta).
 
 mod appearance;
+mod channels;
+mod communities;
 mod groups;
 mod ipc;
 mod limits;

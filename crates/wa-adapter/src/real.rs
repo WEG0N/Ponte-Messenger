@@ -997,6 +997,207 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn channels(&self) -> Result<Vec<ponte_core_domain::channel::ChannelInfo>, EngineError> {
+        let client = self.online().await?;
+        let list = client
+            .newsletter()
+            .list_subscribed()
+            .await
+            .map_err(channel_error)?;
+        let now = now_ms();
+        Ok(list.iter().map(|m| convert::channel_of(m, now)).collect())
+    }
+
+    async fn channel_posts(
+        &self,
+        jid: &str,
+        before: Option<u64>,
+        count: u32,
+    ) -> Result<Vec<SyncFact>, EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        let posts = client
+            .newsletter()
+            .get_messages(j, count.clamp(1, 100), before)
+            .await
+            .map_err(channel_error)?;
+        let now = now_ms();
+        Ok(posts
+            .iter()
+            .flat_map(|p| convert::channel_post_facts(jid, p, now))
+            .collect())
+    }
+
+    async fn channel_preview(
+        &self,
+        code: &str,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        let client = self.online().await?;
+        let m = client
+            .newsletter()
+            .get_metadata_by_invite(code)
+            .await
+            .map_err(channel_error)?;
+        Ok(convert::channel_of(&m, now_ms()))
+    }
+
+    async fn follow_channel(
+        &self,
+        jid: &str,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        let m = client.newsletter().join(&j).await.map_err(channel_error)?;
+        Ok(convert::channel_of(&m, now_ms()))
+    }
+
+    async fn unfollow_channel(&self, jid: &str) -> Result<(), EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        client.newsletter().leave(&j).await.map_err(channel_error)
+    }
+
+    async fn mute_channel(&self, jid: &str, muted: bool) -> Result<(), EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        client
+            .newsletter()
+            .set_follower_mute(&j, muted)
+            .await
+            .map_err(channel_error)
+    }
+
+    async fn react_channel(
+        &self,
+        jid: &str,
+        server_id: u64,
+        emoji: &str,
+    ) -> Result<(), EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        client
+            .newsletter()
+            .send_reaction_raw(&j, server_id, emoji)
+            .await
+            .map(|_| ())
+            .map_err(channel_error)
+    }
+
+    async fn communities(&self) -> Result<Vec<crate::CommunityInfo>, EngineError> {
+        let client = self.online().await?;
+        let list = client
+            .community()
+            .list_participating()
+            .await
+            .map_err(community_error)?;
+        Ok(list
+            .into_iter()
+            .map(|o| crate::CommunityInfo {
+                jid: o.id.to_non_ad_string(),
+                name: o.subject,
+                size: o.participant_count,
+            })
+            .collect())
+    }
+
+    async fn community_groups(&self, jid: &str) -> Result<Vec<crate::CommunityGroup>, EngineError> {
+        let j = group_jid(jid)?;
+        let client = self.online().await?;
+        let mut v: Vec<crate::CommunityGroup> = client
+            .community()
+            .get_subgroups(&j)
+            .await
+            .map_err(community_error)?
+            .into_iter()
+            .map(|s| crate::CommunityGroup {
+                jid: s.id.to_non_ad_string(),
+                name: s.subject,
+                members: s.participant_count,
+                announcements: s.is_default_sub_group,
+            })
+            .collect();
+        v.sort_by_key(|g| !g.announcements);
+        Ok(v)
+    }
+
+    async fn join_community_group(
+        &self,
+        community: &str,
+        group: &str,
+    ) -> Result<bool, EngineError> {
+        use whatsapp_rust::features::CommunityError as C;
+        let (c, g) = (group_jid(community)?, group_jid(group)?);
+        let client = self.online().await?;
+        match client.community().join_subgroup(c, g).await {
+            Ok(_) => Ok(false),
+            Err(C::MembershipApprovalRequired(_)) => Ok(true),
+            Err(e) => Err(community_error(e)),
+        }
+    }
+
+    async fn create_community(
+        &self,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<GroupInfo, EngineError> {
+        use whatsapp_rust::features::{CreateCommunityOptions, GroupDescription};
+        let client = self.online().await?;
+        let mut opts = CreateCommunityOptions::new(name.trim()).map_err(community_error)?;
+        if let Some(d) = description.map(str::trim).filter(|d| !d.is_empty()) {
+            opts = opts.with_description(
+                GroupDescription::new(d).map_err(|e| EngineError::Rejected(e.to_string()))?,
+            );
+        }
+        let r = client
+            .community()
+            .create(opts)
+            .await
+            .map_err(community_error)?;
+        info_of(&client, &r.metadata).await
+    }
+
+    async fn link_community_group(&self, community: &str, group: &str) -> Result<(), EngineError> {
+        let (c, g) = (group_jid(community)?, group_jid(group)?);
+        let client = self.online().await?;
+        let r = client
+            .community()
+            .link_subgroups(c, &[g])
+            .await
+            .map_err(community_error)?;
+        match r.failed_groups.first() {
+            Some(f) => Err(EngineError::Rejected(format!("código {}", f.code))),
+            None => Ok(()),
+        }
+    }
+
+    async fn unlink_community_group(
+        &self,
+        community: &str,
+        group: &str,
+    ) -> Result<(), EngineError> {
+        let (c, g) = (group_jid(community)?, group_jid(group)?);
+        let client = self.online().await?;
+        let r = client
+            .community()
+            .unlink_subgroups(c, &[g], false)
+            .await
+            .map_err(community_error)?;
+        match r.failed_groups.first() {
+            Some(f) => Err(EngineError::Rejected(format!("código {}", f.code))),
+            None => Ok(()),
+        }
+    }
+
+    async fn deactivate_community(&self, jid: &str) -> Result<(), EngineError> {
+        let j = group_jid(jid)?;
+        let client = self.online().await?;
+        client
+            .community()
+            .deactivate(j)
+            .await
+            .map_err(community_error)
+    }
+
     async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError> {
         use whatsapp_rust::features::ChatActivity;
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
@@ -1333,6 +1534,48 @@ async fn info_of(
         return Err(EngineError::Engine("retrato de grupo perdido".into()));
     };
     Ok(info)
+}
+
+/// Erro de comunidade → erro do motor.
+fn community_error(e: whatsapp_rust::features::CommunityError) -> EngineError {
+    use whatsapp_rust::IqError as I;
+    use whatsapp_rust::features::CommunityError as C;
+    match e {
+        C::Iq(I::NotConnected | I::Timeout | I::Socket(_) | I::Disconnected(_)) => {
+            EngineError::Offline
+        }
+        C::Iq(I::ServerError {
+            code: 401 | 403 | 404,
+            ..
+        }) => EngineError::Forbidden,
+        C::Group(g) => group_error(g),
+        C::InvalidRequest(m) => EngineError::Rejected(m),
+        other => EngineError::Engine(other.to_string()),
+    }
+}
+
+fn channel_jid(jid: &str) -> Result<Jid, EngineError> {
+    if !jid.ends_with("@newsletter") {
+        return Err(EngineError::InvalidChat);
+    }
+    jid.parse().map_err(|_| EngineError::InvalidChat)
+}
+
+/// Erro de canal → erro do motor.
+fn channel_error(e: whatsapp_rust::NewsletterError) -> EngineError {
+    use whatsapp_rust::IqError as I;
+    use whatsapp_rust::NewsletterError as N;
+    match e {
+        N::Iq(I::NotConnected | I::Timeout | I::Socket(_) | I::Disconnected(_)) => {
+            EngineError::Offline
+        }
+        N::Iq(I::ServerError {
+            code: 401 | 403 | 404,
+            ..
+        }) => EngineError::Forbidden,
+        N::Send(s) => send_error(s),
+        other => EngineError::Engine(other.to_string()),
+    }
 }
 
 /// Destinatários de um status (JIDs de pessoas).

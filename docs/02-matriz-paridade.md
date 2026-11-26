@@ -150,23 +150,23 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| G01 | Ver comunidades | Aba/lista com grupos vinculados | ✅ | ✅ | Navegação dedicada | F | — | ⬜ |
-| G02 | Criar comunidade | Nome, descrição, foto | ✅ 🔎 | ✅ | — | G01 | — | ⬜ |
-| G03 | Gerenciar grupos vinculados | Vincular/desvincular/criar grupo dentro | ✅ | ✅ (subgroups) | — | G02 | — | ⬜ |
-| G04 | Avisos da comunidade | Grupo de avisos (só admins enviam) | ✅ | ✅ | — | G01 | — | ⬜ |
-| G05 | Entrar em grupos da comunidade | Pedir/entrar | ✅ | ? | — | G01 | — | ⬜ |
-| G06 | Sair / desativar comunidade | — | ✅ | ? | — | G01 | — | ⬜ |
+| G01 | Ver comunidades | Aba/lista com grupos vinculados | ✅ | ✅ | Navegação dedicada | F | — | 🟨 botão Comunidades: lista e grupos de cada uma, avisos primeiro (Fase 8b); nome da comunidade na lista de conversas pendente |
+| G02 | Criar comunidade | Nome, descrição, foto | ✅ 🔎 | ✅ | — | G01 | — | 🟨 nome e descrição (Fase 8b); foto pendente |
+| G03 | Gerenciar grupos vinculados | Vincular/desvincular/criar grupo dentro | ✅ | ✅ (subgroups) | — | G02 | — | 🟨 admin vincula grupo seu e desvincula (Fase 8b); criar grupo dentro da comunidade pendente |
+| G04 | Avisos da comunidade | Grupo de avisos (só admins enviam) | ✅ | ✅ | — | G01 | — | 🟨 grupo de avisos abre como conversa; só admins enviam pela regra de grupo (Fase 8b) |
+| G05 | Entrar em grupos da comunidade | Pedir/entrar | ✅ | ? | — | G01 | — | 🟨 entrar nos grupos da comunidade; com aprovação, aguarda (Fase 8b) |
+| G06 | Sair / desativar comunidade | — | ✅ | ? | — | G01 | — | 🟨 sair da comunidade; desativar só para quem criou, com confirmação (Fase 8b) |
 
 ## H. Canais
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| H01 | Atualizações de canais | Lista de canais seguidos e publicações | ✅ | ✅ (newsletters, `NewsletterLiveUpdate`) | Aba "Atualizações" | store | — | ⬜ |
-| H02 | Seguir / deixar de seguir | — | ✅ | ✅ | — | H01 | Sincroniza | ⬜ |
-| H03 | Descobrir/pesquisar | Diretório por categoria/país | ✅ | ? | — | H01 | — | ⬜ |
-| H04 | Reagir e votar | Reações e enquetes em canais | ✅ | ✅ | — | C09, C17 | — | ⬜ |
-| H05 | Criar e administrar canal | Criar, publicar, admins, configurações | ✅ 🔎 | ? | — | H01 | — | ⬜ |
-| H06 | Silenciar / encaminhar / compartilhar link | — | ✅ | ? | — | H01 | — | ⬜ |
+| H01 | Atualizações de canais | Lista de canais seguidos e publicações | ✅ | ✅ (newsletters, `NewsletterLiveUpdate`) | Aba "Atualizações" | store | — | 🟨 seção Canais na aba Status: seguidos, não lidas, publicações com reações e as anteriores sob demanda; fora da lista de conversas (Fase 8b); mídia das publicações só como legenda/prévia |
+| H02 | Seguir / deixar de seguir | — | ✅ | ✅ | — | H01 | Sincroniza | 🟨 seguir pelo link com prévia, deixar de seguir com confirmação (Fase 8b) |
+| H03 | Descobrir/pesquisar | Diretório por categoria/país | ✅ | ? | — | H01 | — | ⬜ a biblioteca não tem o diretório/busca de canais; seguir funciona pelo link |
+| H04 | Reagir e votar | Reações e enquetes em canais | ✅ | ✅ | — | C09, C17 | — | 🟨 reações rápidas e contagem (Fase 8b); votar em enquete depende de C17 |
+| H05 | Criar e administrar canal | Criar, publicar, admins, configurações | ✅ 🔎 | ? | — | H01 | — | ⬜ criar e administrar canal: pendente |
+| H06 | Silenciar / encaminhar / compartilhar link | — | ✅ | ? | — | H01 | — | 🟨 silenciar e copiar link (Fase 8b); encaminhar publicação pendente |
 
 ## I. Status
 

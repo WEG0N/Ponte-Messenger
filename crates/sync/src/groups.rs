@@ -509,3 +509,24 @@ pub fn mention_candidates(c: &mut SqliteConnection, grp: &str) -> R<Vec<MemberVi
     v.sort_by_key(|m| m.name.to_lowercase());
     Ok(v)
 }
+
+/// Grupos em que esta conta é administradora (para vincular a uma comunidade, G03): (JID, nome).
+pub fn admin_groups(c: &mut SqliteConnection) -> R<Vec<(String, String)>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        jid: String,
+        #[diesel(sql_type = Nullable<Text>)]
+        subject: Option<String>,
+    }
+    let rows: Vec<Row> = diesel::sql_query(
+        "SELECT g.jid, g.subject FROM groups g JOIN group_members gm ON gm.grp = g.jid AND gm.me = 1
+         WHERE gm.role IN ('admin', 'superadmin') ORDER BY g.subject",
+    )
+    .load(c)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| (r.subject.unwrap_or_else(|| "Grupo sem nome".into()), r.jid))
+        .map(|(n, j)| (j, n))
+        .collect())
+}

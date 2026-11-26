@@ -169,6 +169,87 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn react_status(&self, poster: &str, id: &str, emoji: &str) -> Result<(), EngineError>;
     /// Silencia (ou não) os status de uma pessoa (I08), sincronizado com o celular.
     async fn mute_status(&self, jid: &str, muted: bool) -> Result<(), EngineError>;
+    /// Canais seguidos (H01).
+    async fn channels(&self) -> Result<Vec<ponte_core_domain::channel::ChannelInfo>, EngineError>;
+    /// Publicações de um canal (H01), as `count` anteriores ao número `before` no servidor (ou as mais recentes):
+    /// fatos `Message`, `ChannelPost` e, para as apagadas, `Revoked`.
+    async fn channel_posts(
+        &self,
+        jid: &str,
+        before: Option<u64>,
+        count: u32,
+    ) -> Result<Vec<SyncFact>, EngineError>;
+    /// O canal de um link de convite, sem seguir (H02).
+    async fn channel_preview(
+        &self,
+        code: &str,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError>;
+    /// Seguir (H02).
+    async fn follow_channel(
+        &self,
+        jid: &str,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError>;
+    /// Deixar de seguir (H02).
+    async fn unfollow_channel(&self, jid: &str) -> Result<(), EngineError>;
+    /// Silenciar as atualizações do canal (H06).
+    async fn mute_channel(&self, jid: &str, muted: bool) -> Result<(), EngineError>;
+    /// Reagir a uma publicação pelo número dela no servidor (H04); emoji vazio remove.
+    async fn react_channel(
+        &self,
+        jid: &str,
+        server_id: u64,
+        emoji: &str,
+    ) -> Result<(), EngineError>;
+    /// Comunidades de que esta conta participa (G01).
+    async fn communities(&self) -> Result<Vec<CommunityInfo>, EngineError>;
+    /// Grupos de uma comunidade (G01, G04): o de avisos primeiro.
+    async fn community_groups(&self, jid: &str) -> Result<Vec<CommunityGroup>, EngineError>;
+    /// Entrar num grupo da comunidade (G05). `Ok(true)`: aguardando aprovação de um admin.
+    async fn join_community_group(&self, community: &str, group: &str)
+    -> Result<bool, EngineError>;
+    /// Criar comunidade (G02). Devolve o retrato da comunidade (o grupo "pai").
+    async fn create_community(
+        &self,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<GroupInfo, EngineError>;
+    /// Vincular um grupo meu à comunidade (G03).
+    async fn link_community_group(&self, community: &str, group: &str) -> Result<(), EngineError>;
+    /// Desvincular um grupo da comunidade (G03).
+    async fn unlink_community_group(&self, community: &str, group: &str)
+    -> Result<(), EngineError>;
+    /// Desativar a comunidade (G06, só quem criou). Os grupos continuam, sem a comunidade.
+    async fn deactivate_community(&self, jid: &str) -> Result<(), EngineError>;
+}
+
+/// Comunidade de que esta conta participa.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CommunityInfo {
+    pub jid: String,
+    pub name: Option<String>,
+    pub size: Option<u32>,
+}
+
+impl std::fmt::Debug for CommunityInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CommunityInfo({:?})", self.size)
+    }
+}
+
+/// Grupo de uma comunidade.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CommunityGroup {
+    pub jid: String,
+    pub name: String,
+    pub members: Option<u32>,
+    /// Grupo de avisos (só admins enviam).
+    pub announcements: bool,
+}
+
+impl std::fmt::Debug for CommunityGroup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CommunityGroup(avisos={})", self.announcements)
+    }
 }
 
 /// Conteúdo de um status a publicar.

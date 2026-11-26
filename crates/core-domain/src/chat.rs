@@ -389,6 +389,23 @@ pub enum SyncFact {
         participant: String,
         status: MessageStatus,
     },
+    /// Retrato de um canal seguido (H01); o de `fetched_ms` maior vence.
+    Channel(crate::channel::ChannelInfo),
+    /// Deixou de seguir o canal (H02) em `at_ms`: o retrato some se for mais antigo.
+    ChannelLeft {
+        chat: String,
+        at_ms: i64,
+    },
+    /// Publicação de canal: número no servidor e contagem de reações (H04).
+    ChannelPost {
+        chat: String,
+        id: String,
+        server_id: u64,
+        /// (emoji, quantidade), na ordem do servidor.
+        reactions: Vec<(String, u64)>,
+        /// Quando a contagem foi lida do servidor; a mais recente vence.
+        at_ms: i64,
+    },
     /// Status visto (aqui ou em outro aparelho desta conta) (I03).
     StatusViewed {
         id: String,
@@ -447,6 +464,9 @@ impl std::fmt::Debug for SyncFact {
             Self::Group(g) => return write!(f, "Group({g:?})"),
             Self::GroupStale { .. } => "GroupStale",
             Self::StatusViewed { .. } => "StatusViewed",
+            Self::Channel(c) => return write!(f, "Channel({:?})", c.role),
+            Self::ChannelLeft { .. } => "ChannelLeft",
+            Self::ChannelPost { .. } => "ChannelPost",
             Self::StatusMuted { muted, .. } => return write!(f, "StatusMuted({muted})"),
             Self::StatusStyle { .. } => "StatusStyle",
             Self::GroupReceipt { status, .. } => return write!(f, "GroupReceipt({status:?})"),

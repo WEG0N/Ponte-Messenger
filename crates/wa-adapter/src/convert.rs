@@ -378,6 +378,80 @@ pub(crate) fn from_history_message(w: &wa::WebMessageInfo, chat: &str) -> Option
     })
 }
 
+/// Retrato de canal a partir dos metadados da biblioteca.
+pub(crate) fn channel_of(
+    m: &whatsapp_rust::features::NewsletterMetadata,
+    now_ms: i64,
+) -> ponte_core_domain::channel::ChannelInfo {
+    use ponte_core_domain::channel::{ChannelInfo, ChannelRole};
+    use whatsapp_rust::features::{NewsletterRole as R, NewsletterVerification as V};
+    ChannelInfo {
+        jid: strip_device(&m.jid.to_string()),
+        name: m.name.clone(),
+        description: m.description.clone().filter(|d| !d.trim().is_empty()),
+        followers: m.subscriber_count,
+        verified: matches!(m.verification, V::Verified),
+        role: match m.role {
+            Some(R::Owner) => ChannelRole::Owner,
+            Some(R::Admin) => ChannelRole::Admin,
+            Some(R::Subscriber) => ChannelRole::Follower,
+            _ => ChannelRole::Guest,
+        },
+        muted: m.muted.unwrap_or(false),
+        invite: m.invite_code.clone().filter(|c| !c.is_empty()),
+        fetched_ms: now_ms,
+    }
+}
+
+/// Publicação de canal → fatos: a mensagem (texto ou legenda), o número no servidor com as reações e, se apagada,
+/// a marca de apagada.
+pub(crate) fn channel_post_facts(
+    chat: &str,
+    p: &whatsapp_rust::features::NewsletterMessage,
+    now_ms: i64,
+) -> Vec<SyncFact> {
+    use wacore::types::message::EditAttribute as E;
+    let id = p
+        .message_id
+        .as_ref()
+        .map_or_else(|| format!("S{}", p.server_id), |m| m.to_string());
+    let ts_ms = secs_to_ms(p.original_timestamp.unwrap_or(p.timestamp));
+    let (kind, text) = match p.message.as_ref().and_then(classify) {
+        Some(k) => k,
+        None if p.message.is_none() => (MessageKind::Text, None),
+        None => return vec![],
+    };
+    let mut out = vec![SyncFact::Message(MessageRecord {
+        quoted: None,
+        chat: chat.to_owned(),
+        id: id.clone(),
+        sender: None,
+        from_me: p.is_sender,
+        ts_ms,
+        kind,
+        text,
+    })];
+    out.push(SyncFact::ChannelPost {
+        chat: chat.to_owned(),
+        id: id.clone(),
+        server_id: p.server_id,
+        reactions: p
+            .reactions
+            .iter()
+            .map(|r| (r.code.clone(), r.count))
+            .collect(),
+        at_ms: now_ms,
+    });
+    if p.message.is_none() || matches!(p.edit, E::AdminRevoke) {
+        out.push(SyncFact::Revoked {
+            chat: chat.to_owned(),
+            id,
+            at_ms: now_ms,
+        });
+    }
+    out
+}
+
 /// Conversa em que o WhatsApp entrega os status.
 pub(crate) const STATUS_CHAT: &str = "status@broadcast";
 
@@ -869,6 +943,7 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             | SyncFact::GroupStale { chat, .. } => sub(chat),
             SyncFact::StatusMuted { jid, .. } => sub(jid),
             SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
+            SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
             SyncFact::Group(g) => {
                 if let Some(cr) = g.creator.as_mut() {
                     sub(cr);
@@ -934,6 +1009,7 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         | SyncFact::GroupStale { chat, .. } => visit(chat),
         SyncFact::StatusMuted { jid, .. } => visit(jid),
         SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
+        SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
         SyncFact::Group(g) => {
             if let Some(cr) = &g.creator {
                 visit(cr);

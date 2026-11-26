@@ -3,6 +3,7 @@
 //! Este crate não faz IO e não conhece a biblioteca do WhatsApp: o `wa-adapter` traduz os tipos dela para estes
 //! (camada anti-corrupção, ADR 0001). A interface recebe estes tipos via IPC.
 
+pub mod channel;
 pub mod chat;
 pub mod group;
 pub mod status;
