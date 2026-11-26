@@ -17,7 +17,7 @@
 ## Lote 1 — uso diário
 
 - [x] **C28 Emojis:** seletor de emojis no compositor (categorias, busca, recentes).
-- [ ] **D10 Enviar figurinhas:** seletor com recentes e favoritas, figurinhas recebidas reaproveitadas e envio de WebP.
+- [x] **D10 Enviar figurinhas:** seletor com recentes e favoritas, figurinhas recebidas reaproveitadas e envio de WebP.
   Lottie (animadas) é só exibição.
 - [ ] **E04 Dados do contato:** painel lateral da conversa 1:1 (foto, nome, recado, número, mídia, links e documentos
   (D15), grupos em comum, mensagens temporárias, bloquear, denunciar (E10)).

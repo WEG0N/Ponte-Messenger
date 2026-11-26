@@ -344,6 +344,13 @@ export function Composer({
         {emojiOpen && (
           <EmojiPicker
             onClose={() => setEmojiOpen(false)}
+            onSticker={(st) => {
+              setEmojiOpen(false);
+              void commands
+                .sendSticker(chat, st.chat, st.id, replyTo?.id ?? null)
+                .then(() => onSent?.())
+                .catch((e: unknown) => setError(errorText(e)));
+            }}
             onPick={(e) => {
               const r = insertAt(text, caret, e);
               setText(r.text);

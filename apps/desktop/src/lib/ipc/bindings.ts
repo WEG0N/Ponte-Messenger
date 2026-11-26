@@ -210,6 +210,10 @@ export const commands = {
 	storageUsage: (options?: InvokeOptions) => __TAURI_INVOKE<StorageView>("storage_usage", undefined, options),
 	/**  Libera a mídia baixada de uma conversa e/ou de um tipo (ou toda). Devolve quantos arquivos saíram. */
 	clearStorage: (chat: string | null, kind: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("clear_storage", { chat, kind }, options),
+	listStickers: (options?: InvokeOptions) => __TAURI_INVOKE<StickerView[]>("list_stickers", undefined, options),
+	favoriteSticker: (sha: string, chat: string, id: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("favorite_sticker", { sha, chat, id, on }, options),
+	/**  Envia a figurinha da mensagem `chat`/`id` para a conversa `jid`. */
+	sendSticker: (jid: string, chat: string, id: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_sticker", { jid, chat, id, replyTo }, options),
 	/**  A interface informa o idioma escolhido ("pt-BR" ou "en"). */
 	setUiLanguage: (lang: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_ui_language", { lang }, options),
 	/**  Abre o link no navegador padrão do Windows. */
@@ -1523,6 +1527,15 @@ export type StatusPerson_Serialize = {
 /**  Quem viu um status meu (I07). */
 export type StatusViewers = {
 	names: string[],
+};
+
+export type StickerView = {
+	sha: string,
+	chat: string,
+	id: string,
+	/**  Endereço `media://` da figurinha (para a interface mostrar). */
+	url: string,
+	favorite: boolean,
 };
 
 export type StorageView = {

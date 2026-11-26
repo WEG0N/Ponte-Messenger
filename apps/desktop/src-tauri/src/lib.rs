@@ -23,6 +23,7 @@ mod privacy;
 mod profile;
 mod session;
 mod status;
+mod stickers;
 mod storage;
 mod transcribe;
 mod ui_lang;

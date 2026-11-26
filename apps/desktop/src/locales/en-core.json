@@ -64,6 +64,8 @@
  "falha no armazenamento do protocolo: {0}": "protocol storage failure: {0}",
  "falha no dispositivo de áudio: {0}": "audio device failure: {0}",
  "falha no vídeo: {0}": "video failure: {0}",
+ "figurinha indisponível": "sticker unavailable",
+ "figurinha inválida": "invalid sticker",
  "identificador de conversa inválido": "invalid chat identifier",
  "identificador sem '@servidor'": "identifier without '@server'",
  "identificador vazio": "empty identifier",

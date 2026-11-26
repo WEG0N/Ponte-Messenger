@@ -740,7 +740,7 @@ async fn discard_prepared(core: State<'_, Core>, file: String) -> Result<(), Str
 #[tauri::command]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
-async fn send_media(
+pub(crate) async fn send_media(
     app: AppHandle,
     core: State<'_, Core>,
     jid: String,
@@ -1158,6 +1158,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::applock::hello_ready,
             crate::storage::storage_usage,
             crate::storage::clear_storage,
+            crate::stickers::list_stickers,
+            crate::stickers::favorite_sticker,
+            crate::stickers::send_sticker,
             crate::ui_lang::set_ui_language,
             crate::external::open_external,
             crate::updater::check_update,
