@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { commands, type ProfileView } from "../../lib/ipc/bindings";
 import { remaining, squareJpeg } from "../../lib/profile";
 import { Avatar } from "../chats/Avatar";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function ProfileSettings() {
   const [p, setP] = useState<ProfileView | null>(null);
@@ -24,7 +24,7 @@ export function ProfileSettings() {
         setName(v.name);
         setAbout(v.about ?? "");
       })
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   useEffect(load, []);
 
   const run = async (work: Promise<unknown>, done: string) => {
@@ -35,7 +35,7 @@ export function ProfileSettings() {
       await work;
       setNote(done);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

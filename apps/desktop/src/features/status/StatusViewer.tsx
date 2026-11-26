@@ -7,7 +7,7 @@ import { argbToCss, fontCss, itemDurationMs, startIndex } from "../../lib/status
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { RichText } from "../chats/RichText";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 const STATUS_CHAT = "status@broadcast";
 const QUICK = ["😍", "😂", "😮", "😢", "👏", "🔥"];
@@ -65,7 +65,7 @@ export function StatusViewer({
       void commands
         .mediaUrl(STATUS_CHAT, item.message.id)
         .then(setUrl)
-        .catch((e: unknown) => setNote(String(e)));
+        .catch((e: unknown) => setNote(errorText(e)));
     }
     if (mine) {
       setViewers(null);
@@ -132,7 +132,7 @@ export function StatusViewer({
       setReply("");
       setNote(t("Resposta enviada na conversa."));
     } catch (e) {
-      setNote(String(e));
+      setNote(errorText(e));
     }
   }
 
@@ -159,7 +159,7 @@ export function StatusViewer({
           <button
             type="button"
             className="rounded-lg px-2 py-1 text-xs hover:bg-white/10"
-            onClick={() => void commands.muteStatus(jid, !muted).then(() => setNote(muted ? t("Status reativados.") : t("Status silenciados.")), (e: unknown) => setNote(String(e)))}
+            onClick={() => void commands.muteStatus(jid, !muted).then(() => setNote(muted ? t("Status reativados.") : t("Status silenciados.")), (e: unknown) => setNote(errorText(e)))}
           >
             {muted ? t("Reativar") : t("Silenciar")}
           </button>
@@ -247,7 +247,7 @@ export function StatusViewer({
                 className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white"
                 onClick={() => {
                   setConfirmDelete(false);
-                  void commands.deleteStatus(m.id).then(next, (e: unknown) => setNote(String(e)));
+                  void commands.deleteStatus(m.id).then(next, (e: unknown) => setNote(errorText(e)));
                 }}
               >
                 {t("Apagar")}

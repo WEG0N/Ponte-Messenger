@@ -25,7 +25,7 @@ import { AppearancePicker, Settings } from "./features/settings/Settings";
 import { BrandMark } from "./ui/Brand";
 import { Icon, type IconName } from "./ui/Icon";
 import { TitleBar } from "./ui/TitleBar";
-import { t } from "./lib/i18n";
+import { currentLang, errorText, t } from "./lib/i18n";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -74,7 +74,7 @@ function RestartButton({ label }: { label: string }) {
     try {
       await commands.restartEngine();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -144,7 +144,7 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
       await save(value);
       onDone();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }
@@ -398,6 +398,8 @@ function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
   const [error, setError] = useState<string | null>(null);
   const appearance = useAppearance();
   usePreferences(); // aplica o zoom desde a abertura
+  // Os avisos do Windows saem no mesmo idioma da interface.
+  useEffect(() => void commands.setUiLanguage(currentLang()).catch(() => {}), []);
   const [chosen, setChosen] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -412,7 +414,7 @@ function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
       commands
         .appStatus()
         .then((s) => setStatus(s as AppStatus))
-        .catch((e: unknown) => setError(String(e)));
+        .catch((e: unknown) => setError(errorText(e)));
     void refresh();
     const a = events.connectionChangedEvent.listen((e) =>
       setStatus((s) => (s ? { ...s, connection: e.payload as ConnectionState } : s)),

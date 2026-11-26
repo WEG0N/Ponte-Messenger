@@ -304,7 +304,7 @@ async fn group_title(core: &Core, jid: &str) -> String {
     .await
     .ok()
     .flatten()
-    .unwrap_or_else(|| "Grupo".into())
+    .unwrap_or_else(|| crate::ui_lang::tr("Grupo").into())
 }
 
 /// Chamada recebida (do motor): guarda, avisa a interface e mostra o aviso do Windows com Atender/Recusar.
@@ -344,10 +344,10 @@ pub(crate) async fn on_incoming(
             .clone();
         if let Some(tx) = tx.filter(|_| crate::prefs::load(&core.dir).notify_calls) {
             let kind = match (is_group, video) {
-                (true, true) => "Chamada de vídeo em grupo",
-                (true, false) => "Chamada de voz em grupo",
-                (false, true) => "Chamada de vídeo",
-                (false, false) => "Chamada de voz",
+                (true, true) => crate::ui_lang::tr("Chamada de vídeo em grupo"),
+                (true, false) => crate::ui_lang::tr("Chamada de voz em grupo"),
+                (false, true) => crate::ui_lang::tr("Chamada de vídeo"),
+                (false, false) => crate::ui_lang::tr("Chamada de voz"),
             };
             if let Err(e) = crate::notify::show_call(&call_id, &name, kind, true, tx) {
                 tracing::warn!(erro = %e, "aviso de chamada falhou");
@@ -962,7 +962,7 @@ pub(crate) async fn join_call_link(
     let mut view = blank(
         String::new(),
         url.clone(),
-        format!("Chamada de {creator}"),
+        crate::ui_lang::call_from(&creator),
         true,
         video,
     );

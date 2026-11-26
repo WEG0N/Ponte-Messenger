@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 type Meta = { thumbnail: string | null; width: number | null; height: number | null; duration: number | null };
 
@@ -112,7 +112,7 @@ export function AttachmentDialog({
       onSent();
       onClose();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }

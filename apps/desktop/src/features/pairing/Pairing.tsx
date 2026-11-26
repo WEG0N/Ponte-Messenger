@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, events, type PairingQr } from "../../lib/ipc/bindings";
 import { formatDuration, isPlausiblePhone } from "../../lib/status";
 import { Icon } from "../../ui/Icon";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 function useCountdown(seconds: number | null, key: unknown): number | null {
   const [left, setLeft] = useState(seconds);
@@ -47,7 +47,7 @@ function QrPanel({ deviceName }: { deviceName: string }) {
       await commands.restartEngine();
       setExhausted(false);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -115,7 +115,7 @@ function PhonePanel() {
     try {
       setCode(await commands.requestPairCode(phone));
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

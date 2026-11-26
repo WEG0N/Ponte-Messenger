@@ -4,7 +4,7 @@ import { commands, type ReceiptView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { StatusIcon } from "../chats/StatusIcon";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function ReceiptsDialog({
   chat,
@@ -22,7 +22,7 @@ export function ReceiptsDialog({
     void commands
       .groupMessageReceipts(chat, id)
       .then((r) => setList(r as ReceiptView[]))
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   }, [chat, id]);
 
   useEffect(() => {

@@ -14,7 +14,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "../groups/AddMembersDialog";
 import { VideoFeed } from "./VideoFeed";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 const round = "flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-40";
 const toggle = (on: boolean) => `${round} ${on ? "bg-white text-[#101614]" : "bg-white/15 hover:bg-white/25"}`;
@@ -65,7 +65,7 @@ export function CallOverlay() {
     try {
       await p;
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -152,7 +152,7 @@ export function CallOverlay() {
                 void navigator.clipboard
                   .writeText(call.link ?? "")
                   .then(() => setCopied(true))
-                  .catch((e: unknown) => setError(String(e)))
+                  .catch((e: unknown) => setError(errorText(e)))
               }
             >
               {copied ? t("Copiado") : t("Copiar link")}

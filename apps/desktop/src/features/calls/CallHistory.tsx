@@ -6,7 +6,7 @@ import { outcomeLabel } from "../../lib/calls";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { CallLinks } from "./CallLinks";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void }) {
   const [list, setList] = useState<CallView[] | null>(null);
@@ -17,7 +17,7 @@ export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void 
       commands
         .listCalls()
         .then((l) => setList(l as CallView[]))
-        .catch((e: unknown) => setError(String(e)));
+        .catch((e: unknown) => setError(errorText(e)));
     void load();
     const a = events.chatsChangedEvent.listen(() => void load());
     const b = events.callStateEvent.listen(() => void load());
@@ -59,7 +59,7 @@ export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void 
                   aria-label={t("Ligar para o grupo {0}", { 0: c.name })}
                   title={t("Ligar para o grupo")}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-accent hover:bg-surface"
-                  onClick={() => void commands.startGroupCall(c.group!, c.video).catch((e: unknown) => setError(String(e)))}
+                  onClick={() => void commands.startGroupCall(c.group!, c.video).catch((e: unknown) => setError(errorText(e)))}
                 >
                   <Icon name={c.video ? "video" : "phone"} size={18} />
                 </button>
@@ -70,7 +70,7 @@ export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void 
                   aria-label={t("Ligar para {0}", { 0: c.name })}
                   title={t("Ligar")}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-accent hover:bg-surface"
-                  onClick={() => void commands.startCall(c.peer, c.video).catch((e: unknown) => setError(String(e)))}
+                  onClick={() => void commands.startCall(c.peer, c.video).catch((e: unknown) => setError(errorText(e)))}
                 >
                   <Icon name="phone" size={18} />
                 </button>

@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { commands, type ContactView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export const ADD_MAX = 20;
 
@@ -46,7 +46,7 @@ export function AddMembersDialog({
           ),
         ),
       )
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   }, [query, existing]);
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function AddMembersDialog({
     try {
       await onAdd(picked);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }

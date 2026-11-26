@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Preferences_Serialize as Preferences } from "../../lib/ipc/bindings";
 import { usePreferences, ZOOM_OPTIONS } from "../../lib/prefs";
 import { ShortcutsDialog } from "../shortcuts/ShortcutsDialog";
-import { langChoice, setLangChoice, t, type LangChoice } from "../../lib/i18n";
+import { errorText, langChoice, type LangChoice, setLangChoice, t } from "../../lib/i18n";
 
 type BoolKey = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
 
@@ -108,7 +108,7 @@ function useSaver(): [Preferences, (k: BoolKey, v: boolean) => void, string | nu
   const [error, setError] = useState<string | null>(null);
   const saveAll = (next: Preferences) => {
     setError(null);
-    void saveP(next).catch((e: unknown) => setError(String(e)));
+    void saveP(next).catch((e: unknown) => setError(errorText(e)));
   };
   return [p, (k, v) => saveAll({ ...p, [k]: v }), error, saveAll];
 }

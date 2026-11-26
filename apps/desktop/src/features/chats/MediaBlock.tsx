@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, type MessageView } from "../../lib/ipc/bindings";
 import { formatClock, formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
-import { currentLang, t } from "../../lib/i18n";
+import { currentLang, errorText, t } from "../../lib/i18n";
 
 const AUTO_MAX = 8 * 1024 * 1024;
 
@@ -63,7 +63,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
     try {
       setUrl(await commands.mediaUrl(chat, m.id));
     } catch (e) {
-      onError(String(e));
+      onError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -73,7 +73,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
     try {
       setSaved(await commands.saveMedia(chat, m.id));
     } catch (e) {
-      onError(String(e));
+      onError(errorText(e));
     }
   };
 
@@ -190,7 +190,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
             setTranscribing(true);
             void commands
               .transcribeMessage(chat, m.id)
-              .catch((e: unknown) => onError(String(e)))
+              .catch((e: unknown) => onError(errorText(e)))
               .finally(() => setTranscribing(false));
           }}
         >

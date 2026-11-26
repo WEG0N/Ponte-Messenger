@@ -7,7 +7,7 @@ import { formatChatTime } from "../../lib/format";
 import { splitPeople } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export type StatusTarget = { kind: "me" } | { kind: "person"; jid: string } | { kind: "compose"; mode: "text" | "media" } | { kind: "channel"; jid: string };
 
@@ -48,7 +48,7 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
       commands
         .statusOverview()
         .then((o) => setData(o as StatusOverview))
-        .catch((e: unknown) => setError(String(e)));
+        .catch((e: unknown) => setError(errorText(e)));
     load();
     void commands.statusPrivacy().then((p) => setPrivacy(p ?? null)).catch(() => {});
     const un = events.chatsChangedEvent.listen(() => load());

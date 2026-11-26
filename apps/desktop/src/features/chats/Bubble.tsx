@@ -10,7 +10,7 @@ import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { MediaBlock } from "./MediaBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -89,7 +89,7 @@ export function Bubble({
     try {
       await commands.messageAction(chat, m.id, action);
     } catch (e) {
-      onError(String(e));
+      onError(errorText(e));
     }
   }
 
@@ -98,7 +98,7 @@ export function Bubble({
     try {
       await commands.retrySend(chat, m.id);
     } catch (e) {
-      onError(String(e));
+      onError(errorText(e));
     } finally {
       setRetrying(false);
     }
@@ -213,7 +213,7 @@ export function Bubble({
                 label={t("Copiar texto")}
                 onClick={() => {
                   setMenu(null);
-                  void navigator.clipboard.writeText(m.body ?? "").catch((e: unknown) => onError(String(e)));
+                  void navigator.clipboard.writeText(m.body ?? "").catch((e: unknown) => onError(errorText(e)));
                 }}
               />
             )}

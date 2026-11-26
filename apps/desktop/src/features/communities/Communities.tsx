@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { commands, type CommunityDetail, type CommunityView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function CommunityList({ selected, onSelect }: { selected: string | null; onSelect: (jid: string) => void }) {
   const [list, setList] = useState<CommunityView[] | null>(null);
@@ -16,7 +16,7 @@ export function CommunityList({ selected, onSelect }: { selected: string | null;
     void commands
       .listCommunities()
       .then((l) => setList(l as CommunityView[]))
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   }, []);
   useEffect(load, [load]);
 
@@ -78,7 +78,7 @@ function CreateCommunityDialog({ onClose, onCreated }: { onClose: () => void; on
     try {
       onCreated(await commands.createCommunity(name, description.trim() || null));
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }
@@ -116,7 +116,7 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
     void commands
       .communityDetail(jid)
       .then((x) => setD(x as CommunityDetail))
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   }, [jid]);
   useEffect(() => {
     setD(null);
@@ -131,7 +131,7 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
       if (ok) setNote(ok);
       load();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

@@ -15,7 +15,7 @@ import { formatDayLabel } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "./AddMembersDialog";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 type Confirm = {
   title: string;
@@ -164,7 +164,7 @@ function Requests({ jid, busy, act }: { jid: string; busy: boolean; act: (a: Gro
     void commands
       .groupRequests(jid)
       .then((r) => setList(r as RequestView[]))
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   useEffect(load, [jid]);
   if (error) return <p className="m-0 px-5 text-xs text-danger">{error}</p>;
   if (!list) return null;
@@ -238,7 +238,7 @@ export function GroupPanel({
       }
       return refused;
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       throw e;
     } finally {
       setBusy(false);
@@ -255,7 +255,7 @@ export function GroupPanel({
           t("Link anterior revogado: quem tiver o antigo não consegue mais entrar."),
         );
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

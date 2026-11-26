@@ -1,6 +1,6 @@
 // Lista de conversas (B01, B07, B03): virtualizada, com busca, filtros, arquivadas e menu de ações.
-import { useCallback, useEffect, useState } from "react";
-import { Virtuoso } from "react-virtuoso";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatFilter, type ChatList as Data, type ChatSummary, type SearchHit } from "../../lib/ipc/bindings";
 import { formatChatTime, isMuted } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -11,8 +11,8 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
 import { StatusIcon } from "./StatusIcon";
-import { setListedChats } from "../../lib/shortcuts";
-import { t } from "../../lib/i18n";
+import { arrowStep, setListedChats } from "../../lib/shortcuts";
+import { errorText, t } from "../../lib/i18n";
 
 const FILTERS: { id: ChatFilter; label: string }[] = [
   { id: "all", label: t("Tudo") },
@@ -214,6 +214,21 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
   const [newChat, setNewChat] = useState(false);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const searching = query.trim().length >= 2;
+  const list = useRef<VirtuosoHandle>(null);
+
+  // Setas (L08, acessibilidade): sobem e descem pela lista abrindo a conversa, a partir da busca ou da própria lista.
+  const onArrows = (e: React.KeyboardEvent) => {
+    if (searching || !data || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.ctrlKey || e.altKey) return;
+    const chats = data.chats;
+    if (chats.length === 0) return;
+    e.preventDefault();
+    const at = chats.findIndex((c) => c.jid === selected);
+    const next = arrowStep(chats.length, at, e.key === "ArrowDown" ? 1 : -1);
+    const c = next == null ? undefined : chats[next];
+    if (!c) return;
+    onOpen(c);
+    list.current?.scrollIntoView({ index: next ?? 0, behavior: "auto" });
+  };
 
   // Busca nas mensagens (C30), com um pequeno atraso enquanto digita.
   useEffect(() => {
@@ -226,7 +241,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
       commands
         .searchMessages(query.trim(), null)
         .then((h) => setHits(h as SearchHit[]))
-        .catch((e: unknown) => setError(String(e)));
+        .catch((e: unknown) => setError(errorText(e)));
     }, 200);
     return () => window.clearTimeout(t);
   }, [query, searching]);
@@ -235,13 +250,13 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
     void commands
       .openChat(jid)
       .then((c) => onOpen(c as ChatSummary))
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
 
   const load = useCallback(() => {
     commands
       .listChats(filter, query.trim() || null)
       .then((d) => setData(d as Data))
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   }, [filter, query]);
 
   useEffect(() => {
@@ -262,7 +277,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
 
   const archived = filter === "archived";
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" onKeyDown={onArrows}>
       <header className="flex flex-col gap-3 px-4 pb-2 pt-5">
         {archived ? (
           <button type="button" className="flex items-center gap-2 self-start text-xl font-semibold" onClick={() => setFilter("all")}>
@@ -349,7 +364,10 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
       )}
       {!searching && data && data.chats.length > 0 && (
         <Virtuoso
+          ref={list}
           className="flex-1"
+          tabIndex={0}
+          aria-label={t("Lista de conversas (setas para navegar)")}
           data={data.chats}
           computeItemKey={(_, c) => c.jid}
           itemContent={(_, c) => <Row chat={c} selected={c.jid === selected} onOpen={() => onOpen(c)} onError={setError} />}

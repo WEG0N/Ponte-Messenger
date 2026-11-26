@@ -10,7 +10,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { Bubble } from "./Bubble";
 import { Composer } from "./Composer";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 const PAGE = 60;
 
@@ -72,7 +72,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
         });
         setHasMore((h) => h && page.length === PAGE);
       })
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   }, [chat.jid]);
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
     const pending = newestIncoming > lastMarked.current || (lastMarked.current === 0 && (chat.unread > 0 || chat.marked_unread));
     if (!pending || !windowActive()) return;
     lastMarked.current = Math.max(newestIncoming, 1);
-    void commands.markChatRead(chat.jid).catch((e: unknown) => setError(String(e)));
+    void commands.markChatRead(chat.jid).catch((e: unknown) => setError(errorText(e)));
   }, [msgs, chat.jid, chat.unread, chat.marked_unread]);
 
   useEffect(() => {
@@ -136,7 +136,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
             aria-label={t("Ligar para {0}", { 0: chat.title })}
             title={t("Chamada de voz")}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
-            onClick={() => void commands.startCall(chat.jid, false).catch((e: unknown) => setError(String(e)))}
+            onClick={() => void commands.startCall(chat.jid, false).catch((e: unknown) => setError(errorText(e)))}
           >
             <Icon name="phone" size={20} />
           </button>
@@ -148,7 +148,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
               aria-label={t("Chamada de vídeo em grupo com {0}", { 0: chat.title })}
               title={t("Chamada de vídeo em grupo")}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
-              onClick={() => void commands.startGroupCall(chat.jid, true).catch((e: unknown) => setError(String(e)))}
+              onClick={() => void commands.startGroupCall(chat.jid, true).catch((e: unknown) => setError(errorText(e)))}
             >
               <Icon name="video" size={20} />
             </button>
@@ -157,7 +157,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
               aria-label={t("Chamada de voz em grupo com {0}", { 0: chat.title })}
               title={t("Chamada de voz em grupo")}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
-              onClick={() => void commands.startGroupCall(chat.jid, false).catch((e: unknown) => setError(String(e)))}
+              onClick={() => void commands.startGroupCall(chat.jid, false).catch((e: unknown) => setError(errorText(e)))}
             >
               <Icon name="phone" size={20} />
             </button>
@@ -169,7 +169,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
             aria-label={t("Chamada de vídeo com {0}", { 0: chat.title })}
             title={t("Chamada de vídeo")}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
-            onClick={() => void commands.startCall(chat.jid, true).catch((e: unknown) => setError(String(e)))}
+            onClick={() => void commands.startCall(chat.jid, true).catch((e: unknown) => setError(errorText(e)))}
           >
             <Icon name="video" size={20} />
           </button>

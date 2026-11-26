@@ -4,7 +4,7 @@ import { Virtuoso } from "react-virtuoso";
 import { commands, events, type ContactView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) {
   const [query, setQuery] = useState("");
@@ -16,7 +16,7 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
       commands
         .listContacts(query.trim() || null)
         .then((l) => setList(l as ContactView[]))
-        .catch((e: unknown) => setError(String(e)));
+        .catch((e: unknown) => setError(errorText(e)));
     load();
     const un = events.chatsChangedEvent.listen(() => load());
     return () => {

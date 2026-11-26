@@ -22,6 +22,7 @@ mod session;
 mod status;
 mod storage;
 mod transcribe;
+mod ui_lang;
 mod voice;
 
 use std::path::PathBuf;
@@ -438,7 +439,7 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             .body
             .clone()
             .or(last.placeholder.clone())
-            .unwrap_or_else(|| "Mensagem".into());
+            .unwrap_or_else(|| ui_lang::tr("Mensagem").into());
         // "@5511…" no texto vira "@Nome" no aviso.
         for m in &last.mentions {
             preview = preview.replace(&format!("@{}", m.token), &format!("@{}", m.name));
@@ -446,7 +447,7 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
         let body = if s.kind == ponte_core_domain::chat::ChatKind::Group {
             format!(
                 "{}: {preview}",
-                last.sender_name.as_deref().unwrap_or("Alguém")
+                last.sender_name.as_deref().unwrap_or(ui_lang::tr("Alguém"))
             )
         } else {
             preview

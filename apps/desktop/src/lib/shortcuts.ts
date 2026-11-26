@@ -88,3 +88,10 @@ export function nextZoom(options: readonly number[], current: number, dir: 1 | -
   if (dir === 1) return sorted.find((z) => z > current) ?? sorted[sorted.length - 1] ?? current;
   return [...sorted].reverse().find((z) => z < current) ?? sorted[0] ?? current;
 }
+
+/** Setas na lista: sem conversa aberta, a primeira (ou a última); senão, a vizinha, parando nas pontas. */
+export function arrowStep(len: number, at: number, dir: 1 | -1): number | null {
+  if (len === 0) return null;
+  if (at < 0) return dir === 1 ? 0 : len - 1;
+  return Math.min(len - 1, Math.max(0, at + dir));
+}

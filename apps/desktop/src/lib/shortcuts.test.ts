@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionFor, neighbor, nextZoom, SHORTCUTS } from "./shortcuts";
+import { actionFor, arrowStep, neighbor, nextZoom, SHORTCUTS } from "./shortcuts";
 
 const k = (key: string, over: Partial<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({
   key,
@@ -40,5 +40,14 @@ describe("atalhos", () => {
     expect(nextZoom(o, 150, 1)).toBe(150);
     expect(nextZoom(o, 100, -1)).toBe(90);
     expect(nextZoom(o, 80, -1)).toBe(80);
+  });
+
+  it("setas param nas pontas", () => {
+    expect(arrowStep(3, -1, 1)).toBe(0);
+    expect(arrowStep(3, -1, -1)).toBe(2);
+    expect(arrowStep(3, 2, 1)).toBe(2);
+    expect(arrowStep(3, 0, -1)).toBe(0);
+    expect(arrowStep(3, 1, 1)).toBe(2);
+    expect(arrowStep(0, 0, 1)).toBeNull();
   });
 });

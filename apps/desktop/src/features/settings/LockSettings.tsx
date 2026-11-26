@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { commands, events, type LockMode, type LockState } from "../../lib/ipc/bindings";
 import { IDLE_OPTIONS } from "../../lib/lock";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function LockSettings() {
   const [s, setS] = useState<LockState | null>(null);
@@ -46,7 +46,7 @@ export function LockSettings() {
         setCurrent("");
         setNote(mode === "off" ? t("Bloqueio desligado.") : t("Bloqueio salvo."));
       })
-      .catch((e: unknown) => setError(String(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false));
   };
 
@@ -88,7 +88,7 @@ export function LockSettings() {
               ))}
             </select>
           </label>
-          <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => void commands.lockNow().catch((e: unknown) => setError(String(e)))}>
+          <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => void commands.lockNow().catch((e: unknown) => setError(errorText(e)))}>
             {t("Bloquear agora")}
           </button>
           <p className="m-0 text-xs text-muted">{t("Travado, o app não mostra conversas nem mídia, e os avisos não mostram o texto das mensagens.")}</p>

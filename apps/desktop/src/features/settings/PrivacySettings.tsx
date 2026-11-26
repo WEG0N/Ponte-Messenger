@@ -5,7 +5,7 @@ import { commands, events, type BlockedView, type PrivacyChoice, type PrivacyVie
 import { CHOICE_LABEL, PRIVACY_LABEL, TIMER_OPTIONS } from "../../lib/privacy";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "../groups/AddMembersDialog";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function PrivacySettings() {
   const [view, setView] = useState<PrivacyView | null>(null);
@@ -15,8 +15,8 @@ export function PrivacySettings() {
   const [adding, setAdding] = useState(false);
 
   const load = () => {
-    void commands.privacyState().then(setView).catch((e: unknown) => setError(String(e)));
-    void commands.listBlocked().then(setBlocked).catch((e: unknown) => setError(String(e)));
+    void commands.privacyState().then(setView).catch((e: unknown) => setError(errorText(e)));
+    void commands.listBlocked().then(setBlocked).catch((e: unknown) => setError(errorText(e)));
   };
   useEffect(() => {
     load();
@@ -33,7 +33,7 @@ export function PrivacySettings() {
       await p;
       after?.();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       load();
     } finally {
       setBusy(false);

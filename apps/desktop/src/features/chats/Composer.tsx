@@ -11,7 +11,7 @@ import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 import { sendsOnKey, usePreferences } from "../../lib/prefs";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 const MAX_CHARS = 65_536;
 const TYPING_REPEAT_MS = 8_000;
@@ -110,7 +110,7 @@ export function Composer({
     } catch (e) {
       await c.stop().catch(() => {});
       void commands.voiceCancel().catch(() => {});
-      setError(String(e).includes("Permission") || String(e).includes("NotAllowed") ? t("Sem acesso ao microfone. Permita o uso do microfone para gravar.") : String(e));
+      setError(String(e).includes("Permission") || String(e).includes("NotAllowed") ? t("Sem acesso ao microfone. Permita o uso do microfone para gravar.") : errorText(e));
     }
   }
 
@@ -128,7 +128,7 @@ export function Composer({
         await commands.voiceCancel();
       }
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       void commands.voiceCancel().catch(() => {});
     }
   }
@@ -143,7 +143,7 @@ export function Composer({
       for (const p of paths.slice(0, 30)) prepared.push(await commands.prepareMedia(p));
       setAttachments(prepared);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setPreparing(false);
     }
@@ -172,7 +172,7 @@ export function Composer({
         setLoaded(true);
         ref.current?.focus();
       })
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
     return () => {
       alive = false;
       // Ao sair da conversa: grava o rascunho e avisa que parou de digitar.
@@ -248,7 +248,7 @@ export function Composer({
       void commands.setActivity(chat, "idle").catch(() => {});
       onSent?.();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setSending(false);
       ref.current?.focus();
@@ -349,7 +349,7 @@ export function Composer({
               void commands
                 .pickFiles()
                 .then((p) => attach(p))
-                .catch((e: unknown) => setError(String(e)))
+                .catch((e: unknown) => setError(errorText(e)))
             }
           >
             {preparing ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="attach" size={20} />}

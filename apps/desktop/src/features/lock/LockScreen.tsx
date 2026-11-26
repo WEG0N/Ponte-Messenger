@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { commands, type LockState } from "../../lib/ipc/bindings";
 import { BrandMark } from "../../ui/Brand";
 import { Icon } from "../../ui/Icon";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function LockScreen({ state }: { state: LockState }) {
   const [pw, setPw] = useState("");
@@ -21,7 +21,7 @@ export function LockScreen({ state }: { state: LockState }) {
       const ok = await commands.unlockWithHello();
       if (!ok) setError(t("Não foi possível confirmar pelo Windows Hello."));
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -54,7 +54,7 @@ export function LockScreen({ state }: { state: LockState }) {
                 if (!ok) setError(t("Senha incorreta."));
                 setPw("");
               })
-              .catch((e: unknown) => setError(String(e)))
+              .catch((e: unknown) => setError(errorText(e)))
               .finally(() => setBusy(false));
           }}
         >
@@ -89,7 +89,7 @@ export function LockScreen({ state }: { state: LockState }) {
         <div className="flex max-w-sm flex-col items-center gap-2 text-center text-xs text-muted">
           <p className="m-0">{t("Desconectar apaga as conversas e a mídia deste computador. A conta continua no celular, e dá para vincular de novo.")}</p>
           <div className="flex gap-2">
-            <button type="button" className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white" onClick={() => void commands.forgetLock().catch((e: unknown) => setError(String(e)))}>
+            <button type="button" className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white" onClick={() => void commands.forgetLock().catch((e: unknown) => setError(errorText(e)))}>
               {t("Desconectar e apagar")}
             </button>
             <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setForgot(false)}>

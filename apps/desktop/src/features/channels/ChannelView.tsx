@@ -6,7 +6,7 @@ import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { RichText } from "../chats/RichText";
-import { currentLang, t } from "../../lib/i18n";
+import { currentLang, errorText, t } from "../../lib/i18n";
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
@@ -31,7 +31,7 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
       return commands
         .channelPosts(channel.jid, older)
         .then((p) => setPosts(p as ChannelPostView[]))
-        .catch((e: unknown) => setError(String(e)))
+        .catch((e: unknown) => setError(errorText(e)))
         .finally(() => setBusy(false));
     },
     [channel.jid],
@@ -46,7 +46,7 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
     setReactFor(null);
     void commands.reactChannel(channel.jid, id, emoji).then(
       () => setNote(t("Você reagiu com {0}. A contagem atualiza em instantes.", { 0: emoji })),
-      (e: unknown) => setError(String(e)),
+      (e: unknown) => setError(errorText(e)),
     );
   };
 
@@ -81,7 +81,7 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
         <button
           type="button"
           className="rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-text"
-          onClick={() => void commands.muteChannel(channel.jid, !channel.muted).catch((e: unknown) => setError(String(e)))}
+          onClick={() => void commands.muteChannel(channel.jid, !channel.muted).catch((e: unknown) => setError(errorText(e)))}
         >
           {channel.muted ? t("Reativar") : t("Silenciar")}
         </button>
@@ -174,7 +174,7 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
                 className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white"
                 onClick={() => {
                   setConfirmLeave(false);
-                  void commands.unfollowChannel(channel.jid).then(onLeft, (e: unknown) => setError(String(e)));
+                  void commands.unfollowChannel(channel.jid).then(onLeft, (e: unknown) => setError(errorText(e)));
                 }}
               >
                 {t("Deixar de seguir")}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { commands, type CallLinkPreview } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function CallLinks() {
   const [made, setMade] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function CallLinks() {
     try {
       then(await p);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -46,7 +46,7 @@ export function CallLinks() {
               void navigator.clipboard
                 .writeText(made)
                 .then(() => setCopied(true))
-                .catch((e: unknown) => setError(String(e)))
+                .catch((e: unknown) => setError(errorText(e)))
             }
           >
             <Icon name="copy" size={12} /> {copied ? t("Copiado") : t("Copiar")}

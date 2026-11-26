@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, type StorageView } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { KIND_LABEL } from "../../lib/storage";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export function StorageSettings() {
   const [v, setV] = useState<StorageView | null>(null);
@@ -13,7 +13,7 @@ export function StorageSettings() {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ chat: string | null; kind: string | null; label: string } | null>(null);
 
-  const load = () => void commands.storageUsage().then(setV).catch((e: unknown) => setError(String(e)));
+  const load = () => void commands.storageUsage().then(setV).catch((e: unknown) => setError(errorText(e)));
   useEffect(load, []);
 
   const clear = (chat: string | null, kind: string | null) => {
@@ -22,7 +22,7 @@ export function StorageSettings() {
     void commands
       .clearStorage(chat, kind)
       .then((n) => setNote(n === 0 ? t("Nada para liberar.") : `${n} ${n === 1 ? "arquivo liberado" : "arquivos liberados"}.`))
-      .catch((e: unknown) => setError(String(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => {
         setBusy(false);
         setConfirm(null);

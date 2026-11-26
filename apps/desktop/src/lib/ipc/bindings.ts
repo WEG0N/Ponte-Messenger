@@ -210,6 +210,8 @@ export const commands = {
 	storageUsage: (options?: InvokeOptions) => __TAURI_INVOKE<StorageView>("storage_usage", undefined, options),
 	/**  Libera a mídia baixada de uma conversa e/ou de um tipo (ou toda). Devolve quantos arquivos saíram. */
 	clearStorage: (chat: string | null, kind: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("clear_storage", { chat, kind }, options),
+	/**  A interface informa o idioma escolhido ("pt-BR" ou "en"). */
+	setUiLanguage: (lang: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_ui_language", { lang }, options),
 	/**  Liga, troca ou desliga o bloqueio. Só com o app desbloqueado; trocar a senha ou sair da senha pede a atual. */
 	setLock: (mode: LockMode, password: string | null, current: string | null, idleMinutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_lock", { mode, password, current, idleMinutes }, options),
 	setPreferences: (prefs: Preferences_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_preferences", { prefs }, options),

@@ -5,7 +5,7 @@ import { commands, type PreparedMedia } from "../../lib/ipc/bindings";
 import { STATUS_COLORS, STATUS_FONTS, argbToCss } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
 import { readMeta } from "../chats/AttachmentDialog";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 const MAX = 700;
 
@@ -34,7 +34,7 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
         }
         if (alive) setMedia(prepared);
       })
-      .catch((e: unknown) => alive && setError(String(e)));
+      .catch((e: unknown) => alive && setError(errorText(e)));
     return () => {
       alive = false;
     };
@@ -58,7 +58,7 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
       }
       onDone();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }

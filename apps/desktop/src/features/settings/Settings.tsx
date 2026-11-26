@@ -11,7 +11,7 @@ import { AboutSettings } from "./AboutSettings";
 import { StorageSettings } from "./StorageSettings";
 import { ProfileSettings } from "./ProfileSettings";
 import { ChatSettings, LanguageSetting, NotificationSettings, StartupSettings, ZoomSetting } from "./PreferenceSettings";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -36,7 +36,7 @@ function TranscriptionSettings() {
     };
   }, []);
   if (!st) return null;
-  const run = (p: Promise<unknown>) => void p.catch((e: unknown) => setError(String(e))).then(() => commands.transcriptionState().then(setSt));
+  const run = (p: Promise<unknown>) => void p.catch((e: unknown) => setError(errorText(e))).then(() => commands.transcriptionState().then(setSt));
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
       <div className="flex items-center justify-between gap-3">
@@ -83,12 +83,12 @@ function TranscriptionSettings() {
 function DeviceSettings() {
   const [d, setD] = useState<CallDevices | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = () => void commands.callDevices().then(setD).catch((e: unknown) => setError(String(e)));
+  const load = () => void commands.callDevices().then(setD).catch((e: unknown) => setError(errorText(e)));
   useEffect(load, []);
   if (!d) return error ? <p className="m-0 text-xs text-danger">{error}</p> : null;
   const save = (prefs: DevicePrefs) => {
     setD({ ...d, chosen: prefs });
-    void commands.setCallDevices(prefs).catch((e: unknown) => setError(String(e)));
+    void commands.setCallDevices(prefs).catch((e: unknown) => setError(errorText(e)));
   };
   const rows: { key: keyof DevicePrefs; label: string; list: CallDevices["mics"]; none: string }[] = [
     { key: "mic", label: t("Microfone"), list: d.mics, none: t("Nenhum microfone encontrado") },
@@ -141,7 +141,7 @@ function LogoutButton() {
     try {
       await commands.logout();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }
@@ -197,7 +197,7 @@ export function Settings({
 }) {
   const [error, setError] = useState<string | null>(null);
   const label = connectionLabel(status.connection);
-  const set = (a: Appearance) => onAppearance(a).catch((e: unknown) => setError(String(e)));
+  const set = (a: Appearance) => onAppearance(a).catch((e: unknown) => setError(errorText(e)));
   return (
     <div className="flex h-full flex-col">
       <header className="px-5 pb-3 pt-5">

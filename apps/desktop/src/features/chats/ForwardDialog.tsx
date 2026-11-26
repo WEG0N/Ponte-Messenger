@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { commands, type ChatList, type ChatSummary } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 export const FORWARD_MAX = 5;
 
@@ -18,7 +18,7 @@ export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string;
     void commands
       .listChats("all", query.trim() || null)
       .then((l) => setChats((l as ChatList).chats))
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setError(errorText(e)));
   }, [query]);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string;
       await commands.forwardMessage(chat, id, picked);
       onClose();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }

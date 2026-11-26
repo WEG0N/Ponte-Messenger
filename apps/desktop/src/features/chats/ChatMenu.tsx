@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { commands, type ChatAction, type ChatSummary } from "../../lib/ipc/bindings";
 import { isMuted, MUTE_OPTIONS } from "../../lib/format";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 
 type Confirm = { action: ChatAction; title: string; text: string } | null;
 
@@ -33,7 +33,7 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
       await commands.chatAction(chat.jid, action);
       onClose();
     } catch (e) {
-      onError(String(e));
+      onError(errorText(e));
       onClose();
     }
   }
@@ -58,7 +58,7 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
                 setBusy(true);
                 void commands
                   .setBlocked(chat.jid, true)
-                  .catch((e: unknown) => onError(String(e)))
+                  .catch((e: unknown) => onError(errorText(e)))
                   .finally(onClose);
               }}
             >

@@ -56,3 +56,23 @@ describe("idioma", () => {
     expect(plural(3, "{n} arquivo", "{n} arquivos")).toBe("3 arquivos");
   });
 });
+
+describe("mensagens do núcleo", () => {
+  it("toda mensagem do núcleo tem tradução, com os mesmos marcadores", async () => {
+    const list = (await import("../generated/core-messages.json")).default as string[];
+    const core = (await import("../locales/en-core.json")).default as Record<string, string>;
+    expect(list.length).toBeGreaterThan(100);
+    expect(list.filter((m) => !core[m])).toEqual([]);
+    expect(list.filter((m) => JSON.stringify(holes(m)) !== JSON.stringify(holes(core[m] ?? "")))).toEqual([]);
+  });
+
+  it("traduz o erro na hora de mostrar, inclusive com partes variáveis", async () => {
+    const { errorText } = await import("./i18n");
+    expect(errorText("sem conexão com o WhatsApp")).toBe("sem conexão com o WhatsApp");
+    setLangForTests("en");
+    expect(errorText("sem conexão com o WhatsApp")).toBe("no connection to WhatsApp");
+    expect(errorText(new Error("muitas tentativas: espere 30 s"))).toBe("too many attempts: wait 30 s");
+    expect(errorText("falha do motor: sem conexão com o WhatsApp")).toBe("engine failure: no connection to WhatsApp");
+    expect(errorText("algo inesperado (x+y)")).toBe("algo inesperado (x+y)");
+  });
+});

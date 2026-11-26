@@ -100,7 +100,7 @@ pub fn toast_body(p: &Preferences, body: String) -> String {
     if p.notify_preview {
         body
     } else {
-        "Nova mensagem".to_owned()
+        crate::ui_lang::tr("Nova mensagem").to_owned()
     }
 }
 

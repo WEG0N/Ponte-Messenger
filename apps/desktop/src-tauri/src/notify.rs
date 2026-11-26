@@ -69,7 +69,7 @@ pub fn clip(s: &str, max: usize) -> String {
 pub fn toast_xml(t: &Toast) -> String {
     let chat = xml_escape(&t.chat);
     let more = if t.count > 1 {
-        format!("<text>{} mensagens novas</text>", t.count)
+        format!("<text>{}</text>", crate::ui_lang::new_messages(t.count))
     } else {
         String::new()
     };
@@ -86,14 +86,17 @@ pub fn toast_xml(t: &Toast) -> String {
     {more}
   </binding></visual>
   <actions>
-    <input id="reply" type="text" placeHolderContent="Responder"/>
-    <action content="Enviar" arguments="action=reply&amp;chat={chat}" activationType="foreground" hint-inputId="reply"/>
-    <action content="Marcar como lida" arguments="action=read&amp;chat={chat}" activationType="foreground"/>
+    <input id="reply" type="text" placeHolderContent="{reply}"/>
+    <action content="{send}" arguments="action=reply&amp;chat={chat}" activationType="foreground" hint-inputId="reply"/>
+    <action content="{read}" arguments="action=read&amp;chat={chat}" activationType="foreground"/>
   </actions>
   {audio}
 </toast>"#,
         title = xml_escape(&clip(&t.title, 80)),
         body = xml_escape(&clip(&t.body, 200)),
+        reply = crate::ui_lang::tr("Responder"),
+        send = crate::ui_lang::tr("Enviar"),
+        read = crate::ui_lang::tr("Marcar como lida"),
     )
     .replace(r#" displayTimestamp="" "#, "")
 }
@@ -104,15 +107,16 @@ pub fn call_toast_xml(call_id: &str, name: &str, kind: &str, can_accept: bool) -
     let id = xml_escape(call_id);
     let accept = if can_accept {
         format!(
-            r#"<action content="Atender" arguments="action=call_accept&amp;call={id}" activationType="foreground"/>"#
+            r#"<action content="{answer}" arguments="action=call_accept&amp;call={id}" activationType="foreground"/>"#,
+            answer = crate::ui_lang::tr("Atender")
         )
     } else {
         String::new()
     };
     let hint = if can_accept {
-        ""
+        String::new()
     } else {
-        "<text>Atenda pelo celular</text>"
+        format!("<text>{}</text>", crate::ui_lang::tr("Atenda pelo celular"))
     };
     format!(
         r#"<toast scenario="incomingCall" launch="action=call_open&amp;call={id}">
@@ -124,11 +128,12 @@ pub fn call_toast_xml(call_id: &str, name: &str, kind: &str, can_accept: bool) -
   <audio src="ms-winsoundevent:Notification.Looping.Call" loop="true"/>
   <actions>
     {accept}
-    <action content="Recusar" arguments="action=call_decline&amp;call={id}" activationType="foreground"/>
+    <action content="{decline}" arguments="action=call_decline&amp;call={id}" activationType="foreground"/>
   </actions>
 </toast>"#,
         name = xml_escape(&clip(name, 80)),
         kind = xml_escape(kind),
+        decline = crate::ui_lang::tr("Recusar"),
     )
 }
 
