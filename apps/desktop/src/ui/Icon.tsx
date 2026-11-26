@@ -66,12 +66,8 @@ const PATHS = {
       <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
     </>
   ),
-  phone: (
-    <>
-      <rect x="7" y="2.8" width="10" height="18.4" rx="2.4" />
-      <path d="M11 17.8h2" />
-    </>
-  ),
+  // Fone de telefone (chamadas); girado 135° vira "desligar".
+  phone: <path d="M6.6 3.6h2.7l1.4 3.9-1.9 1.3a11.2 11.2 0 0 0 5.4 5.4l1.3-1.9 3.9 1.4v2.7a2 2 0 0 1-2.1 2A15.8 15.8 0 0 1 4.6 5.7a2 2 0 0 1 2-2.1z" />,
   qr: (
     <>
       <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2" />

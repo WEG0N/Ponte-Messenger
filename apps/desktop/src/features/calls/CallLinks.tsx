@@ -80,7 +80,7 @@ export function CallLinks() {
       {preview && (
         <div className="flex items-center gap-2 rounded-lg bg-surface px-2 py-1.5 text-xs">
           <span className="min-w-0 flex-1">
-            {t("Chamada de")} {preview.video ? t("vídeo") : "voz"} {t("de")} <strong>{preview.creator_name}</strong>
+            {preview.video ? t("Chamada de vídeo de {0}", { 0: preview.creator_name }) : t("Chamada de voz de {0}", { 0: preview.creator_name })}
             {preview.waiting_room && !preview.is_admin ? t(" · com aprovação para entrar") : ""}
           </span>
           <button
