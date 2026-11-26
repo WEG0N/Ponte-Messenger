@@ -14,6 +14,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "../groups/AddMembersDialog";
 import { VideoFeed } from "./VideoFeed";
+import { t } from "../../lib/i18n";
 
 const round = "flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-40";
 const toggle = (on: boolean) => `${round} ${on ? "bg-white text-[#101614]" : "bg-white/15 hover:bg-white/25"}`;
@@ -75,7 +76,7 @@ export function CallOverlay() {
   return (
     <div
       role="dialog"
-      aria-label={incoming ? `Chamada de ${call.name}` : `Chamada com ${call.name}`}
+      aria-label={incoming ? t("Chamada de {0}", { 0: call.name }) : t("Chamada com {0}", { 0: call.name })}
       className={`fixed right-5 top-14 z-[60] max-h-[calc(100vh-4.5rem)] overflow-y-auto rounded-2xl bg-[#101614] text-white shadow-2xl ring-1 ring-white/10 ${wide ? "w-[720px]" : showVideo ? "w-[560px]" : "w-[340px]"}`}
     >
       {showVideo && (
@@ -87,11 +88,11 @@ export function CallOverlay() {
                 const sharing = f.jid != null && call.participants.some((p) => p.jid === f.jid && p.sharing);
                 return (
                   <div key={f.id} className="relative aspect-[4/3]">
-                    <VideoFeed which={`f/${f.id}`} label={`Vídeo de ${name}`} className={`absolute inset-0 ${sharing ? "[&_img]:object-contain" : ""}`} />
+                    <VideoFeed which={`f/${f.id}`} label={t("Vídeo de {0}", { 0: name })} className={`absolute inset-0 ${sharing ? "[&_img]:object-contain" : ""}`} />
                     {group && (
                       <span className="absolute bottom-1 left-1 max-w-[90%] truncate rounded bg-black/55 px-1.5 py-0.5 text-[11px]">
                         {name}
-                        {sharing ? " · tela" : ""}
+                        {sharing ? t(" · tela") : ""}
                       </span>
                     )}
                   </div>
@@ -101,29 +102,29 @@ export function CallOverlay() {
           ) : (
             <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 text-sm text-white/70">
               <Avatar id={call.peer} name={call.name} size={72} />
-              {group ? "Ninguém está com a câmera ligada" : call.peer_video ? "Aguardando o vídeo…" : `${call.name} está sem câmera`}
+              {group ? t("Ninguém está com a câmera ligada") : call.peer_video ? t("Aguardando o vídeo…") : t("{0} está sem câmera", { 0: call.name })}
             </div>
           )}
           {sending && (
             <VideoFeed
               which="local"
               mirror={call.camera_on && !call.screen_on}
-              label={call.screen_on ? "Sua tela" : "Sua câmera"}
+              label={call.screen_on ? t("Sua tela") : t("Sua câmera")}
               className="absolute bottom-3 right-3 h-[96px] w-[128px] rounded-lg ring-2 ring-white/30"
             />
           )}
           <div className="absolute left-3 top-3 rounded-lg bg-black/50 px-2 py-1 text-xs">
             {call.name} · {phaseLabel(call, now)}
-            {call.muted ? " · mudo" : ""}
-            {call.screen_on ? " · compartilhando a tela" : ""}
+            {call.muted ? t(" · mudo") : ""}
+            {call.screen_on ? t(" · compartilhando a tela") : ""}
           </div>
         </div>
       )}
       {call.peer_wants_video && !ended && (
         <div className="flex items-center justify-between gap-2 bg-accent/20 px-4 py-2 text-sm">
-          <span>{call.name} quer ligar o vídeo</span>
+          <span>{call.name} {t("quer ligar o vídeo")}</span>
           <button type="button" disabled={busy} className="rounded-lg bg-accent px-3 py-1 font-medium text-on-accent" onClick={() => void run(commands.setCamera(true))}>
-            Ligar câmera
+            {t("Ligar câmera")}
           </button>
         </div>
       )}
@@ -136,7 +137,7 @@ export function CallOverlay() {
             <div className="max-w-full truncate text-lg font-semibold">{call.name}</div>
             <div className={`text-sm ${ended ? "text-white/70" : "text-white/80"}`} aria-live="polite">
               {phaseLabel(call, now)}
-              {call.muted && !ended ? " · mudo" : ""}
+              {call.muted && !ended ? t(" · mudo") : ""}
             </div>
           </>
         )}
@@ -154,7 +155,7 @@ export function CallOverlay() {
                   .catch((e: unknown) => setError(String(e)))
               }
             >
-              {copied ? "Copiado" : "Copiar link"}
+              {copied ? t("Copiado") : t("Copiar link")}
             </button>
           </div>
         )}
@@ -162,18 +163,18 @@ export function CallOverlay() {
         {call.admin && !ended && (
           <div className="flex w-full flex-col gap-1 rounded-lg bg-white/5 px-2 py-2 text-left text-sm">
             <label className="flex items-center justify-between gap-2 text-xs text-white/80">
-              <span>Aprovar quem entra pelo link</span>
+              <span>{t("Aprovar quem entra pelo link")}</span>
               <input type="checkbox" checked={call.approval} disabled={busy} onChange={(e) => void run(commands.setCallApproval(e.target.checked))} />
             </label>
             {call.waiting.map((w) => (
               <div key={w.jid} className="flex items-center gap-2">
                 <Avatar id={w.jid} name={w.name} size={24} />
-                <span className="min-w-0 flex-1 truncate">{w.name} quer entrar</span>
+                <span className="min-w-0 flex-1 truncate">{w.name} {t("quer entrar")}</span>
                 <button type="button" disabled={busy} className="rounded px-2 py-0.5 text-xs text-[#ff8a80] hover:bg-white/10" onClick={() => void run(commands.answerWaiting(w.jid, false))}>
-                  Recusar
+                  {t("Recusar")}
                 </button>
                 <button type="button" disabled={busy} className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-on-accent" onClick={() => void run(commands.answerWaiting(w.jid, true))}>
-                  Aprovar
+                  {t("Aprovar")}
                 </button>
               </div>
             ))}
@@ -189,16 +190,16 @@ export function CallOverlay() {
                   <Avatar id={p.jid} name={p.name} size={24} />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   {r && (
-                    <span className="text-lg leading-none" aria-label={`${p.name} reagiu com ${r}`}>
+                    <span className="text-lg leading-none" aria-label={t("{0} reagiu com {1}", { 0: p.name, 1: r })}>
                       {r}
                     </span>
                   )}
-                  {p.hand && <span aria-label={`${p.name} levantou a mão`}>✋</span>}
+                  {p.hand && <span aria-label={t("{0} levantou a mão", { 0: p.name })}>✋</span>}
                   {p.sharing && <Icon name="monitor" size={14} className="text-white/70" />}
                   <span className="text-xs text-white/60">{participantLabel(p)}</span>
                   {p.state !== "connected" && call.phase.kind === "live" && (
                     <button type="button" disabled={busy} className="rounded px-1.5 py-0.5 text-xs hover:bg-white/10" onClick={() => void run(commands.inviteToCall(p.jid, true))}>
-                      Tocar de novo
+                      {t("Tocar de novo")}
                     </button>
                   )}
                 </li>
@@ -208,7 +209,7 @@ export function CallOverlay() {
         )}
         {group && call.phase.kind === "live" && (
           <button type="button" className="flex items-center gap-1 self-start rounded-lg px-2 py-1 text-xs text-white/80 hover:bg-white/10" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={14} /> Adicionar pessoa
+            <Icon name="plus" size={14} /> {t("Adicionar pessoa")}
           </button>
         )}
         {error && <div className="text-xs text-[#ff8a80]">{error}</div>}
@@ -216,8 +217,8 @@ export function CallOverlay() {
       {adding && (
         <AddMembersDialog
           layer="z-[70]"
-          title="Adicionar à chamada"
-          actionLabel="Chamar"
+          title={t("Adicionar à chamada")}
+          actionLabel={t("Chamar")}
           existing={call.participants.map((p) => p.jid)}
           onClose={() => setAdding(false)}
           onAdd={async (jids) => {
@@ -228,13 +229,13 @@ export function CallOverlay() {
       )}
 
       {reacting && !ended && group && (
-        <div className="flex justify-center gap-1 px-5 pb-2" role="group" aria-label="Reagir">
+        <div className="flex justify-center gap-1 px-5 pb-2" role="group" aria-label={t("Reagir")}>
           {CALL_REACTIONS.map((e) => (
             <button
               key={e}
               type="button"
               className="rounded-full px-2 py-1 text-xl hover:bg-white/10"
-              aria-label={`Reagir com ${e}`}
+              aria-label={t("Reagir com {0}", { 0: e })}
               onClick={() => {
                 setReacting(false);
                 void run(commands.callReaction(e));
@@ -250,18 +251,18 @@ export function CallOverlay() {
         <div className="flex items-center justify-center gap-4 bg-white/5 px-5 py-4">
           {incoming ? (
             <>
-              <button type="button" aria-label="Recusar" title="Recusar" disabled={busy} className="flex h-14 w-14 items-center justify-center rounded-full bg-[#d93025] hover:brightness-110 disabled:opacity-50" onClick={() => void run(commands.rejectCall(call.call_id))}>
+              <button type="button" aria-label={t("Recusar")} title={t("Recusar")} disabled={busy} className="flex h-14 w-14 items-center justify-center rounded-full bg-[#d93025] hover:brightness-110 disabled:opacity-50" onClick={() => void run(commands.rejectCall(call.call_id))}>
                 <Icon name="phone" size={24} className="rotate-[135deg]" />
               </button>
               {call.video && (
-                <button type="button" aria-label="Atender só com áudio" title="Atender só com áudio" disabled={busy} className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-50" onClick={() => void run(commands.acceptCall(call.call_id, false))}>
+                <button type="button" aria-label={t("Atender só com áudio")} title={t("Atender só com áudio")} disabled={busy} className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-50" onClick={() => void run(commands.acceptCall(call.call_id, false))}>
                   <Icon name="phone" size={22} />
                 </button>
               )}
               <button
                 type="button"
-                aria-label={call.video ? "Atender com vídeo" : "Atender"}
-                title={call.video ? "Atender com vídeo" : "Atender"}
+                aria-label={call.video ? t("Atender com vídeo") : t("Atender")}
+                title={call.video ? t("Atender com vídeo") : t("Atender")}
                 disabled={busy}
                 className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1e8e3e] hover:brightness-110 disabled:opacity-50"
                 onClick={() => void run(commands.acceptCall(call.call_id, call.video))}
@@ -273,9 +274,9 @@ export function CallOverlay() {
             <>
               <button
                 type="button"
-                aria-label={call.muted ? "Ativar microfone" : "Silenciar microfone"}
+                aria-label={call.muted ? t("Ativar microfone") : t("Silenciar microfone")}
                 aria-pressed={call.muted}
-                title={call.muted ? "Ativar microfone" : "Silenciar microfone"}
+                title={call.muted ? t("Ativar microfone") : t("Silenciar microfone")}
                 className={toggle(call.muted)}
                 onClick={() => void run(commands.muteCall(!call.muted))}
               >
@@ -283,9 +284,9 @@ export function CallOverlay() {
               </button>
               <button
                 type="button"
-                aria-label={call.camera_on ? "Desligar câmera" : "Ligar câmera"}
+                aria-label={call.camera_on ? t("Desligar câmera") : t("Ligar câmera")}
                 aria-pressed={call.camera_on}
-                title={call.camera_on ? "Desligar câmera" : "Ligar câmera"}
+                title={call.camera_on ? t("Desligar câmera") : t("Ligar câmera")}
                 disabled={busy || call.phase.kind === "ringing" || call.awaiting_admission}
                 className={toggle(call.camera_on)}
                 onClick={() => void run(commands.setCamera(!call.camera_on))}
@@ -296,9 +297,9 @@ export function CallOverlay() {
                 <>
                   <button
                     type="button"
-                    aria-label={call.screen_on ? "Parar de compartilhar a tela" : "Compartilhar a tela"}
+                    aria-label={call.screen_on ? t("Parar de compartilhar a tela") : t("Compartilhar a tela")}
                     aria-pressed={call.screen_on}
-                    title={call.screen_on ? "Parar de compartilhar a tela" : "Compartilhar a tela"}
+                    title={call.screen_on ? t("Parar de compartilhar a tela") : t("Compartilhar a tela")}
                     disabled={busy || call.phase.kind !== "live"}
                     className={toggle(call.screen_on)}
                     onClick={() => void run(commands.shareScreen(!call.screen_on))}
@@ -307,9 +308,9 @@ export function CallOverlay() {
                   </button>
                   <button
                     type="button"
-                    aria-label={call.hand_raised ? "Abaixar a mão" : "Levantar a mão"}
+                    aria-label={call.hand_raised ? t("Abaixar a mão") : t("Levantar a mão")}
                     aria-pressed={call.hand_raised}
-                    title={call.hand_raised ? "Abaixar a mão" : "Levantar a mão"}
+                    title={call.hand_raised ? t("Abaixar a mão") : t("Levantar a mão")}
                     disabled={busy || call.phase.kind !== "live"}
                     className={`${toggle(call.hand_raised)} text-lg`}
                     onClick={() => void run(commands.raiseHand(!call.hand_raised))}
@@ -318,9 +319,9 @@ export function CallOverlay() {
                   </button>
                   <button
                     type="button"
-                    aria-label="Reagir"
+                    aria-label={t("Reagir")}
                     aria-expanded={reacting}
-                    title="Reagir"
+                    title={t("Reagir")}
                     disabled={call.phase.kind !== "live"}
                     className={toggle(reacting)}
                     onClick={() => setReacting((r) => !r)}
@@ -331,8 +332,8 @@ export function CallOverlay() {
               )}
               <button
                 type="button"
-                aria-label="Desligar"
-                title="Desligar"
+                aria-label={t("Desligar")}
+                title={t("Desligar")}
                 disabled={busy || call.call_id === ""}
                 className="flex h-14 w-14 items-center justify-center rounded-full bg-[#d93025] hover:brightness-110 disabled:opacity-50"
                 onClick={() => void run(commands.endCall(call.call_id))}

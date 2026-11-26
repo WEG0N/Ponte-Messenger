@@ -1,6 +1,7 @@
 // Sobre (L11): versão, aviso de cliente não oficial e licenças de terceiros (com busca).
 import { useMemo, useState } from "react";
 import { AGPL_URL, allComponents, filterComponents, sourceUrl, webUrl } from "../../lib/licenses";
+import { t } from "../../lib/i18n";
 
 export function AboutSettings({ version }: { version: string }) {
   const [open, setOpen] = useState(false);
@@ -11,37 +12,36 @@ export function AboutSettings({ version }: { version: string }) {
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
       <div>
-        <span className="font-medium">Ponte Messenger</span> <span className="text-muted">versão {version}</span>
+        <span className="font-medium">{t("Ponte Messenger")}</span> <span className="text-muted">{t("versão")} {version}</span>
       </div>
       <p className="m-0 text-xs text-muted">
-        Cliente independente para Windows. Não é um produto oficial do WhatsApp nem da Meta, e não tem ligação com eles. As mensagens continuam cifradas de ponta a ponta pela
-        mesma criptografia do protocolo; neste computador, o banco e a mídia ficam cifrados.
+        {t("Cliente independente para Windows. Não é um produto oficial do WhatsApp nem da Meta, e não tem ligação com eles. As mensagens continuam cifradas de ponta a ponta pela mesma criptografia do protocolo; neste computador, o banco e a mídia ficam cifrados.")}
       </p>
       <p className="m-0 text-xs text-muted">
-        O código do Ponte é MIT. O programa, com todas as dependências, é distribuído nos termos da{" "}
+        {t("O código do Ponte é MIT. O programa, com todas as dependências, é distribuído nos termos da")}{" "}
         <a href={AGPL_URL} target="_blank" rel="noreferrer" className="underline">
-          GNU AGPL-3.0
+          {t("GNU AGPL-3.0")}
         </a>
-        , e o código-fonte completo de cada versão fica disponível{" "}
+        {t(", e o código-fonte completo de cada versão fica disponível")}{" "}
         {source ? (
           <a href={source} target="_blank" rel="noreferrer" className="underline">
-            neste endereço
+            {t("neste endereço")}
           </a>
         ) : (
-          "junto com o instalador"
+          t("junto com o instalador")
         )}
         .
       </p>
       <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {open ? "Esconder" : "Ver"} licenças de terceiros ({all.length})
+        {open ? t("Esconder") : t("Ver")} {t("licenças de terceiros (")}{all.length})
       </button>
       {open && (
         <>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar por nome ou licença"
-            aria-label="Buscar licenças"
+            placeholder={t("Buscar por nome ou licença")}
+            aria-label={t("Buscar licenças")}
             className="rounded-lg bg-surface px-2 py-1.5 text-sm outline-none ring-accent focus:ring-2"
           />
           <ul className="m-0 max-h-72 list-none overflow-y-auto p-0 text-xs">

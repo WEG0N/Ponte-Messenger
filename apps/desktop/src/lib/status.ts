@@ -1,4 +1,5 @@
 import type { ConnectionState, EngineKind } from "./ipc/bindings";
+import { t } from "./i18n";
 
 export type Tone = "ok" | "warn" | "danger" | "muted";
 
@@ -6,25 +7,25 @@ export type Tone = "ok" | "warn" | "danger" | "muted";
 export function connectionLabel(state: ConnectionState): { text: string; tone: Tone } {
   switch (state.kind) {
     case "not_linked":
-      return { text: "Nenhuma conta vinculada", tone: "muted" };
+      return { text: t("Nenhuma conta vinculada"), tone: "muted" };
     case "pairing":
-      return { text: "Aguardando vinculação", tone: "warn" };
+      return { text: t("Aguardando vinculação"), tone: "warn" };
     case "connecting":
-      return { text: "Conectando…", tone: "warn" };
+      return { text: t("Conectando…"), tone: "warn" };
     case "connected":
-      return { text: "Conectado", tone: "ok" };
+      return { text: t("Conectado"), tone: "ok" };
     case "disconnected":
       return state.retry_in_secs != null
-        ? { text: `Sem conexão — nova tentativa em ${state.retry_in_secs} s`, tone: "danger" }
-        : { text: "Sem conexão — tentando de novo", tone: "danger" };
+        ? { text: t("Sem conexão — nova tentativa em {0} s", { 0: state.retry_in_secs }), tone: "danger" }
+        : { text: t("Sem conexão — tentando de novo"), tone: "danger" };
     case "logged_out":
-      return { text: "Desvinculado", tone: "danger" };
+      return { text: t("Desvinculado"), tone: "danger" };
     case "replaced":
-      return { text: "Sessão aberta em outro lugar", tone: "danger" };
+      return { text: t("Sessão aberta em outro lugar"), tone: "danger" };
     case "client_outdated":
-      return { text: "Versão do Ponte Messenger recusada pelo WhatsApp", tone: "danger" };
+      return { text: t("Versão do Ponte Messenger recusada pelo WhatsApp"), tone: "danger" };
     case "temporarily_banned":
-      return { text: "Conta restrita temporariamente", tone: "danger" };
+      return { text: t("Conta restrita temporariamente"), tone: "danger" };
     default: {
       const nunca: never = state;
       return nunca;
@@ -35,11 +36,11 @@ export function connectionLabel(state: ConnectionState): { text: string; tone: T
 export function engineLabel(kind: EngineKind): string {
   switch (kind) {
     case "real":
-      return "WhatsApp";
+      return t("WhatsApp");
     case "simulated":
-      return "Simulado (desenvolvimento): não conecta ao WhatsApp";
+      return t("Simulado (desenvolvimento): não conecta ao WhatsApp");
     case "none":
-      return "Nenhum (diagnóstico)";
+      return t("Nenhum (diagnóstico)");
     default: {
       const nunca: never = kind;
       return nunca;
@@ -53,9 +54,9 @@ export function formatDuration(totalSecs: number): string {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const r = s % 60;
-  if (h > 0) return `${h} h ${String(m).padStart(2, "0")} min`;
-  if (m > 0) return `${m} min ${String(r).padStart(2, "0")} s`;
-  return `${r} s`;
+  if (h > 0) return t("{0} h {1} min", { 0: h, 1: String(m).padStart(2, "0") });
+  if (m > 0) return t("{0} min {1} s", { 0: m, 1: String(r).padStart(2, "0") });
+  return t("{0} s", { 0: r });
 }
 
 /** Só dígitos e separadores comuns; 10 a 15 dígitos (DDI + DDD + número). Espelha a validação do núcleo. */

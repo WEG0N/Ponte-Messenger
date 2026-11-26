@@ -25,6 +25,7 @@ import { AppearancePicker, Settings } from "./features/settings/Settings";
 import { BrandMark } from "./ui/Brand";
 import { Icon, type IconName } from "./ui/Icon";
 import { TitleBar } from "./ui/TitleBar";
+import { t } from "./lib/i18n";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -35,16 +36,16 @@ function Centered({ children, simulated = false }: { children: React.ReactNode; 
       {simulated && (
         <p className="m-0 flex items-center gap-2 rounded-full bg-warn/15 px-3 py-1 text-xs text-warn" role="status">
           <Icon name="info" size={14} />
-          Motor simulado: nada vai para o WhatsApp.
+          {t("Motor simulado: nada vai para o WhatsApp.")}
         </p>
       )}
       <div className="flex items-center gap-3">
         <BrandMark size={40} />
-        <span className="text-2xl font-semibold tracking-tight">Ponte Messenger</span>
+        <span className="text-2xl font-semibold tracking-tight">{t("Ponte Messenger")}</span>
       </div>
       {children}
       <p className="m-0 max-w-md text-center text-xs text-muted">
-        Cliente independente. Não é um produto oficial do WhatsApp nem da Meta.
+        {t("Cliente independente. Não é um produto oficial do WhatsApp nem da Meta.")}
       </p>
     </main>
   );
@@ -86,7 +87,7 @@ function RestartButton({ label }: { label: string }) {
         onClick={() => void restart()}
         disabled={busy}
       >
-        {busy ? "Reconectando…" : label}
+        {busy ? t("Reconectando…") : label}
       </button>
       {error && <p className="text-danger">{error}</p>}
     </>
@@ -101,33 +102,30 @@ function StateScreen({ status }: { status: AppStatus }) {
       return <Pairing deviceName={status.device_name} />;
     case "logged_out":
       return (
-        <Notice icon="logout" title="Conta desvinculada">
-          A chave e o banco locais foram apagados. Preparando uma nova vinculação…
+        <Notice icon="logout" title={t("Conta desvinculada")}>
+          {t("A chave e o banco locais foram apagados. Preparando uma nova vinculação…")}
         </Notice>
       );
     case "replaced":
       return (
-        <Notice icon="info" title="Sessão aberta em outro lugar">
+        <Notice icon="info" title={t("Sessão aberta em outro lugar")}>
           <p className="mt-0">
-            Esta conta foi aberta em outra janela ou outro computador com as mesmas credenciais, e o Ponte Messenger parou de
-            reconectar para não disputar a sessão.
+            {t("Esta conta foi aberta em outra janela ou outro computador com as mesmas credenciais, e o Ponte Messenger parou de reconectar para não disputar a sessão.")}
           </p>
-          <RestartButton label="Usar aqui" />
+          <RestartButton label={t("Usar aqui")} />
         </Notice>
       );
     case "client_outdated":
       return (
-        <Notice icon="alert" title="Versão do Ponte Messenger recusada">
-          O WhatsApp não aceita mais esta versão do cliente. É preciso atualizar o Ponte Messenger; enquanto isso, nenhuma
-          tentativa de conexão é feita.
+        <Notice icon="alert" title={t("Versão do Ponte Messenger recusada")}>
+          {t("O WhatsApp não aceita mais esta versão do cliente. É preciso atualizar o Ponte Messenger; enquanto isso, nenhuma tentativa de conexão é feita.")}
         </Notice>
       );
     case "temporarily_banned":
       return (
-        <Notice icon="alert" title="Conta restrita temporariamente">
-          O WhatsApp restringiu esta conta
-          {c.retry_in_secs != null ? ` por ${formatDuration(c.retry_in_secs)}` : ""}. O Ponte Messenger não vai insistir na
-          conexão durante esse período.
+        <Notice icon="alert" title={t("Conta restrita temporariamente")}>
+          {t("O WhatsApp restringiu esta conta")}
+          {c.retry_in_secs != null ? t(" por {0}", { 0: formatDuration(c.retry_in_secs) }) : ""}{t(". O Ponte Messenger não vai insistir na conexão durante esse período.")}
         </Notice>
       );
     default:
@@ -153,8 +151,8 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
   return (
     <section className="flex w-full max-w-md flex-col gap-5 rounded-3xl border border-border bg-surface p-8 shadow-sm">
       <div>
-        <h2 className="m-0 text-2xl font-semibold tracking-tight">Boas-vindas</h2>
-        <p className="m-0 mt-1 text-sm text-muted">Escolha como o app vai ficar. Dá para mudar depois em Configurações.</p>
+        <h2 className="m-0 text-2xl font-semibold tracking-tight">{t("Boas-vindas")}</h2>
+        <p className="m-0 mt-1 text-sm text-muted">{t("Escolha como o app vai ficar. Dá para mudar depois em Configurações.")}</p>
       </div>
       <AppearancePicker value={value} onChange={preview} />
       <div className="flex gap-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs leading-relaxed">
@@ -162,10 +160,7 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
           <Icon name="alert" size={18} />
         </span>
         <p className="m-0">
-          O Ponte Messenger é um cliente independente, não oficial. Os termos do WhatsApp não permitem clientes de
-          terceiros, e o WhatsApp pode restringir ou banir contas que os usam. O app se comporta como uma pessoa usaria
-          (sem envio em massa nem automação), mas o risco não pode ser eliminado. Evite usar com uma conta essencial
-          para o seu trabalho.
+          {t("O Ponte Messenger é um cliente independente, não oficial. Os termos do WhatsApp não permitem clientes de terceiros, e o WhatsApp pode restringir ou banir contas que os usam. O app se comporta como uma pessoa usaria (sem envio em massa nem automação), mas o risco não pode ser eliminado. Evite usar com uma conta essencial para o seu trabalho.")}
         </p>
       </div>
       {error && <p className="m-0 text-sm text-danger">{error}</p>}
@@ -175,7 +170,7 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
         disabled={busy}
         onClick={() => void confirm()}
       >
-        Entendi, continuar
+        {t("Entendi, continuar")}
       </button>
     </section>
   );
@@ -206,8 +201,8 @@ function EmptyMain({ status }: { status: AppStatus }) {
     <div className="flex h-full flex-col items-center justify-center gap-4 bg-chat p-8 text-center">
       <BrandMark size={64} />
       <div>
-        <p className="m-0 text-xl font-semibold">Ponte Messenger</p>
-        <p className="m-0 mt-1 text-sm text-muted">Escolha uma conversa para começar.</p>
+        <p className="m-0 text-xl font-semibold">{t("Ponte Messenger")}</p>
+        <p className="m-0 mt-1 text-sm text-muted">{t("Escolha uma conversa para começar.")}</p>
       </div>
       <p className="m-0 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-xs text-muted">
         <span className={`h-2 w-2 rounded-full ${toneClass[label.tone]}`} aria-hidden />
@@ -215,7 +210,7 @@ function EmptyMain({ status }: { status: AppStatus }) {
       </p>
       <p className="m-0 mt-6 inline-flex items-center gap-1.5 text-xs text-muted">
         <Icon name="lock" size={14} />
-        Mensagens com criptografia de ponta a ponta. Banco local cifrado.
+        {t("Mensagens com criptografia de ponta a ponta. Banco local cifrado.")}
       </p>
     </div>
   );
@@ -346,14 +341,14 @@ function Workspace({
     // A barra de ícones e a barra de título formam um "L" na mesma cor; o conteúdo encaixa nele como um painel com
     // o canto de dentro arredondado (como no app oficial).
     <div className="grid h-full grid-cols-[68px_1fr] overflow-hidden bg-rail">
-      <nav className="flex flex-col items-center gap-2 bg-rail pb-3 pt-1" aria-label="Navegação">
-        <RailButton icon="chats" label="Conversas" active={pane === "chats"} onClick={() => setPane("chats")} />
-        <RailButton icon="status" label="Status" active={pane === "status"} onClick={() => setPane("status")} />
-        <RailButton icon="phone" label="Chamadas" active={pane === "calls"} onClick={() => setPane("calls")} />
-        <RailButton icon="community" label="Comunidades" active={pane === "communities"} onClick={() => setPane("communities")} />
-        <RailButton icon="contacts" label="Contatos" active={pane === "contacts"} onClick={() => setPane("contacts")} />
+      <nav className="flex flex-col items-center gap-2 bg-rail pb-3 pt-1" aria-label={t("Navegação")}>
+        <RailButton icon="chats" label={t("Conversas")} active={pane === "chats"} onClick={() => setPane("chats")} />
+        <RailButton icon="status" label={t("Status")} active={pane === "status"} onClick={() => setPane("status")} />
+        <RailButton icon="phone" label={t("Chamadas")} active={pane === "calls"} onClick={() => setPane("calls")} />
+        <RailButton icon="community" label={t("Comunidades")} active={pane === "communities"} onClick={() => setPane("communities")} />
+        <RailButton icon="contacts" label={t("Contatos")} active={pane === "contacts"} onClick={() => setPane("contacts")} />
         <div className="flex-1" />
-        <RailButton icon="settings" label="Configurações" active={pane === "settings"} onClick={() => setPane("settings")} />
+        <RailButton icon="settings" label={t("Configurações")} active={pane === "settings"} onClick={() => setPane("settings")} />
         <span className={`mb-1 mt-2 h-2.5 w-2.5 rounded-full ring-2 ring-rail ${toneClass[label.tone]}`} title={label.text} aria-label={label.text} role="status" />
       </nav>
 
@@ -362,7 +357,7 @@ function Workspace({
         {status.engine === "simulated" && (
           <p className="m-0 flex items-center gap-2 bg-warn/15 px-4 py-1.5 text-xs text-warn" role="status">
             <Icon name="info" size={14} />
-            Motor simulado: conversas fictícias, nada vai para o WhatsApp.
+            {t("Motor simulado: conversas fictícias, nada vai para o WhatsApp.")}
           </p>
         )}
         {offline && (
@@ -437,8 +432,8 @@ function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
   if (error)
     return (
       <Centered>
-        <Notice icon="alert" title="Falha ao iniciar">
-          Não foi possível ler o estado do núcleo: {error}
+        <Notice icon="alert" title={t("Falha ao iniciar")}>
+          {t("Não foi possível ler o estado do núcleo:")} {error}
         </Notice>
       </Centered>
     );
@@ -451,7 +446,7 @@ function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
   if (!status || chosen === null)
     return (
       <Centered>
-        <p className="m-0 text-sm text-muted">Iniciando…</p>
+        <p className="m-0 text-sm text-muted">{t("Iniciando…")}</p>
       </Centered>
     );
   const working = ["connected", "connecting", "disconnected"].includes(status.connection.kind);

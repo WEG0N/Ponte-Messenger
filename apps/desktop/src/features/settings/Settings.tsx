@@ -10,7 +10,8 @@ import { LockSettings } from "./LockSettings";
 import { AboutSettings } from "./AboutSettings";
 import { StorageSettings } from "./StorageSettings";
 import { ProfileSettings } from "./ProfileSettings";
-import { ChatSettings, NotificationSettings, StartupSettings, ZoomSetting } from "./PreferenceSettings";
+import { ChatSettings, LanguageSetting, NotificationSettings, StartupSettings, ZoomSetting } from "./PreferenceSettings";
+import { t } from "../../lib/i18n";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -40,12 +41,12 @@ function TranscriptionSettings() {
     <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="font-medium">Transcrever mensagens de voz</div>
-          <div className="text-xs text-muted">Roda neste computador: o áudio não é enviado para lugar nenhum.</div>
+          <div className="font-medium">{t("Transcrever mensagens de voz")}</div>
+          <div className="text-xs text-muted">{t("Roda neste computador: o áudio não é enviado para lugar nenhum.")}</div>
         </div>
         {st.installed ? (
           <button type="button" className="shrink-0 rounded-lg px-3 py-1.5 text-danger hover:bg-surface" onClick={() => run(commands.disableTranscription())}>
-            Desativar
+            {t("Desativar")}
           </button>
         ) : (
           <button
@@ -54,12 +55,12 @@ function TranscriptionSettings() {
             className="shrink-0 rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50"
             onClick={() => run(commands.enableTranscription())}
           >
-            {st.downloading ? `${Math.round((st.progress ?? 0) * 100)}%` : "Ativar"}
+            {st.downloading ? `${Math.round((st.progress ?? 0) * 100)}%` : t("Ativar")}
           </button>
         )}
       </div>
       {!st.installed && st.supported && !st.downloading && (
-        <p className="m-0 text-xs text-muted">Ativar baixa o modelo de reconhecimento de fala ({formatSize(st.size)}) uma vez.</p>
+        <p className="m-0 text-xs text-muted">{t("Ativar baixa o modelo de reconhecimento de fala (")}{formatSize(st.size)}{t(") uma vez.")}</p>
       )}
       {st.downloading && (
         <div className="flex items-center gap-2">
@@ -67,13 +68,13 @@ function TranscriptionSettings() {
             <span className="block h-full bg-accent" style={{ width: `${(st.progress ?? 0) * 100}%` }} />
           </span>
           <button type="button" className="text-xs text-muted hover:text-text" onClick={() => run(commands.disableTranscription())}>
-            Cancelar
+            {t("Cancelar")}
           </button>
         </div>
       )}
-      {!st.supported && <p className="m-0 text-xs text-muted">Este processador não tem as instruções (AVX2) necessárias para transcrever.</p>}
+      {!st.supported && <p className="m-0 text-xs text-muted">{t("Este processador não tem as instruções (AVX2) necessárias para transcrever.")}</p>}
       {(error ?? st.error) && <p className="m-0 text-xs text-danger">{error ?? st.error}</p>}
-      {st.installed && <p className="m-0 text-xs text-muted">Pronto: use "Transcrever" nas mensagens de voz.</p>}
+      {st.installed && <p className="m-0 text-xs text-muted">{t("Pronto: use \"Transcrever\" nas mensagens de voz.")}</p>}
     </div>
   );
 }
@@ -90,9 +91,9 @@ function DeviceSettings() {
     void commands.setCallDevices(prefs).catch((e: unknown) => setError(String(e)));
   };
   const rows: { key: keyof DevicePrefs; label: string; list: CallDevices["mics"]; none: string }[] = [
-    { key: "mic", label: "Microfone", list: d.mics, none: "Nenhum microfone encontrado" },
-    { key: "speaker", label: "Alto-falante", list: d.speakers, none: "Nenhum alto-falante encontrado" },
-    { key: "camera", label: "Câmera", list: d.cameras, none: "Nenhuma câmera encontrada" },
+    { key: "mic", label: t("Microfone"), list: d.mics, none: t("Nenhum microfone encontrado") },
+    { key: "speaker", label: t("Alto-falante"), list: d.speakers, none: t("Nenhum alto-falante encontrado") },
+    { key: "camera", label: t("Câmera"), list: d.cameras, none: t("Nenhuma câmera encontrada") },
   ];
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
@@ -108,8 +109,8 @@ function DeviceSettings() {
               disabled={r.list.length === 0}
               onChange={(e) => save({ ...d.chosen, [r.key]: e.target.value || null })}
             >
-              <option value="">{r.list.length === 0 ? r.none : r.key === "camera" ? "Primeira disponível" : "Padrão do Windows"}</option>
-              {missing && <option value={value}>Desconectado (usa o padrão)</option>}
+              <option value="">{r.list.length === 0 ? r.none : r.key === "camera" ? t("Primeira disponível") : t("Padrão do Windows")}</option>
+              {missing && <option value={value}>{t("Desconectado (usa o padrão)")}</option>}
               {r.list.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
@@ -120,9 +121,9 @@ function DeviceSettings() {
         );
       })}
       <div className="flex items-center justify-between gap-2">
-        <p className="m-0 text-xs text-muted">Vale a partir da próxima chamada.</p>
+        <p className="m-0 text-xs text-muted">{t("Vale a partir da próxima chamada.")}</p>
         <button type="button" className="text-xs text-muted hover:text-text" onClick={load}>
-          Atualizar lista
+          {t("Atualizar lista")}
         </button>
       </div>
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
@@ -152,15 +153,14 @@ function LogoutButton() {
         onClick={() => setConfirming(true)}
       >
         <Icon name="logout" size={18} />
-        Desconectar este computador
+        {t("Desconectar este computador")}
       </button>
     );
   }
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-danger/40 bg-surface-2 p-3 text-sm">
       <p className="m-0">
-        Este computador sai dos dispositivos conectados da sua conta, e a chave e o banco locais são apagados. Para
-        usar de novo, será preciso vincular outra vez.
+        {t("Este computador sai dos dispositivos conectados da sua conta, e a chave e o banco locais são apagados. Para usar de novo, será preciso vincular outra vez.")}
       </p>
       <div className="flex gap-2">
         <button
@@ -169,10 +169,10 @@ function LogoutButton() {
           onClick={() => void doLogout()}
           disabled={busy}
         >
-          {busy ? "Desconectando…" : "Desconectar"}
+          {busy ? t("Desconectando…") : t("Desconectar")}
         </button>
         <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface" onClick={() => setConfirming(false)} disabled={busy}>
-          Cancelar
+          {t("Cancelar")}
         </button>
       </div>
       {error && <p className="m-0 text-danger">{error}</p>}
@@ -181,9 +181,9 @@ function LogoutButton() {
 }
 
 const THEMES: { id: Appearance["theme"]; label: string; icon: IconName }[] = [
-  { id: "system", label: "Sistema", icon: "monitor" },
-  { id: "light", label: "Claro", icon: "sun" },
-  { id: "dark", label: "Escuro", icon: "moon" },
+  { id: "system", label: t("Sistema"), icon: "monitor" },
+  { id: "light", label: t("Claro"), icon: "sun" },
+  { id: "dark", label: t("Escuro"), icon: "moon" },
 ];
 
 export function Settings({
@@ -201,80 +201,81 @@ export function Settings({
   return (
     <div className="flex h-full flex-col">
       <header className="px-5 pb-3 pt-5">
-        <h1 className="m-0 text-xl font-semibold">Configurações</h1>
+        <h1 className="m-0 text-xl font-semibold">{t("Configurações")}</h1>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-5 pb-6">
-        <Section title="Perfil">
+        <Section title={t("Perfil")}>
           <ProfileSettings />
         </Section>
 
-        <Section title="Aparência">
+        <Section title={t("Aparência")}>
           <AppearancePicker value={appearance} onChange={(a) => void set(a)} />
           <ZoomSetting />
+          <LanguageSetting />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
         </Section>
 
-        <Section title="Notificações">
+        <Section title={t("Notificações")}>
           <NotificationSettings />
         </Section>
 
-        <Section title="Conversas">
+        <Section title={t("Conversas")}>
           <ChatSettings />
         </Section>
 
-        <Section title="Privacidade">
+        <Section title={t("Privacidade")}>
           <PrivacySettings />
         </Section>
 
-        <Section title="Bloqueio do app">
+        <Section title={t("Bloqueio do app")}>
           <LockSettings />
         </Section>
 
-        <Section title="Chamadas">
+        <Section title={t("Chamadas")}>
           <DeviceSettings />
         </Section>
 
-        <Section title="Mensagens de voz">
+        <Section title={t("Mensagens de voz")}>
           <TranscriptionSettings />
         </Section>
 
-        <Section title="Armazenamento">
+        <Section title={t("Armazenamento")}>
           <StorageSettings />
         </Section>
 
-        <Section title="Inicialização">
+        <Section title={t("Inicialização")}>
           <StartupSettings />
         </Section>
 
-        <Section title="Conta">
+        <Section title={t("Conta")}>
           <dl className="m-0 flex flex-col divide-y divide-border rounded-xl bg-surface-2 text-sm">
             <div className="flex items-center justify-between gap-4 px-3 py-2.5">
-              <dt className="text-muted">Conexão</dt>
+              <dt className="text-muted">{t("Conexão")}</dt>
               <dd className="m-0 inline-flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${toneClass[label.tone]}`} aria-hidden />
                 {label.text}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 px-3 py-2.5">
-              <dt className="text-muted">Banco local</dt>
+              <dt className="text-muted">{t("Banco local")}</dt>
               <dd className="m-0 inline-flex items-center gap-1.5">
                 <Icon name="lock" size={15} />
-                Cifrado (SQLCipher {status.db_cipher_version})
+                {t("Cifrado (SQLCipher")} {status.db_cipher_version})
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 px-3 py-2.5">
-              <dt className="text-muted">Nome no celular</dt>
+              <dt className="text-muted">{t("Nome no celular")}</dt>
               <dd className="m-0">{status.device_name}</dd>
             </div>
             <div className="flex items-center justify-between gap-4 px-3 py-2.5">
-              <dt className="text-muted">Versão</dt>
+              <dt className="text-muted">{t("Versão")}</dt>
               <dd className="m-0">{status.version}</dd>
             </div>
           </dl>
           <LogoutButton />
         </Section>
 
-        <Section title="Sobre">
+        <Section title={t("Sobre")}>
           <AboutSettings version={status.version} />
         </Section>
       </div>
@@ -286,7 +287,7 @@ export function Settings({
 export function AppearancePicker({ value, onChange }: { value: Appearance; onChange: (a: Appearance) => void }) {
   return (
     <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Paleta">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("Paleta")}>
               {PALETTES.map((p) => {
                 const on = value.palette === p.id;
                 return (
@@ -310,7 +311,7 @@ export function AppearancePicker({ value, onChange }: { value: Appearance; onCha
                 );
               })}
             </div>
-            <div className="flex rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label="Tema">
+            <div className="flex rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label={t("Tema")}>
               {THEMES.map((t) => {
                 const on = value.theme === t.id;
                 return (

@@ -7,6 +7,7 @@ import { formatChatTime } from "../../lib/format";
 import { splitPeople } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
+import { t } from "../../lib/i18n";
 
 export type StatusTarget = { kind: "me" } | { kind: "person"; jid: string } | { kind: "compose"; mode: "text" | "media" } | { kind: "channel"; jid: string };
 
@@ -71,7 +72,7 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
         <div className="truncate text-[15px] font-medium">{p.name}</div>
         <div className="text-xs text-muted">
           {formatChatTime(p.last_ms)}
-          {p.items.length > 1 ? ` · ${p.items.length} atualizações` : ""}
+          {p.items.length > 1 ? t(" · {0} atualizações", { 0: p.items.length }) : ""}
         </div>
       </div>
     </button>
@@ -83,45 +84,45 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
   return (
     <div className="flex h-full flex-col">
       <header className="px-4 pb-2 pt-5">
-        <h1 className="m-0 text-xl font-semibold">Status</h1>
+        <h1 className="m-0 text-xl font-semibold">{t("Status")}</h1>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         {error && <p className="px-3 text-sm text-danger">{error}</p>}
         <div className={`flex items-center gap-3 rounded-xl px-2.5 py-2 ${selected?.kind === "me" ? "bg-surface-2" : ""}`}>
           <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => (mine.length ? onOpen({ kind: "me" }) : onOpen({ kind: "compose", mode: "text" }))}>
-            <Ring id="me" name="Você" unseen={false} mine />
+            <Ring id="me" name={t("Você")} unseen={false} mine />
             <div className="min-w-0">
-              <div className="text-[15px] font-medium">Meu status</div>
-              <div className="text-xs text-muted">{mine.length ? `${mine.length} ${mine.length === 1 ? "atualização" : "atualizações"} · ${formatChatTime(mine[mine.length - 1]!.message.ts_ms)}` : "Clique para publicar"}</div>
+              <div className="text-[15px] font-medium">{t("Meu status")}</div>
+              <div className="text-xs text-muted">{mine.length ? `${mine.length} ${mine.length === 1 ? "atualização" : "atualizações"} · ${formatChatTime(mine[mine.length - 1]!.message.ts_ms)}` : t("Clique para publicar")}</div>
             </div>
           </button>
-          <button type="button" aria-label="Status de texto" title="Status de texto" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => onOpen({ kind: "compose", mode: "text" })}>
+          <button type="button" aria-label={t("Status de texto")} title={t("Status de texto")} className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => onOpen({ kind: "compose", mode: "text" })}>
             <Icon name="edit" size={18} />
           </button>
-          <button type="button" aria-label="Foto ou vídeo" title="Foto ou vídeo" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => onOpen({ kind: "compose", mode: "media" })}>
+          <button type="button" aria-label={t("Foto ou vídeo")} title={t("Foto ou vídeo")} className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => onOpen({ kind: "compose", mode: "media" })}>
             <Icon name="attach" size={18} />
           </button>
         </div>
-        {data && data.people.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">Nenhum status nas últimas 24 horas.</p>}
+        {data && data.people.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">{t("Nenhum status nas últimas 24 horas.")}</p>}
         {parts.recent.length > 0 && head("Recentes")}
         {parts.recent.map(row)}
         {parts.viewed.length > 0 && head("Vistos")}
         {parts.viewed.map(row)}
         {parts.muted.length > 0 && (
           <button type="button" className="mt-3 flex w-full items-center justify-between px-3 py-1 text-xs font-medium uppercase tracking-wide text-muted hover:text-text" onClick={() => setShowMuted((v) => !v)} aria-expanded={showMuted}>
-            Silenciados ({parts.muted.length})
+            {t("Silenciados (")}{parts.muted.length})
             <Icon name="back" size={14} className={showMuted ? "rotate-90" : "-rotate-90"} />
           </button>
         )}
         {showMuted && parts.muted.map(row)}
 
         <div className="mt-5 flex items-center justify-between px-3 pb-1">
-          <h2 className="m-0 text-xs font-medium uppercase tracking-wide text-muted">Canais</h2>
-          <button type="button" aria-label="Seguir canal pelo link" title="Seguir canal pelo link" className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => setFollowing(true)}>
+          <h2 className="m-0 text-xs font-medium uppercase tracking-wide text-muted">{t("Canais")}</h2>
+          <button type="button" aria-label={t("Seguir canal pelo link")} title={t("Seguir canal pelo link")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => setFollowing(true)}>
             <Icon name="plus" size={18} />
           </button>
         </div>
-        {channels.length === 0 && <p className="px-3 py-2 text-xs text-muted">Você não segue nenhum canal. Siga pelo link de um canal.</p>}
+        {channels.length === 0 && <p className="px-3 py-2 text-xs text-muted">{t("Você não segue nenhum canal. Siga pelo link de um canal.")}</p>}
         {channels.map((ch) => {
           const sel = selected?.kind === "channel" && selected.jid === ch.jid;
           return (
@@ -138,7 +139,7 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
                   {ch.last_ms != null && <span className={`shrink-0 text-xs ${ch.unread > 0 ? "text-accent" : "text-muted"}`}>{formatChatTime(ch.last_ms)}</span>}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{ch.last_preview ?? "Canal"}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{ch.last_preview ?? t("Canal")}</span>
                   {ch.unread > 0 && !ch.muted && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-on-accent">{ch.unread}</span>}
                 </div>
               </div>
@@ -159,7 +160,7 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
       <p className="m-0 flex items-start gap-2 border-t border-border px-4 py-3 text-xs text-muted">
         <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
         <span>
-          Quem vê seus status: {privacy ?? "ainda não sincronizado"}. Para mudar, use o celular (Status → Privacidade).
+          {t("Quem vê seus status:")} {privacy ?? t("ainda não sincronizado")}{t(". Para mudar, use o celular (Status → Privacidade).")}
         </span>
       </p>
     </div>

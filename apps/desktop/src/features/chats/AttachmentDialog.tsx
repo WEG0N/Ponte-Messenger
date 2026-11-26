@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
+import { t } from "../../lib/i18n";
 
 type Meta = { thumbnail: string | null; width: number | null; height: number | null; duration: number | null };
 
@@ -117,11 +118,11 @@ export function AttachmentDialog({
   }
 
   return (
-    <div role="dialog" aria-label="Enviar arquivos" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+    <div role="dialog" aria-label={t("Enviar arquivos")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
       <div className="flex max-h-full w-full max-w-xl flex-col gap-4 rounded-2xl bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="m-0 text-lg font-semibold">{items.length > 1 ? `Enviar ${items.length} arquivos` : "Enviar arquivo"}</h2>
-          <button type="button" aria-label="Cancelar" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2" onClick={cancel} disabled={busy}>
+          <h2 className="m-0 text-lg font-semibold">{items.length > 1 ? t("Enviar {0} arquivos", { 0: items.length }) : t("Enviar arquivo")}</h2>
+          <button type="button" aria-label={t("Cancelar")} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2" onClick={cancel} disabled={busy}>
             <Icon name="close" size={18} />
           </button>
         </div>
@@ -162,8 +163,8 @@ export function AttachmentDialog({
           <input
             type="text"
             autoFocus
-            placeholder="Legenda (opcional)"
-            aria-label="Legenda"
+            placeholder={t("Legenda (opcional)")}
+            aria-label={t("Legenda")}
             className="flex-1 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm outline-none focus:border-accent"
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
@@ -171,7 +172,7 @@ export function AttachmentDialog({
           />
           <button
             type="button"
-            aria-label="Enviar"
+            aria-label={t("Enviar")}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong disabled:opacity-50"
             disabled={busy}
             onClick={() => void send()}

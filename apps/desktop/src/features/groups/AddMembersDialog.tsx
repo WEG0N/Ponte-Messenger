@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { commands, type ContactView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
+import { t } from "../../lib/i18n";
 
 export const ADD_MAX = 20;
 
@@ -85,7 +86,7 @@ export function AddMembersDialog({
           <h2 className="m-0 text-lg font-semibold">{title}</h2>
           <button
             type="button"
-            aria-label="Fechar"
+            aria-label={t("Fechar")}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2"
             onClick={onClose}
           >
@@ -98,7 +99,7 @@ export function AddMembersDialog({
           <input
             autoFocus={!header}
             type="search"
-            placeholder="Pesquisar nome ou número"
+            placeholder={t("Pesquisar nome ou número")}
             className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -107,7 +108,7 @@ export function AddMembersDialog({
         <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
           {list.length === 0 && (
             <li className="px-2 py-6 text-center text-sm text-muted">
-              Nenhum contato para adicionar.
+              {t("Nenhum contato para adicionar.")}
             </li>
           )}
           {list.map((c) => {
@@ -142,7 +143,7 @@ export function AddMembersDialog({
         )}
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted">
-            {picked.length}/{ADD_MAX} selecionados
+            {picked.length}/{ADD_MAX} {t("selecionados")}
           </span>
           <button
             type="button"

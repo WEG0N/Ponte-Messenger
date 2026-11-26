@@ -1,6 +1,7 @@
 // Vídeo da chamada (J03): o quadro mais recente (JPEG gerado no núcleo) é buscado de novo assim que o anterior
 // carrega, a ~15 qps. Sem quadro ainda (câmera ligando, vídeo do outro lado não chegou), tenta de novo em instantes.
 import { useEffect, useRef, useState } from "react";
+import { t } from "../../lib/i18n";
 
 const FRAME_MS = 66;
 
@@ -36,7 +37,7 @@ export function VideoFeed({ which, mirror = false, label, className = "" }: { wh
       {src && (
         <img
           src={src}
-          alt={label ?? (which === "local" ? "Seu vídeo" : "Vídeo recebido")}
+          alt={label ?? (which === "local" ? t("Seu vídeo") : t("Vídeo recebido"))}
           className={`h-full w-full object-cover ${mirror ? "-scale-x-100" : ""} ${has ? "" : "opacity-0"}`}
           onLoad={() => {
             setHas(true);
@@ -47,7 +48,7 @@ export function VideoFeed({ which, mirror = false, label, className = "" }: { wh
       )}
       {!has && (
         <div className="absolute inset-0 flex items-center justify-center text-xs text-white/60">
-          {which === "local" ? "Ligando o vídeo…" : "Aguardando o vídeo…"}
+          {which === "local" ? t("Ligando o vídeo…") : t("Aguardando o vídeo…")}
         </div>
       )}
     </div>

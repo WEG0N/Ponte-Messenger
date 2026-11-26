@@ -15,6 +15,7 @@ import { formatDayLabel } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "./AddMembersDialog";
+import { t } from "../../lib/i18n";
 
 type Confirm = {
   title: string;
@@ -93,8 +94,8 @@ function Editable({
         {canEdit && (
           <button
             type="button"
-            aria-label="Editar"
-            title="Editar"
+            aria-label={t("Editar")}
+            title={t("Editar")}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
             onClick={() => setEditing(true)}
           >
@@ -139,7 +140,7 @@ function Editable({
               setEditing(false);
             }}
           >
-            Cancelar
+            {t("Cancelar")}
           </button>
           <button
             type="button"
@@ -147,7 +148,7 @@ function Editable({
             disabled={busy}
             onClick={() => void save()}
           >
-            Salvar
+            {t("Salvar")}
           </button>
         </div>
       </div>
@@ -169,18 +170,18 @@ function Requests({ jid, busy, act }: { jid: string; busy: boolean; act: (a: Gro
   if (!list) return null;
   return (
     <div className="border-t-8 border-surface-2 py-3">
-      <div className="px-5 pb-1 text-xs font-medium text-muted">Pedidos para entrar · {list.length}</div>
-      {list.length === 0 && <p className="m-0 px-5 py-1 text-sm text-muted">Nenhum pedido pendente.</p>}
+      <div className="px-5 pb-1 text-xs font-medium text-muted">{t("Pedidos para entrar ·")} {list.length}</div>
+      {list.length === 0 && <p className="m-0 px-5 py-1 text-sm text-muted">{t("Nenhum pedido pendente.")}</p>}
       <ul className="m-0 list-none p-0">
         {list.map((r) => (
           <li key={r.jid} className="flex items-center gap-3 px-5 py-2">
             <Avatar id={r.jid} name={r.name} size={36} />
             <span className="min-w-0 flex-1 truncate text-sm">{r.name}</span>
             <button type="button" disabled={busy} className="rounded-lg px-2 py-1 text-xs text-danger hover:bg-surface-2" onClick={() => void act({ kind: "reject", member: r.jid }).then(load, () => {})}>
-              Recusar
+              {t("Recusar")}
             </button>
             <button type="button" disabled={busy} className="rounded-lg bg-accent px-2 py-1 text-xs font-medium text-on-accent" onClick={() => void act({ kind: "approve", member: r.jid }).then(load, () => {})}>
-              Aprovar
+              {t("Aprovar")}
             </button>
           </li>
         ))}
@@ -251,7 +252,7 @@ export function GroupPanel({
       setLink(await commands.groupInviteLink(jid, reset));
       if (reset)
         setNotice(
-          "Link anterior revogado: quem tiver o antigo não consegue mais entrar.",
+          t("Link anterior revogado: quem tiver o antigo não consegue mais entrar."),
         );
     } catch (e) {
       setError(String(e));
@@ -298,7 +299,7 @@ export function GroupPanel({
                 onOpenChat(m.jid);
               }}
             >
-              <Icon name="chats" size={16} /> Conversar com {m.name}
+              <Icon name="chats" size={16} /> {t("Conversar com")} {m.name}
             </button>
             {canManage && m.role === "member" && (
               <button
@@ -311,7 +312,7 @@ export function GroupPanel({
                   void act({ kind: "promote", member: m.jid }).catch(() => {});
                 }}
               >
-                <Icon name="star" size={16} /> Promover a admin do grupo
+                <Icon name="star" size={16} /> {t("Promover a admin do grupo")}
               </button>
             )}
             {canManage && m.role === "admin" && (
@@ -325,7 +326,7 @@ export function GroupPanel({
                   void act({ kind: "demote", member: m.jid }).catch(() => {});
                 }}
               >
-                <Icon name="ban" size={16} /> Remover como admin
+                <Icon name="ban" size={16} /> {t("Remover como admin")}
               </button>
             )}
             {canManage && m.role !== "super_admin" && (
@@ -337,9 +338,9 @@ export function GroupPanel({
                 onClick={() => {
                   setMenuFor(null);
                   setConfirm({
-                    title: `Remover ${m.name}?`,
-                    text: "A pessoa sai do grupo e não recebe mais as mensagens.",
-                    label: "Remover",
+                    title: t("Remover {0}?", { 0: m.name }),
+                    text: t("A pessoa sai do grupo e não recebe mais as mensagens."),
+                    label: t("Remover"),
                     run: () =>
                       void act({ kind: "remove", member: m.jid }).catch(
                         () => {},
@@ -347,7 +348,7 @@ export function GroupPanel({
                   });
                 }}
               >
-                <Icon name="trash" size={16} /> Remover do grupo
+                <Icon name="trash" size={16} /> {t("Remover do grupo")}
               </button>
             )}
           </div>
@@ -360,19 +361,19 @@ export function GroupPanel({
 
   return (
     <aside
-      aria-label="Dados do grupo"
+      aria-label={t("Dados do grupo")}
       className="flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-surface"
     >
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
         <button
           type="button"
-          aria-label="Fechar"
+          aria-label={t("Fechar")}
           className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2"
           onClick={onClose}
         >
           <Icon name="close" size={18} />
         </button>
-        <h2 className="m-0 text-base font-semibold">Dados do grupo</h2>
+        <h2 className="m-0 text-base font-semibold">{t("Dados do grupo")}</h2>
       </header>
       <div
         className="flex-1 overflow-y-auto"
@@ -380,7 +381,7 @@ export function GroupPanel({
       >
         {!group ? (
           <p className="px-6 py-10 text-center text-sm text-muted">
-            Os dados do grupo aparecem quando houver conexão.
+            {t("Os dados do grupo aparecem quando houver conexão.")}
           </p>
         ) : (
           <>
@@ -389,7 +390,7 @@ export function GroupPanel({
               <div className="w-full text-xl font-medium">
                 <Editable
                   value={group.subject ?? title}
-                  placeholder="Nome do grupo"
+                  placeholder={t("Nome do grupo")}
                   max={100}
                   canEdit={group.can_edit_info}
                   onSave={async (v) =>
@@ -398,21 +399,21 @@ export function GroupPanel({
                 />
               </div>
               <p className="m-0 text-sm text-muted">
-                Grupo · {group.members.length}{" "}
+                {t("Grupo ·")} {group.members.length}{" "}
                 {group.members.length === 1 ? "participante" : "participantes"}
               </p>
             </div>
 
             <div className={`${section} px-5 text-sm`}>
               <div className="mb-1 text-xs font-medium text-muted">
-                Descrição
+                {t("Descrição")}
               </div>
               <Editable
                 value={group.description ?? ""}
                 placeholder={
                   group.can_edit_info
-                    ? "Adicione uma descrição ao grupo"
-                    : "Sem descrição"
+                    ? t("Adicione uma descrição ao grupo")
+                    : t("Sem descrição")
                 }
                 max={2048}
                 multiline
@@ -426,8 +427,8 @@ export function GroupPanel({
               />
               {group.created_ms != null && (
                 <p className="m-0 mt-2 text-xs text-muted">
-                  Criado{" "}
-                  {group.creator_name ? `por ${group.creator_name} ` : ""}em{" "}
+                  {t("Criado")}{" "}
+                  {group.creator_name ? t("por {0} ", { 0: group.creator_name }) : ""}{t("em")}{" "}
                   {formatDayLabel(group.created_ms).toLowerCase()}
                 </p>
               )}
@@ -436,11 +437,11 @@ export function GroupPanel({
             {group.i_am_admin && (
               <div className={section}>
                 <div className="px-5 pb-1 text-xs font-medium text-muted">
-                  Configurações do grupo (só administradores)
+                  {t("Configurações do grupo (só administradores)")}
                 </div>
                 <Toggle
-                  label="Só administradores editam os dados"
-                  hint="Nome, foto e descrição do grupo"
+                  label={t("Só administradores editam os dados")}
+                  hint={t("Nome, foto e descrição do grupo")}
                   on={group.locked}
                   disabled={busy}
                   onChange={(on) =>
@@ -448,8 +449,8 @@ export function GroupPanel({
                   }
                 />
                 <Toggle
-                  label="Só administradores enviam mensagens"
-                  hint="Os demais só leem"
+                  label={t("Só administradores enviam mensagens")}
+                  hint={t("Os demais só leem")}
                   on={group.announce}
                   disabled={busy}
                   onChange={(on) =>
@@ -457,8 +458,8 @@ export function GroupPanel({
                   }
                 />
                 <Toggle
-                  label="Aprovar novos participantes"
-                  hint="Quem entrar pelo link precisa da aprovação de um admin"
+                  label={t("Aprovar novos participantes")}
+                  hint={t("Quem entrar pelo link precisa da aprovação de um admin")}
                   on={group.approval}
                   disabled={busy}
                   onChange={(on) =>
@@ -473,7 +474,7 @@ export function GroupPanel({
             {group.i_am_admin && (
               <div className={`${section} px-5 text-sm`}>
                 <div className="mb-2 text-xs font-medium text-muted">
-                  Convidar por link
+                  {t("Convidar por link")}
                 </div>
                 {link ? (
                   <div className="flex flex-col gap-2">
@@ -490,7 +491,7 @@ export function GroupPanel({
                             .then(() => setNotice("Link copiado."))
                         }
                       >
-                        <Icon name="copy" size={16} /> Copiar link
+                        <Icon name="copy" size={16} /> {t("Copiar link")}
                       </button>
                       <button
                         type="button"
@@ -498,14 +499,14 @@ export function GroupPanel({
                         className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-danger hover:bg-surface-2"
                         onClick={() =>
                           setConfirm({
-                            title: "Revogar link?",
-                            text: "O link atual deixa de funcionar e um novo é gerado.",
-                            label: "Revogar",
+                            title: t("Revogar link?"),
+                            text: t("O link atual deixa de funcionar e um novo é gerado."),
+                            label: t("Revogar"),
                             run: () => void inviteLink(true),
                           })
                         }
                       >
-                        <Icon name="refresh" size={16} /> Revogar link
+                        <Icon name="refresh" size={16} /> {t("Revogar link")}
                       </button>
                     </div>
                   </div>
@@ -516,7 +517,7 @@ export function GroupPanel({
                     className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-accent hover:bg-surface-2"
                     onClick={() => void inviteLink(false)}
                   >
-                    <Icon name="attach" size={16} /> Mostrar link de convite
+                    <Icon name="attach" size={16} /> {t("Mostrar link de convite")}
                   </button>
                 )}
               </div>
@@ -536,7 +537,7 @@ export function GroupPanel({
                   <Icon name="search" size={16} />
                   <input
                     type="search"
-                    placeholder="Pesquisar participantes"
+                    placeholder={t("Pesquisar participantes")}
                     className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -552,7 +553,7 @@ export function GroupPanel({
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent">
                     <Icon name="plus" size={20} />
                   </span>
-                  Adicionar participantes
+                  {t("Adicionar participantes")}
                 </button>
               )}
               <ul className="m-0 list-none p-0">{members.map(member)}</ul>
@@ -565,14 +566,14 @@ export function GroupPanel({
                   className="flex w-full items-center gap-3 px-5 py-2.5 text-left text-danger hover:bg-surface-2"
                   onClick={() =>
                     setConfirm({
-                      title: "Sair do grupo?",
-                      text: "Você deixa de receber as mensagens. A conversa continua na lista até você apagá-la.",
-                      label: "Sair",
+                      title: t("Sair do grupo?"),
+                      text: t("Você deixa de receber as mensagens. A conversa continua na lista até você apagá-la."),
+                      label: t("Sair"),
                       run: () => void act({ kind: "leave" }).catch(() => {}),
                     })
                   }
                 >
-                  <Icon name="logout" size={18} /> Sair do grupo
+                  <Icon name="logout" size={18} /> {t("Sair do grupo")}
                 </button>
               </div>
             )}
@@ -605,7 +606,7 @@ export function GroupPanel({
                 className="rounded-lg px-3 py-1.5 hover:bg-surface-2"
                 onClick={() => setConfirm(null)}
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button
                 type="button"

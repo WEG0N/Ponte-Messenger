@@ -7,6 +7,7 @@ import { Icon } from "../../ui/Icon";
 import type { StatusTarget } from "./StatusList";
 import { StatusComposer } from "./StatusComposer";
 import { StatusViewer } from "./StatusViewer";
+import { t } from "../../lib/i18n";
 
 export function StatusMain({ target, onTarget }: { target: StatusTarget | null; onTarget: (t: StatusTarget | null) => void }) {
   const [data, setData] = useState<StatusOverview | null>(null);
@@ -40,7 +41,7 @@ export function StatusMain({ target, onTarget }: { target: StatusTarget | null; 
   if (target && data) {
     if (target.kind === "me") {
       if (data.mine.length === 0) return <Empty />;
-      return <StatusViewer key="me" jid="me" name="Você" items={data.mine} mine onClose={() => onTarget(null)} onDone={() => onTarget(null)} />;
+      return <StatusViewer key="me" jid="me" name={t("Você")} items={data.mine} mine onClose={() => onTarget(null)} onDone={() => onTarget(null)} />;
     }
     const p = data.people.find((x) => x.jid === target.jid);
     if (!p) return <Empty />;
@@ -69,8 +70,8 @@ function Empty() {
       <span className="flex h-16 w-16 items-center justify-center rounded-full bg-surface-2">
         <Icon name="status" size={30} />
       </span>
-      <p className="m-0 max-w-sm text-sm">Escolha um contato para ver as atualizações de status, ou publique o seu.</p>
-      <p className="m-0 text-xs">Os status somem depois de 24 horas.</p>
+      <p className="m-0 max-w-sm text-sm">{t("Escolha um contato para ver as atualizações de status, ou publique o seu.")}</p>
+      <p className="m-0 text-xs">{t("Os status somem depois de 24 horas.")}</p>
     </div>
   );
 }

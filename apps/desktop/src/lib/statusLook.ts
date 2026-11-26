@@ -1,16 +1,17 @@
 // Status (Fase 9): cores, fontes, duração de cada status e separação da lista. Sem IO (testado em statusLook.test.ts).
 import type { StatusItem, StatusOverview, StatusPerson } from "./ipc/bindings";
+import { t } from "./i18n";
 
 /** Cores de fundo para status de texto (0xRRGGBB; o núcleo põe a opacidade). Tons próprios do Ponte. */
 export const STATUS_COLORS = [0x2f7d4f, 0x4a7347, 0x0e8461, 0x2e5e8c, 0x5b4b8a, 0x9a4a6b, 0xb5651d, 0x3d4a52];
 
 /** Fontes do status de texto (índice enviado ao WhatsApp). */
 export const STATUS_FONTS: { label: string; css: string }[] = [
-  { label: "Padrão", css: "inherit" },
-  { label: "Serifa", css: "Georgia, 'Times New Roman', serif" },
-  { label: "Manuscrita", css: "'Segoe Script', 'Segoe Print', cursive" },
-  { label: "Máquina", css: "Consolas, 'Courier New', monospace" },
-  { label: "Destaque", css: "Impact, 'Arial Black', sans-serif" },
+  { label: t("Padrão"), css: "inherit" },
+  { label: t("Serifa"), css: "Georgia, 'Times New Roman', serif" },
+  { label: t("Manuscrita"), css: "'Segoe Script', 'Segoe Print', cursive" },
+  { label: t("Máquina"), css: "Consolas, 'Courier New', monospace" },
+  { label: t("Destaque"), css: "Impact, 'Arial Black', sans-serif" },
 ];
 
 /** 0xAARRGGBB (ou 0xRRGGBB) → cor CSS opaca. */

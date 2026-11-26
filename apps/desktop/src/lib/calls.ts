@@ -1,12 +1,13 @@
 // Chamadas (Fase 10): textos de estado, resultado e duração. Sem IO (testado em calls.test.ts).
 import type { ActiveCall, CallEndReason, CallParticipant, CallView } from "./ipc/bindings";
+import { t } from "./i18n";
 
 const END: Record<CallEndReason, string> = {
-  hangup: "Chamada encerrada",
-  declined: "Chamada recusada",
-  no_answer: "Sem resposta",
-  elsewhere: "Atendida em outro aparelho",
-  failed: "A chamada caiu",
+  hangup: t("Chamada encerrada"),
+  declined: t("Chamada recusada"),
+  no_answer: t("Sem resposta"),
+  elsewhere: t("Atendida em outro aparelho"),
+  failed: t("A chamada caiu"),
 };
 
 /** "1:05", "12:30", "1:02:03". */
@@ -22,13 +23,13 @@ export function formatDuration(secs: number): string {
 export function phaseLabel(c: ActiveCall, now: number): string {
   switch (c.phase.kind) {
     case "ringing":
-      if (c.from_me) return "Chamando…";
-      if (c.group) return "Chamada de voz em grupo recebida";
-      return c.video ? "Chamada de vídeo recebida" : "Chamada de voz recebida";
+      if (c.from_me) return t("Chamando…");
+      if (c.group) return t("Chamada de voz em grupo recebida");
+      return c.video ? t("Chamada de vídeo recebida") : t("Chamada de voz recebida");
     case "connecting":
-      return c.awaiting_admission ? "Aguardando aprovação…" : "Conectando…";
+      return c.awaiting_admission ? t("Aguardando aprovação…") : t("Conectando…");
     case "live":
-      return c.live_since != null ? formatDuration((now - c.live_since) / 1000) : "Em chamada";
+      return c.live_since != null ? formatDuration((now - c.live_since) / 1000) : t("Em chamada");
     case "ended":
       return END[c.phase.reason];
   }
@@ -38,7 +39,7 @@ export function phaseLabel(c: ActiveCall, now: number): string {
 export function participantLabel(p: CallParticipant): string {
   switch (p.state) {
     case "connected":
-      return "na chamada";
+      return t("na chamada");
     case "ringing":
     case "":
       return "tocando";
@@ -74,14 +75,14 @@ export function isGroupCall(c: ActiveCall): boolean {
 export function outcomeLabel(c: CallView): { text: string; missed: boolean } {
   switch (c.outcome) {
     case "missed":
-      return { text: "Perdida", missed: true };
+      return { text: t("Perdida"), missed: true };
     case "declined":
-      return { text: c.from_me ? "Recusada pelo contato" : "Recusada", missed: !c.from_me };
+      return { text: c.from_me ? t("Recusada pelo contato") : t("Recusada"), missed: !c.from_me };
     case "no_answer":
-      return { text: "Sem resposta", missed: false };
+      return { text: t("Sem resposta"), missed: false };
     case "failed":
-      return { text: "Não completada", missed: false };
+      return { text: t("Não completada"), missed: false };
     case "answered":
-      return { text: c.duration_secs > 0 ? formatDuration(c.duration_secs) : c.from_me ? "Feita" : "Recebida", missed: false };
+      return { text: c.duration_secs > 0 ? formatDuration(c.duration_secs) : c.from_me ? t("Feita") : t("Recebida"), missed: false };
   }
 }

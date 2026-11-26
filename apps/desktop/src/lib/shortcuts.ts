@@ -1,6 +1,7 @@
 // Atalhos de teclado (L08): a lista que a interface mostra e a regra que transforma uma tecla em ação. Sem IO
 // (testado em shortcuts.test.ts). Seguem os atalhos do WhatsApp para Windows onde eles existem; os demais são do
 // Ponte. A conferência contra o app oficial fica para a Fase 15.
+import { t } from "./i18n";
 
 export type Action =
   | "pane-chats"
@@ -32,26 +33,26 @@ const ctrl = (k: string, shift = false) => (e: KeyLike) =>
   e.ctrlKey && !e.altKey && e.shiftKey === shift && e.key.toLowerCase() === k.toLowerCase();
 
 export const SHORTCUTS: Def[] = [
-  { action: "search", keys: "Ctrl+F", label: "Pesquisar conversas", match: ctrl("f") },
-  { action: "new-chat", keys: "Ctrl+N", label: "Nova conversa", match: ctrl("n") },
-  { action: "next-chat", keys: "Ctrl+Tab", label: "Próxima conversa", match: (e) => e.ctrlKey && !e.shiftKey && e.key === "Tab" },
-  { action: "prev-chat", keys: "Ctrl+Shift+Tab", label: "Conversa anterior", match: (e) => e.ctrlKey && e.shiftKey && e.key === "Tab" },
-  { action: "archive", keys: "Ctrl+E", label: "Arquivar ou desarquivar a conversa", match: ctrl("e") },
-  { action: "mark-unread", keys: "Ctrl+Shift+U", label: "Marcar como não lida ou lida", match: ctrl("u", true) },
-  { action: "mute", keys: "Ctrl+Shift+M", label: "Silenciar ou reativar a conversa", match: ctrl("m", true) },
-  { action: "pin", keys: "Ctrl+Shift+P", label: "Fixar ou desafixar a conversa", match: ctrl("p", true) },
-  { action: "close-chat", keys: "Ctrl+W", label: "Fechar a conversa", match: ctrl("w") },
-  { action: "pane-chats", keys: "Ctrl+1", label: "Conversas", match: ctrl("1") },
-  { action: "pane-status", keys: "Ctrl+2", label: "Status", match: ctrl("2") },
-  { action: "pane-calls", keys: "Ctrl+3", label: "Chamadas", match: ctrl("3") },
-  { action: "pane-communities", keys: "Ctrl+4", label: "Comunidades", match: ctrl("4") },
-  { action: "pane-contacts", keys: "Ctrl+5", label: "Contatos", match: ctrl("5") },
-  { action: "settings", keys: "Ctrl+,", label: "Configurações", match: ctrl(",") },
-  { action: "zoom-in", keys: "Ctrl+=", label: "Aumentar a interface", match: (e) => e.ctrlKey && !e.altKey && (e.key === "=" || e.key === "+") },
-  { action: "zoom-out", keys: "Ctrl+-", label: "Diminuir a interface", match: (e) => e.ctrlKey && !e.altKey && e.key === "-" },
-  { action: "zoom-reset", keys: "Ctrl+0", label: "Tamanho normal", match: ctrl("0") },
-  { action: "lock", keys: "Ctrl+L", label: "Bloquear o app (com o bloqueio ligado)", match: ctrl("l") },
-  { action: "help", keys: "Ctrl+/", label: "Ver os atalhos", match: (e) => e.ctrlKey && (e.key === "/" || e.key === ";") },
+  { action: "search", keys: "Ctrl+F", label: t("Pesquisar conversas"), match: ctrl("f") },
+  { action: "new-chat", keys: "Ctrl+N", label: t("Nova conversa"), match: ctrl("n") },
+  { action: "next-chat", keys: "Ctrl+Tab", label: t("Próxima conversa"), match: (e) => e.ctrlKey && !e.shiftKey && e.key === "Tab" },
+  { action: "prev-chat", keys: "Ctrl+Shift+Tab", label: t("Conversa anterior"), match: (e) => e.ctrlKey && e.shiftKey && e.key === "Tab" },
+  { action: "archive", keys: "Ctrl+E", label: t("Arquivar ou desarquivar a conversa"), match: ctrl("e") },
+  { action: "mark-unread", keys: "Ctrl+Shift+U", label: t("Marcar como não lida ou lida"), match: ctrl("u", true) },
+  { action: "mute", keys: "Ctrl+Shift+M", label: t("Silenciar ou reativar a conversa"), match: ctrl("m", true) },
+  { action: "pin", keys: "Ctrl+Shift+P", label: t("Fixar ou desafixar a conversa"), match: ctrl("p", true) },
+  { action: "close-chat", keys: "Ctrl+W", label: t("Fechar a conversa"), match: ctrl("w") },
+  { action: "pane-chats", keys: "Ctrl+1", label: t("Conversas"), match: ctrl("1") },
+  { action: "pane-status", keys: "Ctrl+2", label: t("Status"), match: ctrl("2") },
+  { action: "pane-calls", keys: "Ctrl+3", label: t("Chamadas"), match: ctrl("3") },
+  { action: "pane-communities", keys: "Ctrl+4", label: t("Comunidades"), match: ctrl("4") },
+  { action: "pane-contacts", keys: "Ctrl+5", label: t("Contatos"), match: ctrl("5") },
+  { action: "settings", keys: "Ctrl+,", label: t("Configurações"), match: ctrl(",") },
+  { action: "zoom-in", keys: "Ctrl+=", label: t("Aumentar a interface"), match: (e) => e.ctrlKey && !e.altKey && (e.key === "=" || e.key === "+") },
+  { action: "zoom-out", keys: "Ctrl+-", label: t("Diminuir a interface"), match: (e) => e.ctrlKey && !e.altKey && e.key === "-" },
+  { action: "zoom-reset", keys: "Ctrl+0", label: t("Tamanho normal"), match: ctrl("0") },
+  { action: "lock", keys: "Ctrl+L", label: t("Bloquear o app (com o bloqueio ligado)"), match: ctrl("l") },
+  { action: "help", keys: "Ctrl+/", label: t("Ver os atalhos"), match: (e) => e.ctrlKey && (e.key === "/" || e.key === ";") },
 ];
 
 /** A ação da tecla, se houver. */

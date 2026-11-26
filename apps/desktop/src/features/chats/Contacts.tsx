@@ -4,6 +4,7 @@ import { Virtuoso } from "react-virtuoso";
 import { commands, events, type ContactView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
+import { t } from "../../lib/i18n";
 
 export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) {
   const [query, setQuery] = useState("");
@@ -26,13 +27,13 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-col gap-3 px-4 pb-3 pt-5">
-        <h1 className="m-0 text-xl font-semibold">Contatos</h1>
+        <h1 className="m-0 text-xl font-semibold">{t("Contatos")}</h1>
         <label className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-muted focus-within:ring-2 focus-within:ring-accent/40">
           <Icon name="search" size={17} />
           <input
             type="search"
-            placeholder="Nome ou número"
-            aria-label="Pesquisar contatos"
+            placeholder={t("Nome ou número")}
+            aria-label={t("Pesquisar contatos")}
             className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -42,7 +43,7 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
       {error && <p className="px-4 text-sm text-danger">{error}</p>}
       {list && list.length === 0 && (
         <p className="px-6 py-10 text-center text-sm text-muted">
-          {query ? "Nenhum contato encontrado." : "Os contatos do celular aparecem aqui depois da sincronização."}
+          {query ? t("Nenhum contato encontrado.") : t("Os contatos do celular aparecem aqui depois da sincronização.")}
         </p>
       )}
       {list && list.length > 0 && (
@@ -67,7 +68,7 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
                   type="button"
                   className="flex h-[60px] w-full items-center gap-3 rounded-xl px-2.5 hover:bg-surface-2"
                   onClick={() => onOpenChat(c.jid)}
-                  title={c.has_chat ? "Abrir conversa" : "Começar conversa"}
+                  title={c.has_chat ? t("Abrir conversa") : t("Começar conversa")}
                 >
                   {body}
                 </button>

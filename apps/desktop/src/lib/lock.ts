@@ -2,13 +2,14 @@
 // lock.test.ts).
 import { useEffect, useState } from "react";
 import { commands, events, type LockState } from "./ipc/bindings";
+import { t } from "./i18n";
 
 export const IDLE_OPTIONS = [
-  { min: 0, label: "Só ao fechar a janela" },
-  { min: 1, label: "Depois de 1 minuto sem uso" },
-  { min: 5, label: "Depois de 5 minutos sem uso" },
-  { min: 15, label: "Depois de 15 minutos sem uso" },
-  { min: 60, label: "Depois de 1 hora sem uso" },
+  { min: 0, label: t("Só ao fechar a janela") },
+  { min: 1, label: t("Depois de 1 minuto sem uso") },
+  { min: 5, label: t("Depois de 5 minutos sem uso") },
+  { min: 15, label: t("Depois de 15 minutos sem uso") },
+  { min: 60, label: t("Depois de 1 hora sem uso") },
 ] as const;
 
 /** Já passou do tempo sem uso? */

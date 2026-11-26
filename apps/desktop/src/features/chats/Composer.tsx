@@ -11,6 +11,7 @@ import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 import { sendsOnKey, usePreferences } from "../../lib/prefs";
+import { t } from "../../lib/i18n";
 
 const MAX_CHARS = 65_536;
 const TYPING_REPEAT_MS = 8_000;
@@ -109,7 +110,7 @@ export function Composer({
     } catch (e) {
       await c.stop().catch(() => {});
       void commands.voiceCancel().catch(() => {});
-      setError(String(e).includes("Permission") || String(e).includes("NotAllowed") ? "Sem acesso ao microfone. Permita o uso do microfone para gravar." : String(e));
+      setError(String(e).includes("Permission") || String(e).includes("NotAllowed") ? t("Sem acesso ao microfone. Permita o uso do microfone para gravar.") : String(e));
     }
   }
 
@@ -269,11 +270,11 @@ export function Composer({
           </span>
           <div className="min-w-0 flex-1 border-l-4 border-accent pl-2 text-[13px]">
             <div className="font-semibold text-accent">
-              {editing ? "Editando mensagem" : replyTo!.from_me ? "Respondendo a você" : `Respondendo a ${replyTo!.sender_name ?? "esta mensagem"}`}
+              {editing ? t("Editando mensagem") : replyTo!.from_me ? t("Respondendo a você") : t("Respondendo a {0}", { 0: replyTo!.sender_name ?? "esta mensagem" })}
             </div>
             <div className="truncate text-muted">{plainText((editing ?? replyTo)!.body ?? (editing ?? replyTo)!.placeholder ?? "Mensagem")}</div>
           </div>
-          <button type="button" aria-label="Cancelar" title="Cancelar (Esc)" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={onCancel}>
+          <button type="button" aria-label={t("Cancelar")} title={t("Cancelar (Esc)")} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={onCancel}>
             <Icon name="close" size={16} />
           </button>
         </div>
@@ -291,8 +292,8 @@ export function Composer({
         <div className="flex items-center gap-3 rounded-[22px] border border-border bg-surface py-1.5 pl-3 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)]" role="status" aria-live="polite">
           <button
             type="button"
-            aria-label="Descartar gravação"
-            title="Descartar"
+            aria-label={t("Descartar gravação")}
+            title={t("Descartar")}
             className="flex h-9 w-9 items-center justify-center rounded-full text-danger hover:bg-danger/10"
             onClick={() => void finishVoice(false)}
           >
@@ -305,8 +306,8 @@ export function Composer({
           </span>
           <button
             type="button"
-            aria-label="Enviar mensagem de voz"
-            title="Enviar"
+            aria-label={t("Enviar mensagem de voz")}
+            title={t("Enviar")}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong"
             onClick={() => void finishVoice(true)}
           >
@@ -316,7 +317,7 @@ export function Composer({
       ) : (
       <div className="relative flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
         {suggestions.length > 0 && (
-          <ul role="listbox" aria-label="Mencionar participante" className="absolute bottom-full left-0 z-30 mb-2 max-h-72 w-72 list-none overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
+          <ul role="listbox" aria-label={t("Mencionar participante")} className="absolute bottom-full left-0 z-30 mb-2 max-h-72 w-72 list-none overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
             {suggestions.map((m, i) => (
               <li key={m.jid}>
                 <button
@@ -340,8 +341,8 @@ export function Composer({
         {!editing && (
           <button
             type="button"
-            aria-label="Anexar arquivos"
-            title="Anexar arquivos (ou arraste para a conversa)"
+            aria-label={t("Anexar arquivos")}
+            title={t("Anexar arquivos (ou arraste para a conversa)")}
             className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50"
             disabled={preparing}
             onClick={() =>
@@ -359,9 +360,9 @@ export function Composer({
           rows={1}
           value={text}
           disabled={!loaded}
-          placeholder="Escreva uma mensagem"
+          placeholder={t("Escreva uma mensagem")}
           spellCheck={prefs.spellcheck}
-          aria-label="Mensagem"
+          aria-label={t("Mensagem")}
           className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:text-muted"
           onChange={(e) => {
             setText(e.target.value);
@@ -418,8 +419,8 @@ export function Composer({
         {!editing && !text.trim() ? (
           <button
             type="button"
-            aria-label="Gravar mensagem de voz"
-            title="Gravar mensagem de voz"
+            aria-label={t("Gravar mensagem de voz")}
+            title={t("Gravar mensagem de voz")}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-strong"
             onClick={() => void startVoice()}
           >
@@ -428,8 +429,8 @@ export function Composer({
         ) : (
         <button
           type="button"
-          aria-label={editing ? "Salvar edição" : "Enviar"}
-          title={`${editing ? "Salvar edição" : "Enviar"} (${prefs.enter_sends ? "Enter" : "Ctrl+Enter"})`}
+          aria-label={editing ? t("Salvar edição") : t("Enviar")}
+          title={`${editing ? t("Salvar edição") : t("Enviar")} (${prefs.enter_sends ? "Enter" : "Ctrl+Enter"})`}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted"
           disabled={!text.trim() || sending || tooLong}
           onClick={() => void send()}
@@ -439,7 +440,7 @@ export function Composer({
         )}
       </div>
       )}
-      {tooLong && <p className="m-0 mt-1 text-xs text-danger">Mensagem longa demais (máximo de 65 536 caracteres).</p>}
+      {tooLong && <p className="m-0 mt-1 text-xs text-danger">{t("Mensagem longa demais (máximo de 65 536 caracteres).")}</p>}
     </footer>
   );
 }

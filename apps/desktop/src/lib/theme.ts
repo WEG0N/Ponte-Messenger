@@ -2,13 +2,14 @@
 // junto quando o usuário troca o tema do sistema.
 import { useEffect, useState } from "react";
 import { commands, type Appearance } from "./ipc/bindings";
+import { t } from "./i18n";
 
 export const DEFAULT_APPEARANCE: Appearance = { palette: "salvia", theme: "system" };
 
 export const PALETTES: { id: Appearance["palette"]; label: string; swatch: [string, string, string] }[] = [
-  { id: "salvia", label: "Sálvia", swatch: ["#e4e9dc", "#4a7347", "#dae8d1"] },
-  { id: "floresta", label: "Floresta", swatch: ["#173a28", "#2f7d4f", "#e1efe6"] },
-  { id: "esmeralda", label: "Esmeralda", swatch: ["#0f1d18", "#0e8461", "#daf0e6"] },
+  { id: "salvia", label: t("Sálvia"), swatch: ["#e4e9dc", "#4a7347", "#dae8d1"] },
+  { id: "floresta", label: t("Floresta"), swatch: ["#173a28", "#2f7d4f", "#e1efe6"] },
+  { id: "esmeralda", label: t("Esmeralda"), swatch: ["#0f1d18", "#0e8461", "#daf0e6"] },
 ];
 
 export function resolvedTheme(theme: Appearance["theme"], systemDark: boolean): "light" | "dark" {

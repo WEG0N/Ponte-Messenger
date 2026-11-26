@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { commands, type CallLinkPreview } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
+import { t } from "../../lib/i18n";
 
 export function CallLinks() {
   const [made, setMade] = useState<string | null>(null);
@@ -27,12 +28,12 @@ export function CallLinks() {
   return (
     <div className="mx-2 mb-2 flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
       <div className="flex items-center gap-2">
-        <span className="flex-1 font-medium">Link de chamada</span>
+        <span className="flex-1 font-medium">{t("Link de chamada")}</span>
         <button type="button" disabled={busy} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs hover:bg-surface disabled:opacity-50" onClick={() => void run(commands.createCallLink(false), (u) => (setMade(u), setCopied(false)))}>
-          <Icon name="phone" size={14} /> Criar de voz
+          <Icon name="phone" size={14} /> {t("Criar de voz")}
         </button>
         <button type="button" disabled={busy} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs hover:bg-surface disabled:opacity-50" onClick={() => void run(commands.createCallLink(true), (u) => (setMade(u), setCopied(false)))}>
-          <Icon name="video" size={14} /> Criar de vídeo
+          <Icon name="video" size={14} /> {t("Criar de vídeo")}
         </button>
       </div>
       {made && (
@@ -48,10 +49,10 @@ export function CallLinks() {
                 .catch((e: unknown) => setError(String(e)))
             }
           >
-            <Icon name="copy" size={12} /> {copied ? "Copiado" : "Copiar"}
+            <Icon name="copy" size={12} /> {copied ? t("Copiado") : t("Copiar")}
           </button>
           <button type="button" disabled={busy} className="shrink-0 rounded bg-accent px-2 py-0.5 font-medium text-on-accent disabled:opacity-50" onClick={() => void run(commands.joinCallLink(made), () => {})}>
-            Entrar
+            {t("Entrar")}
           </button>
         </div>
       )}
@@ -68,19 +69,19 @@ export function CallLinks() {
             setLink(e.target.value);
             setPreview(null);
           }}
-          placeholder="Colar um link de chamada"
-          aria-label="Link de chamada para entrar"
+          placeholder={t("Colar um link de chamada")}
+          aria-label={t("Link de chamada para entrar")}
           className="min-w-0 flex-1 rounded-lg bg-surface px-2 py-1.5 text-sm outline-none ring-accent focus:ring-2"
         />
         <button type="submit" disabled={busy || !link.trim()} className="shrink-0 rounded-lg px-2 py-1.5 text-xs hover:bg-surface disabled:opacity-50">
-          Ver
+          {t("Ver")}
         </button>
       </form>
       {preview && (
         <div className="flex items-center gap-2 rounded-lg bg-surface px-2 py-1.5 text-xs">
           <span className="min-w-0 flex-1">
-            Chamada de {preview.video ? "vídeo" : "voz"} de <strong>{preview.creator_name}</strong>
-            {preview.waiting_room && !preview.is_admin ? " · com aprovação para entrar" : ""}
+            {t("Chamada de")} {preview.video ? t("vídeo") : "voz"} {t("de")} <strong>{preview.creator_name}</strong>
+            {preview.waiting_room && !preview.is_admin ? t(" · com aprovação para entrar") : ""}
           </span>
           <button
             type="button"
@@ -93,7 +94,7 @@ export function CallLinks() {
               })
             }
           >
-            Entrar
+            {t("Entrar")}
           </button>
         </div>
       )}

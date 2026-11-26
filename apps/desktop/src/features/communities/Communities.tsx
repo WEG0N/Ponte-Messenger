@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { commands, type CommunityDetail, type CommunityView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
+import { t } from "../../lib/i18n";
 
 export function CommunityList({ selected, onSelect }: { selected: string | null; onSelect: (jid: string) => void }) {
   const [list, setList] = useState<CommunityView[] | null>(null);
@@ -22,8 +23,8 @@ export function CommunityList({ selected, onSelect }: { selected: string | null;
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center justify-between px-4 pb-2 pt-5">
-        <h1 className="m-0 text-xl font-semibold">Comunidades</h1>
-        <button type="button" aria-label="Nova comunidade" title="Nova comunidade" className="flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-text" onClick={() => setCreating(true)}>
+        <h1 className="m-0 text-xl font-semibold">{t("Comunidades")}</h1>
+        <button type="button" aria-label={t("Nova comunidade")} title={t("Nova comunidade")} className="flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-text" onClick={() => setCreating(true)}>
           <Icon name="plus" size={20} />
         </button>
       </header>
@@ -32,11 +33,11 @@ export function CommunityList({ selected, onSelect }: { selected: string | null;
           <div className="px-3 py-2 text-sm">
             <p className="m-0 text-danger">{error}</p>
             <button type="button" className="mt-2 text-accent hover:underline" onClick={load}>
-              Tentar de novo
+              {t("Tentar de novo")}
             </button>
           </div>
         )}
-        {list?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">Você não participa de nenhuma comunidade.</p>}
+        {list?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">{t("Você não participa de nenhuma comunidade.")}</p>}
         {list?.map((c) => (
           <button
             key={c.jid}
@@ -47,7 +48,7 @@ export function CommunityList({ selected, onSelect }: { selected: string | null;
             <Avatar id={c.jid} name={c.name} size={46} group />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[15px] font-medium">{c.name}</div>
-              {c.size != null && <div className="text-xs text-muted">{c.size} membros</div>}
+              {c.size != null && <div className="text-xs text-muted">{c.size} {t("membros")}</div>}
             </div>
           </button>
         ))}
@@ -82,19 +83,19 @@ function CreateCommunityDialog({ onClose, onCreated }: { onClose: () => void; on
     }
   }
   return (
-    <div role="dialog" aria-label="Nova comunidade" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+    <div role="dialog" aria-label={t("Nova comunidade")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
       <div className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-surface p-5 text-sm shadow-2xl">
-        <h2 className="m-0 text-lg font-semibold">Nova comunidade</h2>
-        <p className="m-0 text-muted">Reúna grupos sobre um mesmo tema. A comunidade já vem com um grupo de avisos, em que só admins enviam.</p>
-        <input autoFocus maxLength={100} placeholder="Nome da comunidade" className="rounded-lg border border-border bg-surface-2 px-3 py-2 outline-none focus:border-accent" value={name} onChange={(e) => setName(e.target.value)} />
-        <textarea rows={3} maxLength={2048} placeholder="Descrição (opcional)" className="resize-none rounded-lg border border-border bg-surface-2 px-3 py-2 outline-none focus:border-accent" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <h2 className="m-0 text-lg font-semibold">{t("Nova comunidade")}</h2>
+        <p className="m-0 text-muted">{t("Reúna grupos sobre um mesmo tema. A comunidade já vem com um grupo de avisos, em que só admins enviam.")}</p>
+        <input autoFocus maxLength={100} placeholder={t("Nome da comunidade")} className="rounded-lg border border-border bg-surface-2 px-3 py-2 outline-none focus:border-accent" value={name} onChange={(e) => setName(e.target.value)} />
+        <textarea rows={3} maxLength={2048} placeholder={t("Descrição (opcional)")} className="resize-none rounded-lg border border-border bg-surface-2 px-3 py-2 outline-none focus:border-accent" value={description} onChange={(e) => setDescription(e.target.value)} />
         {error && <p className="m-0 text-danger">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={onClose}>
-            Cancelar
+            {t("Cancelar")}
           </button>
           <button type="button" disabled={busy || !name.trim()} className="rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50" onClick={() => void create()}>
-            Criar
+            {t("Criar")}
           </button>
         </div>
       </div>
@@ -137,7 +138,7 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
   };
 
   if (!d) {
-    return <div className="flex h-full items-center justify-center bg-bg p-8 text-sm text-muted">{error ?? "Carregando a comunidade…"}</div>;
+    return <div className="flex h-full items-center justify-center bg-bg p-8 text-sm text-muted">{error ?? t("Carregando a comunidade…")}</div>;
   }
 
   return (
@@ -145,7 +146,7 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
       <header className="flex flex-col items-center gap-2 border-b border-border bg-surface px-6 pb-5 pt-8 text-center">
         <Avatar id={d.jid} name={d.name} size={88} group />
         <h2 className="m-0 text-xl font-semibold">{d.name}</h2>
-        <p className="m-0 text-sm text-muted">Comunidade · {d.groups.length} {d.groups.length === 1 ? "grupo" : "grupos"}</p>
+        <p className="m-0 text-sm text-muted">{t("Comunidade ·")} {d.groups.length} {d.groups.length === 1 ? "grupo" : "grupos"}</p>
         {d.description && <p className="m-0 max-w-xl whitespace-pre-wrap text-sm text-muted">{d.description}</p>}
       </header>
       {(error || note) && <p className={`m-0 px-6 py-2 text-xs ${error ? "text-danger" : "text-muted"}`}>{error ?? note}</p>}
@@ -157,15 +158,15 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
                 <Icon name={g.announcements ? "alert" : "chats"} size={20} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[15px] font-medium">{g.announcements ? "Avisos" : g.name}</div>
+                <div className="truncate text-[15px] font-medium">{g.announcements ? t("Avisos") : g.name}</div>
                 <div className="text-xs text-muted">
-                  {g.announcements ? "Só admins enviam" : g.joined ? "Você participa" : "Você ainda não participa"}
-                  {g.members != null ? ` · ${g.members} membros` : ""}
+                  {g.announcements ? t("Só admins enviam") : g.joined ? t("Você participa") : t("Você ainda não participa")}
+                  {g.members != null ? t(" · {0} membros", { 0: g.members }) : ""}
                 </div>
               </div>
               {g.joined ? (
                 <button type="button" className="rounded-lg px-3 py-1.5 text-sm text-accent hover:bg-surface-2" onClick={() => onOpenChat(g.jid)}>
-                  Abrir
+                  {t("Abrir")}
                 </button>
               ) : (
                 <button
@@ -175,23 +176,23 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
                   onClick={() =>
                     void run(
                       commands.joinCommunityGroup(d.jid, g.jid).then((r) => {
-                        if (r.pending) setNote("Pedido enviado: um admin precisa aprovar a sua entrada.");
+                        if (r.pending) setNote(t("Pedido enviado: um admin precisa aprovar a sua entrada."));
                         else if (r.chat) onOpenChat(g.jid);
                       }),
                     )
                   }
                 >
-                  Entrar
+                  {t("Entrar")}
                 </button>
               )}
               {d.i_am_admin && !g.announcements && (
                 <button
                   type="button"
-                  aria-label={`Desvincular ${g.name}`}
-                  title="Desvincular da comunidade"
+                  aria-label={t("Desvincular {0}", { 0: g.name })}
+                  title={t("Desvincular da comunidade")}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-danger"
                   onClick={() =>
-                    setConfirm({ title: `Desvincular ${g.name}?`, text: "O grupo continua existindo, mas sai da comunidade.", label: "Desvincular", run: () => commands.unlinkCommunityGroup(d.jid, g.jid) })
+                    setConfirm({ title: t("Desvincular {0}?", { 0: g.name }), text: t("O grupo continua existindo, mas sai da comunidade."), label: t("Desvincular"), run: () => commands.unlinkCommunityGroup(d.jid, g.jid) })
                   }
                 >
                   <Icon name="close" size={16} />
@@ -204,16 +205,16 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
         {d.i_am_admin && (
           <div className="mt-4">
             <button type="button" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-accent hover:bg-surface" onClick={() => setLinking((v) => !v)} aria-expanded={linking}>
-              <Icon name="plus" size={16} /> Vincular um grupo meu
+              <Icon name="plus" size={16} /> {t("Vincular um grupo meu")}
             </button>
             {linking && (
               <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
-                {d.linkable.length === 0 && <li className="px-3 py-2 text-xs text-muted">Nenhum grupo seu (como admin) para vincular. Abra os dados do grupo para atualizar.</li>}
+                {d.linkable.length === 0 && <li className="px-3 py-2 text-xs text-muted">{t("Nenhum grupo seu (como admin) para vincular. Abra os dados do grupo para atualizar.")}</li>}
                 {d.linkable.map((g) => (
                   <li key={g.jid} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2">
                     <span className="min-w-0 flex-1 truncate text-sm">{g.name}</span>
                     <button type="button" disabled={busy} className="rounded-lg px-3 py-1 text-sm text-accent hover:bg-surface-2 disabled:opacity-50" onClick={() => void run(commands.linkCommunityGroup(d.jid, g.jid), `${g.name} agora faz parte da comunidade.`)}>
-                      Vincular
+                      {t("Vincular")}
                     </button>
                   </li>
                 ))}
@@ -226,17 +227,17 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
           <button
             type="button"
             className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-danger hover:bg-surface"
-            onClick={() => setConfirm({ title: "Sair da comunidade?", text: "Você sai do grupo de avisos e deixa de ver os grupos da comunidade.", label: "Sair", run: () => commands.leaveCommunity(d.jid).then(onGone) })}
+            onClick={() => setConfirm({ title: t("Sair da comunidade?"), text: t("Você sai do grupo de avisos e deixa de ver os grupos da comunidade."), label: t("Sair"), run: () => commands.leaveCommunity(d.jid).then(onGone) })}
           >
-            <Icon name="logout" size={16} /> Sair da comunidade
+            <Icon name="logout" size={16} /> {t("Sair da comunidade")}
           </button>
           {d.i_am_owner && (
             <button
               type="button"
               className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-danger hover:bg-surface"
-              onClick={() => setConfirm({ title: "Desativar a comunidade?", text: "Os grupos continuam existindo, mas sem a comunidade. Isso não pode ser desfeito.", label: "Desativar", run: () => commands.deactivateCommunity(d.jid).then(onGone) })}
+              onClick={() => setConfirm({ title: t("Desativar a comunidade?"), text: t("Os grupos continuam existindo, mas sem a comunidade. Isso não pode ser desfeito."), label: t("Desativar"), run: () => commands.deactivateCommunity(d.jid).then(onGone) })}
             >
-              <Icon name="trash" size={16} /> Desativar comunidade
+              <Icon name="trash" size={16} /> {t("Desativar comunidade")}
             </button>
           )}
         </div>
@@ -248,7 +249,7 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
             <p className="m-0 text-muted">{confirm.text}</p>
             <div className="flex justify-end gap-2">
               <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setConfirm(null)}>
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button
                 type="button"

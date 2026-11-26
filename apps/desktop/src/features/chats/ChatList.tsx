@@ -12,11 +12,12 @@ import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
 import { StatusIcon } from "./StatusIcon";
 import { setListedChats } from "../../lib/shortcuts";
+import { t } from "../../lib/i18n";
 
 const FILTERS: { id: ChatFilter; label: string }[] = [
-  { id: "all", label: "Tudo" },
-  { id: "unread", label: "Não lidas" },
-  { id: "groups", label: "Grupos" },
+  { id: "all", label: t("Tudo") },
+  { id: "unread", label: t("Não lidas") },
+  { id: "groups", label: t("Grupos") },
 ];
 
 function preview(c: ChatSummary): string {
@@ -24,7 +25,7 @@ function preview(c: ChatSummary): string {
   if (!m) return "";
   const p = m.preview ? plainText(m.preview).replace(/\s+/g, " ") : "Mensagem";
   // Em grupos, o autor aparece; nas diretas, o ícone de entrega já diz que é sua.
-  return m.from_me && c.kind === "group" ? `Você: ${p}` : p;
+  return m.from_me && c.kind === "group" ? t("Você: {0}", { 0: p }) : p;
 }
 
 function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected: boolean; onOpen: () => void; onError: (e: string) => void }) {
@@ -46,7 +47,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
         }}
         role="button"
         tabIndex={0}
-        aria-label={`Conversa com ${chat.title}`}
+        aria-label={t("Conversa com {0}", { 0: chat.title })}
         aria-current={selected ? "true" : undefined}
         onKeyDown={(e) => e.key === "Enter" && onOpen()}
       >
@@ -68,14 +69,14 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
               </span>
             )}
             <span className="flex shrink-0 items-center gap-1 text-muted">
-              {muted && <Icon name="muted" size={15} aria-label="Silenciada" role="img" />}
-              {chat.pinned && <Icon name="pin" size={15} aria-label="Fixada" role="img" />}
+              {muted && <Icon name="muted" size={15} aria-label={t("Silenciada")} role="img" />}
+              {chat.pinned && <Icon name="pin" size={15} aria-label={t("Fixada")} role="img" />}
               {badge != null && (
                 <span
                   className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${
                     muted ? "bg-muted/70 text-surface" : "bg-accent text-on-accent"
                   }`}
-                  aria-label={badge ? `${badge} não lidas` : "marcada como não lida"}
+                  aria-label={badge ? t("{0} não lidas", { 0: badge }) : t("marcada como não lida")}
                 >
                   {badge}
                 </span>
@@ -83,7 +84,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
               <button
                 type="button"
                 className={`flex h-7 w-7 items-center justify-center rounded-lg hover:bg-surface hover:text-text ${menu ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}
-                aria-label="Ações da conversa"
+                aria-label={t("Ações da conversa")}
                 onClick={(e) => {
                   e.stopPropagation();
                   setMenu((m) => !m);
@@ -121,16 +122,16 @@ function Snippet({ text }: { text: string }) {
 function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[]; hits: SearchHit[] | null; onOpen: (c: ChatSummary) => void; onOpenJid: (jid: string) => void }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-      {chats.length > 0 && <h2 className="m-0 px-2.5 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">Conversas</h2>}
+      {chats.length > 0 && <h2 className="m-0 px-2.5 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">{t("Conversas")}</h2>}
       {chats.slice(0, 8).map((c) => (
         <button key={c.jid} type="button" className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2" onClick={() => onOpen(c)}>
           <Avatar id={c.jid} name={c.title} size={40} group={c.kind === "group"} />
           <span className="truncate font-medium">{c.title}</span>
         </button>
       ))}
-      <h2 className="m-0 px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Mensagens</h2>
-      {hits == null && <p className="m-0 px-2.5 text-sm text-muted">Buscando…</p>}
-      {hits?.length === 0 && <p className="m-0 px-2.5 text-sm text-muted">Nenhuma mensagem encontrada.</p>}
+      <h2 className="m-0 px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">{t("Mensagens")}</h2>
+      {hits == null && <p className="m-0 px-2.5 text-sm text-muted">{t("Buscando…")}</p>}
+      {hits?.length === 0 && <p className="m-0 px-2.5 text-sm text-muted">{t("Nenhuma mensagem encontrada.")}</p>}
       {hits?.map((h) => (
         <button key={`${h.chat}-${h.id}-${h.from_me}`} type="button" className="flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2" onClick={() => onOpenJid(h.chat)}>
           <span className="flex items-baseline justify-between gap-2">
@@ -138,7 +139,7 @@ function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[
             <span className="shrink-0 text-xs text-muted">{formatChatTime(h.ts_ms)}</span>
           </span>
           <span className="line-clamp-2 text-[13px] text-muted">
-            {h.from_me && "Você: "}
+            {h.from_me && t("Você: ")}
             <Snippet text={h.snippet} />
           </span>
         </button>
@@ -169,7 +170,7 @@ function NewChat({ onOpen, onClose }: { onOpen: (c: ChatSummary) => void; onClos
     <>
     <form className="mx-4 mb-2 flex flex-col gap-2 rounded-xl border border-border bg-surface-2 p-3" onSubmit={(e) => void go(e)}>
       <label htmlFor="new-chat-phone" className="text-sm font-medium">
-        Nova conversa por número
+        {t("Nova conversa por número")}
       </label>
       <div className="flex gap-2">
         <input
@@ -182,17 +183,17 @@ function NewChat({ onOpen, onClose }: { onOpen: (c: ChatSummary) => void; onClos
           onChange={(e) => setPhone(e.target.value)}
         />
         <button type="submit" disabled={busy || phone.replace(/\D/g, "").length < 10} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-50">
-          {busy ? "Verificando…" : "Conversar"}
+          {busy ? t("Verificando…") : t("Conversar")}
         </button>
       </div>
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
-      <p className="m-0 text-xs text-muted">Com DDI e DDD. O Ponte Messenger confere se o número tem WhatsApp.</p>
+      <p className="m-0 text-xs text-muted">{t("Com DDI e DDD. O Ponte Messenger confere se o número tem WhatsApp.")}</p>
       <div className="flex flex-wrap gap-2 border-t border-border pt-2">
         <button type="button" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-accent hover:bg-surface" onClick={() => setDialog("group")}>
-          <Icon name="contacts" size={16} /> Novo grupo
+          <Icon name="contacts" size={16} /> {t("Novo grupo")}
         </button>
         <button type="button" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-accent hover:bg-surface" onClick={() => setDialog("join")}>
-          <Icon name="attach" size={16} /> Entrar com link de convite
+          <Icon name="attach" size={16} /> {t("Entrar com link de convite")}
         </button>
       </div>
     </form>
@@ -266,15 +267,15 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
         {archived ? (
           <button type="button" className="flex items-center gap-2 self-start text-xl font-semibold" onClick={() => setFilter("all")}>
             <Icon name="back" size={20} />
-            Arquivadas
+            {t("Arquivadas")}
           </button>
         ) : (
           <div className="flex items-center justify-between">
-            <h1 className="m-0 text-xl font-semibold">Conversas</h1>
+            <h1 className="m-0 text-xl font-semibold">{t("Conversas")}</h1>
             <button
               type="button"
-              aria-label="Nova conversa"
-              title="Nova conversa"
+              aria-label={t("Nova conversa")}
+              title={t("Nova conversa")}
               aria-expanded={newChat}
               className={`flex h-9 w-9 items-center justify-center rounded-xl ${newChat ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-text"}`}
               onClick={() => setNewChat((v) => !v)}
@@ -288,8 +289,8 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
           <input
             type="search"
             id="busca-conversas"
-            placeholder="Pesquisar conversas e mensagens"
-            aria-label="Pesquisar conversas"
+            placeholder={t("Pesquisar conversas e mensagens")}
+            aria-label={t("Pesquisar conversas")}
             className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -316,7 +317,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
         )}
         {progress != null && (
           <div className="text-xs text-muted" aria-live="polite">
-            Sincronizando o histórico… {progress}%
+            {t("Sincronizando o histórico…")} {progress}%
             <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
               <div className="h-1 rounded-full bg-accent transition-[width]" style={{ width: `${progress}%` }} />
             </div>
@@ -335,7 +336,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
             <span className="flex h-12 w-12 items-center justify-center text-accent">
               <Icon name="archive" size={22} />
             </span>
-            <span className="flex-1 font-medium">Arquivadas</span>
+            <span className="flex-1 font-medium">{t("Arquivadas")}</span>
             <span className="text-xs text-muted">{data.archived_count}</span>
           </button>
         </div>
@@ -343,7 +344,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
       {error && <p className="px-4 text-sm text-danger">{error}</p>}
       {!searching && data && data.chats.length === 0 && (
         <p className="px-6 py-10 text-center text-sm text-muted">
-          {query ? "Nenhuma conversa encontrada." : archived ? "Nenhuma conversa arquivada." : "Suas conversas aparecem aqui depois da sincronização."}
+          {query ? t("Nenhuma conversa encontrada.") : archived ? t("Nenhuma conversa arquivada.") : t("Suas conversas aparecem aqui depois da sincronização.")}
         </p>
       )}
       {!searching && data && data.chats.length > 0 && (

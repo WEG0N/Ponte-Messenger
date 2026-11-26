@@ -5,6 +5,7 @@ import { commands, type PreparedMedia } from "../../lib/ipc/bindings";
 import { STATUS_COLORS, STATUS_FONTS, argbToCss } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
 import { readMeta } from "../chats/AttachmentDialog";
+import { t } from "../../lib/i18n";
 
 const MAX = 700;
 
@@ -29,7 +30,7 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
         const prepared = await commands.prepareMedia(p);
         if (prepared.kind !== "image" && prepared.kind !== "video") {
           void commands.discardPrepared(prepared.file).catch(() => {});
-          throw new Error("status aceita só foto ou vídeo");
+          throw new Error(t("status aceita só foto ou vídeo"));
         }
         if (alive) setMedia(prepared);
       })
@@ -66,18 +67,18 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
   return (
     <div className="flex h-full flex-col" style={{ background: mode === "text" ? bg : "#101614" }}>
       <header className="flex items-center gap-2 px-4 py-3 text-white">
-        <button type="button" aria-label="Cancelar" title="Cancelar" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10" onClick={cancel}>
+        <button type="button" aria-label={t("Cancelar")} title={t("Cancelar")} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10" onClick={cancel}>
           <Icon name="close" size={20} />
         </button>
-        <span className="flex-1 font-medium">{mode === "text" ? "Status de texto" : "Foto ou vídeo"}</span>
+        <span className="flex-1 font-medium">{mode === "text" ? t("Status de texto") : t("Foto ou vídeo")}</span>
         {mode === "text" && (
           <>
-            <button type="button" className="rounded-lg px-2.5 py-1 text-sm hover:bg-white/10" style={{ fontFamily: STATUS_FONTS[font]!.css }} title="Trocar a fonte" onClick={() => setFont((f) => (f + 1) % STATUS_FONTS.length)}>
-              Aa · {STATUS_FONTS[font]!.label}
+            <button type="button" className="rounded-lg px-2.5 py-1 text-sm hover:bg-white/10" style={{ fontFamily: STATUS_FONTS[font]!.css }} title={t("Trocar a fonte")} onClick={() => setFont((f) => (f + 1) % STATUS_FONTS.length)}>
+              {t("Aa ·")} {STATUS_FONTS[font]!.label}
             </button>
-            <div className="flex gap-1" role="radiogroup" aria-label="Cor de fundo">
+            <div className="flex gap-1" role="radiogroup" aria-label={t("Cor de fundo")}>
               {STATUS_COLORS.map((c, i) => (
-                <button key={c} type="button" role="radio" aria-checked={i === color} aria-label={`Cor ${i + 1}`} className={`h-6 w-6 rounded-full border-2 ${i === color ? "border-white" : "border-white/30"}`} style={{ background: argbToCss(c) }} onClick={() => setColor(i)} />
+                <button key={c} type="button" role="radio" aria-checked={i === color} aria-label={t("Cor {0}", { 0: i + 1 })} className={`h-6 w-6 rounded-full border-2 ${i === color ? "border-white" : "border-white/30"}`} style={{ background: argbToCss(c) }} onClick={() => setColor(i)} />
               ))}
             </div>
           </>
@@ -90,26 +91,26 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
             maxLength={MAX}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Digite um status"
-            aria-label="Texto do status"
+            placeholder={t("Digite um status")}
+            aria-label={t("Texto do status")}
             className="h-full max-h-[60vh] w-full max-w-[560px] resize-none bg-transparent text-center text-3xl leading-snug text-white outline-none placeholder:text-white/60"
             style={{ fontFamily: STATUS_FONTS[font]!.css }}
           />
         ) : media ? (
-          media.kind === "video" ? <video src={media.url} controls className="max-h-full max-w-full rounded-lg" /> : <img src={media.url} alt="Prévia" className="max-h-full max-w-full rounded-lg object-contain" />
+          media.kind === "video" ? <video src={media.url} controls className="max-h-full max-w-full rounded-lg" /> : <img src={media.url} alt={t("Prévia")} className="max-h-full max-w-full rounded-lg object-contain" />
         ) : (
-          !error && <span className="text-white/70">Escolha uma foto ou um vídeo…</span>
+          !error && <span className="text-white/70">{t("Escolha uma foto ou um vídeo…")}</span>
         )}
       </div>
       <footer className="flex items-center gap-3 px-6 pb-5">
         {mode === "media" && media && (
-          <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Adicione uma legenda…" aria-label="Legenda" maxLength={MAX} className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2 text-sm text-white outline-none placeholder:text-white/60" />
+          <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder={t("Adicione uma legenda…")} aria-label={t("Legenda")} maxLength={MAX} className="min-w-0 flex-1 rounded-full bg-white/10 px-4 py-2 text-sm text-white outline-none placeholder:text-white/60" />
         )}
         {mode === "text" && <span className="flex-1 text-xs text-white/70">{text.length}/{MAX}</span>}
         <button
           type="button"
-          aria-label="Publicar status"
-          title="Publicar"
+          aria-label={t("Publicar status")}
+          title={t("Publicar")}
           disabled={busy || (mode === "text" ? !text.trim() : !media)}
           className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#101614] disabled:opacity-40"
           onClick={() => void publish()}

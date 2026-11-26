@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { commands, type ChatList, type ChatSummary } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
+import { t } from "../../lib/i18n";
 
 export const FORWARD_MAX = 5;
 
@@ -42,11 +43,11 @@ export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string;
   }
 
   return (
-    <div role="dialog" aria-label="Encaminhar mensagem" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+    <div role="dialog" aria-label={t("Encaminhar mensagem")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
       <div className="flex max-h-[80vh] w-full max-w-md flex-col gap-3 rounded-2xl bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="m-0 text-lg font-semibold">Encaminhar para…</h2>
-          <button type="button" aria-label="Fechar" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2" onClick={onClose}>
+          <h2 className="m-0 text-lg font-semibold">{t("Encaminhar para…")}</h2>
+          <button type="button" aria-label={t("Fechar")} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2" onClick={onClose}>
             <Icon name="close" size={18} />
           </button>
         </div>
@@ -55,7 +56,7 @@ export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string;
           <input
             autoFocus
             type="search"
-            placeholder="Pesquisar conversas"
+            placeholder={t("Pesquisar conversas")}
             className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -87,7 +88,7 @@ export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string;
         {error && <p className="m-0 text-sm text-danger">{error}</p>}
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs text-muted">
-            {picked.length}/{FORWARD_MAX} conversas
+            {picked.length}/{FORWARD_MAX} {t("conversas")}
           </span>
           <button
             type="button"
@@ -96,7 +97,7 @@ export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string;
             onClick={() => void send()}
           >
             <Icon name="send" size={16} />
-            Encaminhar
+            {t("Encaminhar")}
           </button>
         </div>
       </div>

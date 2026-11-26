@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { BrandMark } from "./Brand";
+import { t } from "../lib/i18n";
 
 const win = () => getCurrentWindow();
 
@@ -47,15 +48,15 @@ export function TitleBar({ workspace }: { workspace: boolean }) {
         <span className="pointer-events-none flex">
           <BrandMark size={22} />
         </span>
-        <span className={`pointer-events-none text-[13px] ${workspace ? "font-medium text-rail-active" : ""}`}>Ponte Messenger</span>
+        <span className={`pointer-events-none text-[13px] ${workspace ? "font-medium text-rail-active" : ""}`}>{t("Ponte Messenger")}</span>
       </div>
       <div className="flex items-stretch">
-        <CaptionButton label="Minimizar" onClick={() => void win().minimize()}>
+        <CaptionButton label={t("Minimizar")} onClick={() => void win().minimize()}>
           <svg {...svg} aria-hidden>
             <path d="M0 5.5h10" />
           </svg>
         </CaptionButton>
-        <CaptionButton label={maximized ? "Restaurar" : "Maximizar"} onClick={() => void win().toggleMaximize()}>
+        <CaptionButton label={maximized ? t("Restaurar") : t("Maximizar")} onClick={() => void win().toggleMaximize()}>
           {maximized ? (
             <svg {...svg} aria-hidden>
               <rect x="0.5" y="2.5" width="7" height="7" />
@@ -67,7 +68,7 @@ export function TitleBar({ workspace }: { workspace: boolean }) {
             </svg>
           )}
         </CaptionButton>
-        <CaptionButton label="Fechar (continua na bandeja)" danger onClick={() => void win().close()}>
+        <CaptionButton label={t("Fechar (continua na bandeja)")} danger onClick={() => void win().close()}>
           <svg {...svg} aria-hidden>
             <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
           </svg>

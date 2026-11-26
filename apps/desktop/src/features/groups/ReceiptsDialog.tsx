@@ -4,6 +4,7 @@ import { commands, type ReceiptView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { StatusIcon } from "../chats/StatusIcon";
+import { t } from "../../lib/i18n";
 
 export function ReceiptsDialog({
   chat,
@@ -66,15 +67,15 @@ export function ReceiptsDialog({
   return (
     <div
       role="dialog"
-      aria-label="Dados da mensagem"
+      aria-label={t("Dados da mensagem")}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
     >
       <div className="flex max-h-[80vh] w-full max-w-sm flex-col gap-1 rounded-2xl bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="m-0 text-lg font-semibold">Dados da mensagem</h2>
+          <h2 className="m-0 text-lg font-semibold">{t("Dados da mensagem")}</h2>
           <button
             type="button"
-            aria-label="Fechar"
+            aria-label={t("Fechar")}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2"
             onClick={onClose}
           >
@@ -85,12 +86,12 @@ export function ReceiptsDialog({
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
           {list && list.length === 0 && (
             <p className="m-0 py-6 text-center text-sm text-muted">
-              Os participantes do grupo ainda não foram carregados.
+              {t("Os participantes do grupo ainda não foram carregados.")}
             </p>
           )}
-          {group("Lida por", read, "read")}
-          {group("Entregue a", delivered, "delivered")}
-          {group("Ainda não recebeu", waiting, null)}
+          {group(t("Lida por"), read, "read")}
+          {group(t("Entregue a"), delivered, "delivered")}
+          {group(t("Ainda não recebeu"), waiting, null)}
         </div>
       </div>
     </div>

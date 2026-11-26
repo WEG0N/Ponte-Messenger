@@ -10,6 +10,7 @@ import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { MediaBlock } from "./MediaBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
+import { t } from "../../lib/i18n";
 
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -112,7 +113,7 @@ export function Bubble({
     return (
       <div className="my-1 flex justify-center">
         <span className="max-w-[80%] rounded-lg bg-surface px-3 py-1 text-center text-xs text-muted shadow-[0_1px_1px_rgb(0_0_0/0.05)]">
-          {m.body ?? "Mudança no grupo"}
+          {m.body ?? t("Mudança no grupo")}
         </span>
       </div>
     );
@@ -132,16 +133,16 @@ export function Bubble({
           {m.forwarded && (
             <div className="mb-0.5 inline-flex items-center gap-1 text-xs italic opacity-75">
               <Icon name="forward" size={13} />
-              Encaminhada
+              {t("Encaminhada")}
             </div>
           )}
           {m.quoted && (
             <div className="mb-1.5 rounded-lg border-l-4 border-accent bg-black/5 px-2 py-1 text-[13px]">
               <div className="font-semibold text-accent">
-                {m.quoted.from_me ? "Você" : (m.quoted.sender_name ?? "Contato")}
-                {m.quoted.status && <span className="font-normal opacity-80"> · Status</span>}
+                {m.quoted.from_me ? t("Você") : (m.quoted.sender_name ?? t("Contato"))}
+                {m.quoted.status && <span className="font-normal opacity-80"> {t("· Status")}</span>}
               </div>
-              <div className="line-clamp-2 opacity-80">{m.quoted.preview ? plainText(m.quoted.preview) : "Mensagem"}</div>
+              <div className="line-clamp-2 opacity-80">{m.quoted.preview ? plainText(m.quoted.preview) : t("Mensagem")}</div>
             </div>
           )}
           {m.media && !m.revoked && <MediaBlock chat={chat} m={m} onError={onError} />}
@@ -153,15 +154,15 @@ export function Bubble({
           ) : m.body ? (
             <RichText text={m.body} mentions={m.mentions} />
           ) : m.media ? null : (
-            <i className="opacity-80">{m.placeholder ?? "Mensagem"}</i>
+            <i className="opacity-80">{m.placeholder ?? t("Mensagem")}</i>
           )}
           <span
             className={`float-right ml-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] ${
               m.from_me ? "text-bubble-out-meta" : "text-muted"
             }`}
           >
-            {m.starred && <Icon name="star" size={12} aria-label="Favorita" role="img" />}
-            {m.edited && <span>Editada</span>}
+            {m.starred && <Icon name="star" size={12} aria-label={t("Favorita")} role="img" />}
+            {m.edited && <span>{t("Editada")}</span>}
             {formatMessageTime(m.ts_ms)}
             {m.from_me && m.status && <StatusIcon status={m.status} failed={m.failed} onOut />}
           </span>
@@ -171,16 +172,16 @@ export function Bubble({
         {(can.react || can.reply || can.star || can.copy || m.from_me) && (
           <div className={`absolute top-1 ${side} flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${menu ? "opacity-100" : ""}`}>
             {can.react && (
-              <button type="button" aria-label="Reagir" title="Reagir" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => setMenu(menu === "react" ? null : "react")}>
+              <button type="button" aria-label={t("Reagir")} title={t("Reagir")} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => setMenu(menu === "react" ? null : "react")}>
                 <Icon name="smile" size={17} />
               </button>
             )}
             {can.reply && (
-              <button type="button" aria-label="Responder" title="Responder" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => onReply(m)}>
+              <button type="button" aria-label={t("Responder")} title={t("Responder")} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => onReply(m)}>
                 <Icon name="reply" size={17} />
               </button>
             )}
-            <button type="button" aria-label="Mais ações" title="Mais ações" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => setMenu(menu === "actions" ? null : "actions")}>
+            <button type="button" aria-label={t("Mais ações")} title={t("Mais ações")} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-text" onClick={() => setMenu(menu === "actions" ? null : "actions")}>
               <Icon name="more" size={17} />
             </button>
           </div>
@@ -193,7 +194,7 @@ export function Bubble({
                 key={e}
                 type="button"
                 role="menuitem"
-                aria-label={`Reagir com ${e}`}
+                aria-label={t("Reagir com {0}", { 0: e })}
                 className={`flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-surface-2 ${mine === e ? "bg-accent-soft" : ""}`}
                 onClick={() => toggleReaction(e)}
               >
@@ -205,11 +206,11 @@ export function Bubble({
 
         {menu === "actions" && (
           <div role="menu" className={`absolute top-8 z-30 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
-            {can.reply && <MenuItem icon="reply" label="Responder" onClick={() => (setMenu(null), onReply(m))} />}
+            {can.reply && <MenuItem icon="reply" label={t("Responder")} onClick={() => (setMenu(null), onReply(m))} />}
             {can.copy && (
               <MenuItem
                 icon="copy"
-                label="Copiar texto"
+                label={t("Copiar texto")}
                 onClick={() => {
                   setMenu(null);
                   void navigator.clipboard.writeText(m.body ?? "").catch((e: unknown) => onError(String(e)));
@@ -217,23 +218,23 @@ export function Bubble({
               />
             )}
             {can.reply && (m.body || m.media) && (
-              <MenuItem icon="forward" label="Encaminhar" onClick={() => (setMenu(null), setForwarding(true))} />
+              <MenuItem icon="forward" label={t("Encaminhar")} onClick={() => (setMenu(null), setForwarding(true))} />
             )}
-            {can.edit && <MenuItem icon="edit" label="Editar" onClick={() => (setMenu(null), onEdit(m))} />}
-            {can.info && <MenuItem icon="info" label="Dados da mensagem" onClick={() => (setMenu(null), setInfo(true))} />}
+            {can.edit && <MenuItem icon="edit" label={t("Editar")} onClick={() => (setMenu(null), onEdit(m))} />}
+            {can.info && <MenuItem icon="info" label={t("Dados da mensagem")} onClick={() => (setMenu(null), setInfo(true))} />}
             {can.star && (
-              <MenuItem icon="star" label={m.starred ? "Desfavoritar" : "Favoritar"} onClick={() => void act({ kind: "star", starred: !m.starred })} />
+              <MenuItem icon="star" label={m.starred ? t("Desfavoritar") : t("Favoritar")} onClick={() => void act({ kind: "star", starred: !m.starred })} />
             )}
-            <MenuItem icon="trash" label="Apagar…" danger onClick={() => setMenu("delete")} />
+            <MenuItem icon="trash" label={t("Apagar…")} danger onClick={() => setMenu("delete")} />
           </div>
         )}
 
         {menu === "delete" && (
           <div role="menu" className={`absolute top-8 z-30 w-64 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
-            <p className="m-0 px-3 py-2 text-sm font-medium">Apagar mensagem?</p>
-            <MenuItem icon="trash" label="Apagar para mim" danger onClick={() => void act({ kind: "delete_for_me" })} />
-            {can.revoke && <MenuItem icon="ban" label="Apagar para todos" danger onClick={() => void act({ kind: "revoke" })} />}
-            <MenuItem icon="close" label="Cancelar" onClick={() => setMenu(null)} />
+            <p className="m-0 px-3 py-2 text-sm font-medium">{t("Apagar mensagem?")}</p>
+            <MenuItem icon="trash" label={t("Apagar para mim")} danger onClick={() => void act({ kind: "delete_for_me" })} />
+            {can.revoke && <MenuItem icon="ban" label={t("Apagar para todos")} danger onClick={() => void act({ kind: "revoke" })} />}
+            <MenuItem icon="close" label={t("Cancelar")} onClick={() => setMenu(null)} />
           </div>
         )}
       </div>
@@ -246,7 +247,7 @@ export function Bubble({
             <button
               key={r.emoji}
               type="button"
-              title={r.mine ? "Remover sua reação" : `Reagir com ${r.emoji}`}
+              title={r.mine ? t("Remover sua reação") : t("Reagir com {0}", { 0: r.emoji })}
               className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs shadow-sm ${
                 r.mine ? "border-accent bg-accent-soft" : "border-border bg-surface"
               }`}
@@ -267,7 +268,7 @@ export function Bubble({
           onClick={() => void retry()}
         >
           <Icon name="refresh" size={13} />
-          Não enviada. Tentar de novo
+          {t("Não enviada. Tentar de novo")}
         </button>
       )}
     </div>

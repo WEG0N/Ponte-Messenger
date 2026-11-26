@@ -1,17 +1,18 @@
 // Estado de entrega (C13): relógio (na fila), ✓ (servidor), ✓✓ (entregue), ✓✓ destacado (lida/reproduzida).
 import type { MessageStatus } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
+import { t } from "../../lib/i18n";
 
 const LABEL: Record<MessageStatus, string> = {
-  pending: "Aguardando envio",
-  sent: "Enviada",
-  delivered: "Entregue",
-  read: "Lida",
-  played: "Reproduzida",
+  pending: t("Aguardando envio"),
+  sent: t("Enviada"),
+  delivered: t("Entregue"),
+  read: t("Lida"),
+  played: t("Reproduzida"),
 };
 
 export function statusLabel(s: MessageStatus, failed: boolean): string {
-  return failed ? "Não enviada" : LABEL[s];
+  return failed ? t("Não enviada") : LABEL[s];
 }
 
 /** `onOut`: dentro do balão de mensagem enviada (cores próprias para esse fundo). */

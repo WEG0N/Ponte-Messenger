@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { commands, type ProfileView } from "../../lib/ipc/bindings";
 import { remaining, squareJpeg } from "../../lib/profile";
 import { Avatar } from "../chats/Avatar";
+import { t } from "../../lib/i18n";
 
 export function ProfileSettings() {
   const [p, setP] = useState<ProfileView | null>(null);
@@ -41,7 +42,7 @@ export function ProfileSettings() {
   };
 
   if (!p) {
-    return <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{error ? <span className="text-danger">{error}</span> : "Carregando o perfil…"}</div>;
+    return <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{error ? <span className="text-danger">{error}</span> : t("Carregando o perfil…")}</div>;
   }
 
   const input = "min-w-0 flex-1 rounded-lg bg-surface px-2 py-1.5 text-sm outline-none ring-accent focus:ring-2";
@@ -51,7 +52,7 @@ export function ProfileSettings() {
         <Avatar key={photoKey} id={p.jid} name={p.name} size={64} />
         <div className="flex flex-col gap-1">
           <button type="button" disabled={busy} className="self-start rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50" onClick={() => file.current?.click()}>
-            Trocar foto
+            {t("Trocar foto")}
           </button>
           <button
             type="button"
@@ -59,7 +60,7 @@ export function ProfileSettings() {
             className="self-start rounded-lg px-3 py-1 text-xs text-danger hover:bg-surface disabled:opacity-50"
             onClick={() => void run(commands.setProfilePhoto(null).then(() => setPhotoKey((k) => k + 1)), "Foto removida.")}
           >
-            Remover foto
+            {t("Remover foto")}
           </button>
         </div>
         <input
@@ -88,12 +89,12 @@ export function ProfileSettings() {
         }}
       >
         <label className="w-16 shrink-0 font-medium" htmlFor="perfil-nome">
-          Nome
+          {t("Nome")}
         </label>
         <input id="perfil-nome" className={input} value={name} maxLength={p.name_max * 2} onChange={(e) => setName(e.target.value)} />
         <span className={`w-8 text-right text-xs ${remaining(name, p.name_max) < 0 ? "text-danger" : "text-muted"}`}>{remaining(name, p.name_max)}</span>
         <button type="submit" disabled={busy || name.trim() === p.name || remaining(name, p.name_max) < 0 || !name.trim()} className="rounded-lg px-2 py-1 text-xs hover:bg-surface disabled:opacity-40">
-          Salvar
+          {t("Salvar")}
         </button>
       </form>
       <form
@@ -104,17 +105,17 @@ export function ProfileSettings() {
         }}
       >
         <label className="w-16 shrink-0 font-medium" htmlFor="perfil-recado">
-          Recado
+          {t("Recado")}
         </label>
-        <input id="perfil-recado" className={input} value={about} placeholder="Sem recado" onChange={(e) => setAbout(e.target.value)} />
+        <input id="perfil-recado" className={input} value={about} placeholder={t("Sem recado")} onChange={(e) => setAbout(e.target.value)} />
         <span className={`w-8 text-right text-xs ${remaining(about, p.about_max) < 0 ? "text-danger" : "text-muted"}`}>{remaining(about, p.about_max)}</span>
         <button type="submit" disabled={busy || about.trim() === (p.about ?? "") || remaining(about, p.about_max) < 0} className="rounded-lg px-2 py-1 text-xs hover:bg-surface disabled:opacity-40">
-          Salvar
+          {t("Salvar")}
         </button>
       </form>
       <p className="m-0 text-xs text-muted">
-        {p.devices > 0 ? `${p.devices} ${p.devices === 1 ? "aparelho conectado" : "aparelhos conectados"} a esta conta (contando o celular). ` : ""}
-        Para ver ou desconectar aparelhos, use o celular: Configurações → Aparelhos conectados.
+        {p.devices > 0 ? t("{0} {1} a esta conta (contando o celular). ", { 0: p.devices, 1: p.devices === 1 ? "aparelho conectado" : "aparelhos conectados" }) : ""}
+        {t("Para ver ou desconectar aparelhos, use o celular: Configurações → Aparelhos conectados.")}
       </p>
       {note && <p className="m-0 text-xs text-ok">{note}</p>}
       {error && <p className="m-0 text-xs text-danger">{error}</p>}

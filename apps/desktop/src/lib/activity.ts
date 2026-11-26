@@ -2,6 +2,7 @@
 // Some sozinho depois de 25 s sem novidade, como no app oficial, mesmo se o aviso de "parou" se perder.
 import { useSyncExternalStore } from "react";
 import { events, type Activity } from "./ipc/bindings";
+import { t } from "./i18n";
 
 export type ChatActivity = { activity: Exclude<Activity, "idle">; sender: string | null; until: number };
 
@@ -64,5 +65,5 @@ export function useActivity(chat: string): ChatActivity | null {
 }
 
 export function activityLabel(a: ChatActivity): string {
-  return a.activity === "recording" ? "gravando áudio…" : "digitando…";
+  return a.activity === "recording" ? t("gravando áudio…") : t("digitando…");
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { commands, type ChatAction, type ChatSummary } from "../../lib/ipc/bindings";
 import { isMuted, MUTE_OPTIONS } from "../../lib/format";
+import { t } from "../../lib/i18n";
 
 type Confirm = { action: ChatAction; title: string; text: string } | null;
 
@@ -46,8 +47,8 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
       onClick={(e) => e.stopPropagation()}>
       {blocking ? (
         <div className="flex flex-col gap-2 px-4 py-2 text-sm">
-          <p className="m-0 font-medium">Bloquear {chat.title}?</p>
-          <p className="m-0 text-muted">Contatos bloqueados não podem ligar nem mandar mensagens. A conversa continua na lista.</p>
+          <p className="m-0 font-medium">{t("Bloquear")} {chat.title}?</p>
+          <p className="m-0 text-muted">{t("Contatos bloqueados não podem ligar nem mandar mensagens. A conversa continua na lista.")}</p>
           <div className="flex gap-3">
             <button
               type="button"
@@ -61,10 +62,10 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
                   .finally(onClose);
               }}
             >
-              Bloquear
+              {t("Bloquear")}
             </button>
             <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setBlocking(false)}>
-              Cancelar
+              {t("Cancelar")}
             </button>
           </div>
         </div>
@@ -74,10 +75,10 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
           <p className="m-0 text-muted">{confirm.text}</p>
           <div className="flex gap-3">
             <button type="button" className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white" disabled={busy} onClick={() => void run(confirm.action)}>
-              Confirmar
+              {t("Confirmar")}
             </button>
             <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setConfirm(null)}>
-              Cancelar
+              {t("Cancelar")}
             </button>
           </div>
         </div>
@@ -92,56 +93,56 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
               disabled={busy}
               onClick={() => void run({ kind: "mute", until_ms: o.ms == null ? null : Date.now() + o.ms })}
             >
-              Silenciar por {o.label.toLowerCase()}
+              {t("Silenciar por")} {o.label.toLowerCase()}
             </button>
           ))}
           <button type="button" className={item} onClick={() => setMuteOpen(false)}>
-            Voltar
+            {t("Voltar")}
           </button>
         </>
       ) : (
         <>
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "pin", pinned: !chat.pinned })}>
-            {chat.pinned ? "Desafixar conversa" : "Fixar conversa"}
+            {chat.pinned ? t("Desafixar conversa") : t("Fixar conversa")}
           </button>
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "archive", archived: !chat.archived })}>
-            {chat.archived ? "Desarquivar" : "Arquivar"}
+            {chat.archived ? t("Desarquivar") : t("Arquivar")}
           </button>
           {muted ? (
             <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "mute", until_ms: 0 })}>
-              Reativar som
+              {t("Reativar som")}
             </button>
           ) : (
             <button type="button" role="menuitem" className={item} onClick={() => setMuteOpen(true)}>
-              Silenciar…
+              {t("Silenciar…")}
             </button>
           )}
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "mark_read", read: unread })}>
-            {unread ? "Marcar como lida" : "Marcar como não lida"}
+            {unread ? t("Marcar como lida") : t("Marcar como não lida")}
           </button>
           <button
             type="button"
             role="menuitem"
             className={item}
             onClick={() =>
-              setConfirm({ action: { kind: "clear" }, title: "Limpar conversa?", text: "As mensagens somem deste computador e do celular. A conversa continua na lista." })
+              setConfirm({ action: { kind: "clear" }, title: t("Limpar conversa?"), text: t("As mensagens somem deste computador e do celular. A conversa continua na lista.") })
             }
           >
-            Limpar conversa
+            {t("Limpar conversa")}
           </button>
           <button
             type="button"
             role="menuitem"
             className={`${item} text-danger`}
             onClick={() =>
-              setConfirm({ action: { kind: "delete" }, title: "Apagar conversa?", text: "A conversa e as mensagens somem deste computador e do celular." })
+              setConfirm({ action: { kind: "delete" }, title: t("Apagar conversa?"), text: t("A conversa e as mensagens somem deste computador e do celular.") })
             }
           >
-            Apagar conversa
+            {t("Apagar conversa")}
           </button>
           {chat.jid.endsWith("@s.whatsapp.net") && (
             <button type="button" role="menuitem" className={`${item} text-danger`} onClick={() => setBlocking(true)}>
-              Bloquear contato
+              {t("Bloquear contato")}
             </button>
           )}
         </>

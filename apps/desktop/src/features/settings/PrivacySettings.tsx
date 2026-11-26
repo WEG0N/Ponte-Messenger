@@ -5,6 +5,7 @@ import { commands, events, type BlockedView, type PrivacyChoice, type PrivacyVie
 import { CHOICE_LABEL, PRIVACY_LABEL, TIMER_OPTIONS } from "../../lib/privacy";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "../groups/AddMembersDialog";
+import { t } from "../../lib/i18n";
 
 export function PrivacySettings() {
   const [view, setView] = useState<PrivacyView | null>(null);
@@ -42,10 +43,10 @@ export function PrivacySettings() {
   if (!view) {
     return (
       <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">
-        {error ? <span className="text-danger">{error}</span> : "Carregando a privacidade…"}
+        {error ? <span className="text-danger">{error}</span> : t("Carregando a privacidade…")}
         {error && (
           <button type="button" className="ml-2 text-xs text-text underline" onClick={load}>
-            Tentar de novo
+            {t("Tentar de novo")}
           </button>
         )}
       </div>
@@ -81,15 +82,15 @@ export function PrivacySettings() {
           );
         })}
         {view.entries.some((e) => e.value === "contacts_except") && (
-          <p className="m-0 text-xs text-muted">A lista de exceções de "Meus contatos, exceto…" é editada no celular.</p>
+          <p className="m-0 text-xs text-muted">{t("A lista de exceções de \"Meus contatos, exceto…\" é editada no celular.")}</p>
         )}
       </div>
 
       <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
         <label className="flex items-center justify-between gap-3">
           <span>
-            <span className="block font-medium">Temporizador padrão</span>
-            <span className="text-xs text-muted">Para novas conversas; as atuais não mudam.</span>
+            <span className="block font-medium">{t("Temporizador padrão")}</span>
+            <span className="text-xs text-muted">{t("Para novas conversas; as atuais não mudam.")}</span>
           </span>
           <select
             className={select}
@@ -100,7 +101,7 @@ export function PrivacySettings() {
               void run(commands.setDefaultTimer(secs), () => setView({ ...view, default_timer: secs }));
             }}
           >
-            {view.default_timer == null && <option value="">Não informado</option>}
+            {view.default_timer == null && <option value="">{t("Não informado")}</option>}
             {TIMER_OPTIONS.map((t) => (
               <option key={t.secs} value={t.secs}>
                 {t.label}
@@ -110,8 +111,8 @@ export function PrivacySettings() {
         </label>
         <label className="flex items-center justify-between gap-3">
           <span>
-            <span className="block font-medium">Desativar prévias de link</span>
-            <span className="text-xs text-muted">Vale para a conta toda, também no celular.</span>
+            <span className="block font-medium">{t("Desativar prévias de link")}</span>
+            <span className="text-xs text-muted">{t("Vale para a conta toda, também no celular.")}</span>
           </span>
           <input
             type="checkbox"
@@ -127,12 +128,12 @@ export function PrivacySettings() {
 
       <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
         <div className="flex items-center justify-between">
-          <span className="font-medium">Contatos bloqueados{blocked ? ` (${blocked.length})` : ""}</span>
+          <span className="font-medium">{t("Contatos bloqueados")}{blocked ? ` (${blocked.length})` : ""}</span>
           <button type="button" className="rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => setAdding(true)}>
-            Bloquear contato
+            {t("Bloquear contato")}
           </button>
         </div>
-        {blocked?.length === 0 && <p className="m-0 text-xs text-muted">Ninguém bloqueado.</p>}
+        {blocked?.length === 0 && <p className="m-0 text-xs text-muted">{t("Ninguém bloqueado.")}</p>}
         {blocked?.map((b) => (
           <div key={b.jid} className="flex items-center gap-2">
             <Avatar id={b.jid} name={b.name} size={28} />
@@ -143,20 +144,20 @@ export function PrivacySettings() {
               className="rounded px-2 py-0.5 text-xs text-accent hover:bg-surface disabled:opacity-50"
               onClick={() => void run(commands.setBlocked(b.jid, false), () => setBlocked(blocked.filter((x) => x.jid !== b.jid)))}
             >
-              Desbloquear
+              {t("Desbloquear")}
             </button>
           </div>
         ))}
       </div>
 
       <p className="m-0 rounded-xl bg-surface-2 p-3 text-xs text-muted">
-        Verificação em duas etapas, mudar de número e apagar a conta só podem ser feitos no celular.
+        {t("Verificação em duas etapas, mudar de número e apagar a conta só podem ser feitos no celular.")}
       </p>
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
       {adding && (
         <AddMembersDialog
-          title="Bloquear contatos"
-          actionLabel="Bloquear"
+          title={t("Bloquear contatos")}
+          actionLabel={t("Bloquear")}
           existing={blocked?.map((b) => b.jid) ?? []}
           onClose={() => setAdding(false)}
           onAdd={async (jids) => {

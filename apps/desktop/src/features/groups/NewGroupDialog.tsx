@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { commands, type ChatSummary, type RefusedMember } from "../../lib/ipc/bindings";
 import { AddMembersDialog } from "./AddMembersDialog";
+import { t } from "../../lib/i18n";
 
 export function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (c: ChatSummary) => void }) {
   const [subject, setSubject] = useState("");
@@ -10,10 +11,10 @@ export function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; on
 
   if (refused) {
     return (
-      <div role="dialog" aria-label="Grupo criado" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+      <div role="dialog" aria-label={t("Grupo criado")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
         <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-surface p-5 text-sm shadow-2xl">
-          <p className="m-0 text-base font-medium">Grupo criado</p>
-          <p className="m-0 text-muted">Algumas pessoas não puderam ser adicionadas:</p>
+          <p className="m-0 text-base font-medium">{t("Grupo criado")}</p>
+          <p className="m-0 text-muted">{t("Algumas pessoas não puderam ser adicionadas:")}</p>
           <ul className="m-0 list-disc pl-5 text-muted">
             {refused.list.map((r) => (
               <li key={r.jid}>
@@ -23,7 +24,7 @@ export function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; on
           </ul>
           <div className="flex justify-end">
             <button type="button" className="rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent" onClick={() => onCreated(refused.chat)}>
-              Abrir o grupo
+              {t("Abrir o grupo")}
             </button>
           </div>
         </div>
@@ -33,18 +34,18 @@ export function NewGroupDialog({ onClose, onCreated }: { onClose: () => void; on
 
   return (
     <AddMembersDialog
-      title="Novo grupo"
-      actionLabel="Criar grupo"
+      title={t("Novo grupo")}
+      actionLabel={t("Criar grupo")}
       existing={[]}
       ready={subject.trim().length > 0}
       onClose={onClose}
       header={
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-xs font-medium text-muted">Nome do grupo</span>
+          <span className="text-xs font-medium text-muted">{t("Nome do grupo")}</span>
           <input
             autoFocus
             maxLength={100}
-            placeholder="Ex.: Família, Trabalho…"
+            placeholder={t("Ex.: Família, Trabalho…")}
             className="rounded-lg border border-border bg-surface-2 px-3 py-2 outline-none focus:border-accent"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}

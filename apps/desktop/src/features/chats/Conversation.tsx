@@ -10,6 +10,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { Bubble } from "./Bubble";
 import { Composer } from "./Composer";
+import { t } from "../../lib/i18n";
 
 const PAGE = 60;
 
@@ -118,22 +119,22 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
           type="button"
           className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-left ${isGroup ? "hover:bg-surface-2" : "cursor-default"}`}
           onClick={() => isGroup && setPanel((p) => !p)}
-          title={isGroup ? "Dados do grupo" : undefined}
+          title={isGroup ? t("Dados do grupo") : undefined}
           disabled={!isGroup}
         >
           <Avatar id={chat.jid} name={chat.title} size={40} group={isGroup} />
           <div className="min-w-0">
             <h2 className="m-0 truncate text-base font-semibold">{chat.title}</h2>
             <p className={`m-0 truncate text-xs ${activity ? "font-medium text-accent" : "text-muted"}`}>
-              {activity ? activityLabel(activity) : isGroup ? memberSummary(group) : "Conversa"}
+              {activity ? activityLabel(activity) : isGroup ? memberSummary(group) : t("Conversa")}
             </p>
           </div>
         </button>
         {chat.kind === "direct" && chat.jid.endsWith("@s.whatsapp.net") && (
           <button
             type="button"
-            aria-label={`Ligar para ${chat.title}`}
-            title="Chamada de voz"
+            aria-label={t("Ligar para {0}", { 0: chat.title })}
+            title={t("Chamada de voz")}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
             onClick={() => void commands.startCall(chat.jid, false).catch((e: unknown) => setError(String(e)))}
           >
@@ -144,8 +145,8 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
           <>
             <button
               type="button"
-              aria-label={`Chamada de vídeo em grupo com ${chat.title}`}
-              title="Chamada de vídeo em grupo"
+              aria-label={t("Chamada de vídeo em grupo com {0}", { 0: chat.title })}
+              title={t("Chamada de vídeo em grupo")}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
               onClick={() => void commands.startGroupCall(chat.jid, true).catch((e: unknown) => setError(String(e)))}
             >
@@ -153,8 +154,8 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
             </button>
             <button
               type="button"
-              aria-label={`Chamada de voz em grupo com ${chat.title}`}
-              title="Chamada de voz em grupo"
+              aria-label={t("Chamada de voz em grupo com {0}", { 0: chat.title })}
+              title={t("Chamada de voz em grupo")}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
               onClick={() => void commands.startGroupCall(chat.jid, false).catch((e: unknown) => setError(String(e)))}
             >
@@ -165,8 +166,8 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
         {chat.kind === "direct" && chat.jid.endsWith("@s.whatsapp.net") && (
           <button
             type="button"
-            aria-label={`Chamada de vídeo com ${chat.title}`}
-            title="Chamada de vídeo"
+            aria-label={t("Chamada de vídeo com {0}", { 0: chat.title })}
+            title={t("Chamada de vídeo")}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
             onClick={() => void commands.startCall(chat.jid, true).catch((e: unknown) => setError(String(e)))}
           >
@@ -181,7 +182,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
       )}
       {msgs.length === 0 && !error ? (
         <div className="flex flex-1 items-center justify-center p-6">
-          <p className="m-0 rounded-full bg-surface px-4 py-2 text-sm text-muted">Nenhuma mensagem nesta conversa ainda.</p>
+          <p className="m-0 rounded-full bg-surface px-4 py-2 text-sm text-muted">{t("Nenhuma mensagem nesta conversa ainda.")}</p>
         </div>
       ) : (
         <Virtuoso

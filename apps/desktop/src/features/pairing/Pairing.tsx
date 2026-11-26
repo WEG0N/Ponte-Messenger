@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, events, type PairingQr } from "../../lib/ipc/bindings";
 import { formatDuration, isPlausiblePhone } from "../../lib/status";
 import { Icon } from "../../ui/Icon";
+import { t } from "../../lib/i18n";
 
 function useCountdown(seconds: number | null, key: unknown): number | null {
   const [left, setLeft] = useState(seconds);
@@ -57,12 +58,12 @@ function QrPanel({ deviceName }: { deviceName: string }) {
       <div className="flex h-[284px] w-[284px] items-center justify-center rounded-2xl border border-border bg-white p-2 shadow-sm">
         {qr && !exhausted && (
           // SVG gerado no núcleo (crate qrcode), sem conteúdo externo.
-          <div aria-label="QR de vinculação" role="img" dangerouslySetInnerHTML={{ __html: qr.svg }} />
+          <div aria-label={t("QR de vinculação")} role="img" dangerouslySetInnerHTML={{ __html: qr.svg }} />
         )}
-        {!qr && !exhausted && <p className="text-sm text-muted">Gerando o QR…</p>}
+        {!qr && !exhausted && <p className="text-sm text-muted">{t("Gerando o QR…")}</p>}
         {exhausted && (
           <div className="flex flex-col items-center gap-3 px-4 text-center">
-            <p className="text-sm text-muted">O QR expirou sem ser lido.</p>
+            <p className="text-sm text-muted">{t("O QR expirou sem ser lido.")}</p>
             <button
               type="button"
               className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-60"
@@ -70,18 +71,18 @@ function QrPanel({ deviceName }: { deviceName: string }) {
               disabled={busy}
             >
               <Icon name="refresh" size={16} />
-              {busy ? "Gerando…" : "Gerar novo QR"}
+              {busy ? t("Gerando…") : t("Gerar novo QR")}
             </button>
           </div>
         )}
       </div>
       {qr && !exhausted && left != null && (
         <p className="text-xs text-muted" aria-live="polite">
-          Este QR se renova sozinho em {formatDuration(left)}.
+          {t("Este QR se renova sozinho em")} {formatDuration(left)}.
         </p>
       )}
       {error && <p className="text-sm text-danger">{error}</p>}
-      <p className="text-xs text-muted">No celular, este computador aparecerá como “{deviceName}”.</p>
+      <p className="text-xs text-muted">{t("No celular, este computador aparecerá como “")}{deviceName}”.</p>
     </div>
   );
 }
@@ -98,8 +99,8 @@ function PhonePanel() {
       setCode(null);
       setError(
         r != null
-          ? `O WhatsApp recusou o pedido. Tente de novo em ${formatDuration(r)}.`
-          : "O WhatsApp recusou o pedido de código.",
+          ? t("O WhatsApp recusou o pedido. Tente de novo em {0}.", { 0: formatDuration(r) })
+          : t("O WhatsApp recusou o pedido de código."),
       );
     });
     return () => {
@@ -123,11 +124,11 @@ function PhonePanel() {
   if (code) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm">No celular, toque em <b>Conectar com número de telefone</b> e digite:</p>
-        <p className="m-0 rounded-xl bg-accent-soft px-4 py-3 text-center font-mono text-3xl font-semibold tracking-[0.25em] text-accent" aria-label="código de vinculação">
+        <p className="text-sm">{t("No celular, toque em")} <b>{t("Conectar com número de telefone")}</b> {t("e digite:")}</p>
+        <p className="m-0 rounded-xl bg-accent-soft px-4 py-3 text-center font-mono text-3xl font-semibold tracking-[0.25em] text-accent" aria-label={t("código de vinculação")}>
           {code}
         </p>
-        <p className="text-xs text-muted">O código vale por cerca de 3 minutos.</p>
+        <p className="text-xs text-muted">{t("O código vale por cerca de 3 minutos.")}</p>
       </div>
     );
   }
@@ -135,7 +136,7 @@ function PhonePanel() {
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)}>
       <label className="text-sm" htmlFor="phone">
-        Número do WhatsApp, com DDI e DDD
+        {t("Número do WhatsApp, com DDI e DDD")}
       </label>
       <input
         id="phone"
@@ -152,7 +153,7 @@ function PhonePanel() {
         className="self-start rounded-xl bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-60"
         disabled={busy || !isPlausiblePhone(phone)}
       >
-        {busy ? "Pedindo código…" : "Pedir código"}
+        {busy ? t("Pedindo código…") : t("Pedir código")}
       </button>
       {error && <p className="text-sm text-danger">{error}</p>}
     </form>
@@ -160,14 +161,14 @@ function PhonePanel() {
 }
 
 const STEPS = (mode: "qr" | "phone") => [
-  <>Abra o WhatsApp no celular.</>,
+  <>{t("Abra o WhatsApp no celular.")}</>,
   <>
-    Toque em <b>Mais opções ⋮</b> (Android) ou <b>Configurações</b> (iPhone).
+    {t("Toque em")} <b>{t("Mais opções ⋮")}</b> {t("(Android) ou")} <b>{t("Configurações")}</b> {t("(iPhone).")}
   </>,
   <>
-    Toque em <b>Dispositivos conectados</b> e depois em <b>Conectar dispositivo</b>.
+    {t("Toque em")} <b>{t("Dispositivos conectados")}</b> {t("e depois em")} <b>{t("Conectar dispositivo")}</b>.
   </>,
-  mode === "qr" ? <>Aponte a câmera do celular para o QR.</> : <>Toque em <b>Conectar com número de telefone</b>.</>,
+  mode === "qr" ? <>{t("Aponte a câmera do celular para o QR.")}</> : <>{t("Toque em")} <b>{t("Conectar com número de telefone")}</b>.</>,
 ];
 
 export function Pairing({ deviceName }: { deviceName: string }) {
@@ -176,8 +177,8 @@ export function Pairing({ deviceName }: { deviceName: string }) {
     <section className="grid w-full max-w-3xl gap-10 rounded-3xl border border-border bg-surface p-8 shadow-sm md:grid-cols-[1fr_auto]">
       <div className="flex flex-col gap-5">
         <div>
-          <h2 className="m-0 text-2xl font-semibold tracking-tight">Use o Ponte Messenger no computador</h2>
-          <p className="m-0 mt-1 text-sm text-muted">Vincule sua conta do WhatsApp em quatro passos.</p>
+          <h2 className="m-0 text-2xl font-semibold tracking-tight">{t("Use o Ponte Messenger no computador")}</h2>
+          <p className="m-0 mt-1 text-sm text-muted">{t("Vincule sua conta do WhatsApp em quatro passos.")}</p>
         </div>
         <ol className="m-0 flex list-none flex-col gap-3.5 p-0 text-[14.5px]">
           {STEPS(mode).map((s, i) => (
@@ -197,11 +198,11 @@ export function Pairing({ deviceName }: { deviceName: string }) {
             onClick={() => setMode((m) => (m === "qr" ? "phone" : "qr"))}
           >
             <Icon name={mode === "qr" ? "phone" : "qr"} size={17} />
-            {mode === "qr" ? "Vincular com número de telefone" : "Vincular com QR code"}
+            {mode === "qr" ? t("Vincular com número de telefone") : t("Vincular com QR code")}
           </button>
           <p className="m-0 inline-flex items-center gap-1.5 text-xs text-muted">
             <Icon name="lock" size={14} />
-            As mensagens continuam com criptografia de ponta a ponta.
+            {t("As mensagens continuam com criptografia de ponta a ponta.")}
           </p>
         </div>
       </div>

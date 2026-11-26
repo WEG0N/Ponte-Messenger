@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, type MessageView } from "../../lib/ipc/bindings";
 import { formatClock, formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
+import { currentLang, t } from "../../lib/i18n";
 
 const AUTO_MAX = 8 * 1024 * 1024;
 
@@ -14,13 +15,13 @@ function Viewer({ url, onClose, onSave }: { url: string; onClose: () => void; on
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
   return (
-    <div role="dialog" aria-label="Imagem" className="fixed inset-0 z-50 flex flex-col bg-black/90" onClick={onClose}>
+    <div role="dialog" aria-label={t("Imagem")} className="fixed inset-0 z-50 flex flex-col bg-black/90" onClick={onClose}>
       <div className="flex justify-end gap-2 p-3" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-white hover:bg-white/10" onClick={onSave}>
           <Icon name="archive" size={17} />
-          Salvar
+          {t("Salvar")}
         </button>
-        <button type="button" aria-label="Fechar" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10" onClick={onClose}>
+        <button type="button" aria-label={t("Fechar")} className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10" onClick={onClose}>
           <Icon name="close" size={20} />
         </button>
       </div>
@@ -101,18 +102,18 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
       <div ref={ref} className={`relative mb-1 overflow-hidden ${sticker ? "" : "rounded-xl bg-black/10"}`} style={{ width: w, aspectRatio: sticker ? "1" : String(ratio) }}>
         {media.thumbnail && !url && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
         {url && (
-          <button type="button" className="absolute inset-0" aria-label="Abrir imagem" onClick={() => !sticker && setViewer(true)}>
-            <img src={url} alt={sticker ? "Figurinha" : "Foto"} className={`h-full w-full ${sticker ? "object-contain" : "object-cover"}`} />
+          <button type="button" className="absolute inset-0" aria-label={t("Abrir imagem")} onClick={() => !sticker && setViewer(true)}>
+            <img src={url} alt={sticker ? t("Figurinha") : t("Foto")} className={`h-full w-full ${sticker ? "object-contain" : "object-cover"}`} />
           </button>
         )}
         {!url && (busy || size <= AUTO_MAX || media.downloaded) && (
           <span className="absolute inset-0 flex items-center justify-center">
-            <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/80 border-t-transparent" aria-label="Carregando" />
+            <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/80 border-t-transparent" aria-label={t("Carregando")} />
           </span>
         )}
         {!url && !busy && size > AUTO_MAX && !media.downloaded && (
           <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()}>
-            <span className="rounded-full bg-black/60 px-3 py-1.5 text-sm text-white">Baixar {formatSize(media.size)}</span>
+            <span className="rounded-full bg-black/60 px-3 py-1.5 text-sm text-white">{t("Baixar")} {formatSize(media.size)}</span>
           </button>
         )}
         {viewer && url && <Viewer url={url} onClose={() => setViewer(false)} onSave={() => void save()} />}
@@ -126,7 +127,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
         {url ? (
           <video src={url} controls autoPlay className="h-full w-full" />
         ) : (
-          <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()} aria-label="Reproduzir vídeo">
+          <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()} aria-label={t("Reproduzir vídeo")}>
             {media.thumbnail && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full object-cover" />}
             <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white">
               {busy ? <span className="h-7 w-7 animate-spin rounded-full border-2 border-white border-t-transparent" /> : "▶"}
@@ -149,8 +150,8 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
             <audio ref={audio} src={url} controls autoPlay className="h-9 w-full" />
             <button
               type="button"
-              title="Velocidade"
-              aria-label={`Velocidade ${speed}×`}
+              title={t("Velocidade")}
+              aria-label={t("Velocidade {0}×", { 0: speed })}
               className="shrink-0 rounded-full bg-black/10 px-2 py-1 text-xs font-semibold"
               onClick={() => {
                 const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
@@ -158,14 +159,14 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
                 if (audio.current) audio.current.playbackRate = next;
               }}
             >
-              {speed.toLocaleString("pt-BR")}×
+              {speed.toLocaleString(currentLang())}{t("×")}
             </button>
           </>
         ) : (
           <>
             <button
               type="button"
-              aria-label="Ouvir"
+              aria-label={t("Ouvir")}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${m.from_me ? "bg-white/20" : "bg-accent text-on-accent"}`}
               onClick={() => void load()}
             >
@@ -184,7 +185,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
           type="button"
           disabled={transcribing}
           className="self-start rounded-full px-2 py-0.5 text-xs opacity-75 hover:bg-black/10 hover:opacity-100 disabled:opacity-50"
-          title="Transcrever neste computador (o áudio não sai daqui)"
+          title={t("Transcrever neste computador (o áudio não sai daqui)")}
           onClick={() => {
             setTranscribing(true);
             void commands
@@ -193,7 +194,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
               .finally(() => setTranscribing(false));
           }}
         >
-          {transcribing ? "Transcrevendo…" : "Transcrever"}
+          {transcribing ? t("Transcrevendo…") : t("Transcrever")}
         </button>
       )}
       </div>
@@ -206,13 +207,13 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
     <div className={`mb-1 flex w-[280px] items-center gap-3 rounded-xl p-2.5 ${m.from_me ? "bg-black/10" : "bg-surface-2"}`}>
       <span className="flex h-11 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-[10px] font-bold text-on-accent">{ext || "ARQ"}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{media.file_name ?? "Documento"}</span>
-        <span className="block text-xs opacity-75">{saved ? "Salvo em Downloads" : formatSize(media.size)}</span>
+        <span className="block truncate text-sm font-medium">{media.file_name ?? t("Documento")}</span>
+        <span className="block text-xs opacity-75">{saved ? t("Salvo em Downloads") : formatSize(media.size)}</span>
       </span>
       <button
         type="button"
-        title="Salvar em Downloads"
-        aria-label="Salvar em Downloads"
+        title={t("Salvar em Downloads")}
+        aria-label={t("Salvar em Downloads")}
         className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/10"
         onClick={() => void save()}
       >

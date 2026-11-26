@@ -1,4 +1,5 @@
 // Formatação da lista de conversas (pt-BR). Funções puras, testadas em format.test.ts.
+import { currentLang, t } from "./i18n";
 
 const DAY = 86_400_000;
 
@@ -12,31 +13,31 @@ export function formatChatTime(ms: Ms, now: number = Date.now()): string {
   const today = new Date(now);
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   if (ms >= startOfToday) {
-    return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleTimeString(currentLang(), { hour: "2-digit", minute: "2-digit" });
   }
-  if (ms >= startOfToday - DAY) return "Ontem";
+  if (ms >= startOfToday - DAY) return t("Ontem");
   if (ms >= startOfToday - 6 * DAY) {
-    const w = d.toLocaleDateString("pt-BR", { weekday: "long" });
+    const w = d.toLocaleDateString(currentLang(), { weekday: "long" });
     return w.charAt(0).toUpperCase() + w.slice(1);
   }
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return d.toLocaleDateString(currentLang(), { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 /** Hora de uma mensagem dentro da conversa. */
 export function formatMessageTime(ms: Ms): string {
   if (ms == null) return "";
-  return new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(ms).toLocaleTimeString(currentLang(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Separador de dia na conversa: "Hoje", "Ontem" ou a data. */
 export function formatDayLabel(ms: Ms, now: number = Date.now()): string {
   if (ms == null) return "";
   const d = new Date(ms);
-  const t = new Date(now);
-  const startOfToday = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-  if (ms >= startOfToday) return "Hoje";
-  if (ms >= startOfToday - DAY) return "Ontem";
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+  const today = new Date(now);
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  if (ms >= startOfToday) return t("Hoje");
+  if (ms >= startOfToday - DAY) return t("Ontem");
+  return d.toLocaleDateString(currentLang(), { day: "2-digit", month: "long", year: "numeric" });
 }
 
 export function sameDay(a: Ms, b: Ms): boolean {
@@ -71,15 +72,15 @@ export function isMuted(mutedUntilMs: Ms, now: number = Date.now()): boolean {
 }
 
 export const MUTE_OPTIONS: { label: string; ms: number | null }[] = [
-  { label: "8 horas", ms: 8 * 3_600_000 },
-  { label: "1 semana", ms: 7 * DAY },
-  { label: "Sempre", ms: null },
+  { label: t("8 horas"), ms: 8 * 3_600_000 },
+  { label: t("1 semana"), ms: 7 * DAY },
+  { label: t("Sempre"), ms: null },
 ];
 
 /** Tamanho de arquivo legível: "820 B", "1,4 MB", "2,1 GB". */
 export function formatSize(bytes: number | null): string {
   const b = bytes ?? 0;
-  if (b < 1024) return `${b} B`;
+  if (b < 1024) return t("{0} B", { 0: b });
   const units = ["KB", "MB", "GB"];
   let v = b / 1024;
   let i = 0;
@@ -87,7 +88,7 @@ export function formatSize(bytes: number | null): string {
     v /= 1024;
     i++;
   }
-  return `${v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`;
+  return `${v.toLocaleString(currentLang(), { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`;
 }
 
 /** Duração de áudio e vídeo: "0:07", "1:15", "1:02:05". */

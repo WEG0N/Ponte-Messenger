@@ -6,12 +6,13 @@ import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { RichText } from "../chats/RichText";
+import { currentLang, t } from "../../lib/i18n";
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 function compact(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
-  if (n >= 1_000) return `${(n / 1_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
+  if (n >= 1_000_000) return t("{0} mi", { 0: (n / 1_000_000).toLocaleString(currentLang(), { maximumFractionDigits: 1 }) });
+  if (n >= 1_000) return t("{0} mil", { 0: (n / 1_000).toLocaleString(currentLang(), { maximumFractionDigits: 1 }) });
   return String(n);
 }
 
@@ -44,7 +45,7 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
   const react = (id: string, emoji: string) => {
     setReactFor(null);
     void commands.reactChannel(channel.jid, id, emoji).then(
-      () => setNote(`Você reagiu com ${emoji}. A contagem atualiza em instantes.`),
+      () => setNote(t("Você reagiu com {0}. A contagem atualiza em instantes.", { 0: emoji })),
       (e: unknown) => setError(String(e)),
     );
   };
@@ -57,22 +58,22 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
           <h2 className="m-0 flex items-center gap-1.5 truncate text-base font-semibold">
             {channel.name}
             {channel.verified && (
-              <span title="Canal verificado" className="text-accent">
+              <span title={t("Canal verificado")} className="text-accent">
                 <Icon name="check" size={15} />
               </span>
             )}
           </h2>
           <p className="m-0 truncate text-xs text-muted">
-            Canal · {compact(channel.followers ?? 0)} seguidores{channel.muted ? " · silenciado" : ""}
+            {t("Canal ·")} {compact(channel.followers ?? 0)} {t("seguidores")}{channel.muted ? t(" · silenciado") : ""}
           </p>
         </div>
         {channel.link && (
           <button
             type="button"
-            aria-label="Copiar link do canal"
-            title="Copiar link do canal"
+            aria-label={t("Copiar link do canal")}
+            title={t("Copiar link do canal")}
             className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
-            onClick={() => void navigator.clipboard.writeText(channel.link!).then(() => setNote("Link copiado."))}
+            onClick={() => void navigator.clipboard.writeText(channel.link!).then(() => setNote(t("Link copiado.")))}
           >
             <Icon name="copy" size={18} />
           </button>
@@ -82,10 +83,10 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
           className="rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-text"
           onClick={() => void commands.muteChannel(channel.jid, !channel.muted).catch((e: unknown) => setError(String(e)))}
         >
-          {channel.muted ? "Reativar" : "Silenciar"}
+          {channel.muted ? t("Reativar") : t("Silenciar")}
         </button>
         <button type="button" className="rounded-lg px-2.5 py-1.5 text-sm text-danger hover:bg-surface-2" onClick={() => setConfirmLeave(true)}>
-          Deixar de seguir
+          {t("Deixar de seguir")}
         </button>
       </header>
       {(error || note) && (
@@ -97,11 +98,11 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
         {posts && posts.length > 0 && (
           <div className="mb-3 flex justify-center">
             <button type="button" disabled={busy} className="rounded-full bg-surface px-3 py-1 text-xs text-muted shadow-sm hover:text-text disabled:opacity-50" onClick={() => void load(true)}>
-              {busy ? "Carregando…" : "Carregar publicações anteriores"}
+              {busy ? t("Carregando…") : t("Carregar publicações anteriores")}
             </button>
           </div>
         )}
-        {posts?.length === 0 && <p className="text-center text-sm text-muted">Nenhuma publicação ainda.</p>}
+        {posts?.length === 0 && <p className="text-center text-sm text-muted">{t("Nenhuma publicação ainda.")}</p>}
         {posts?.map((p, i) => {
           const m = p.message;
           const prev = posts[i - 1]?.message;
@@ -114,18 +115,18 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
               )}
               <article className="group relative mb-3 max-w-[640px] rounded-bubble rounded-bl-md bg-bubble-in px-3.5 pb-1.5 pt-2.5 text-[14.5px] leading-[1.45] text-bubble-in-text shadow-[0_1px_1px_rgb(0_0_0/0.06)]">
                 {m.revoked ? (
-                  <i className="opacity-75">Publicação apagada</i>
+                  <i className="opacity-75">{t("Publicação apagada")}</i>
                 ) : m.body ? (
                   <RichText text={m.body} />
                 ) : (
-                  <i className="opacity-80">{m.placeholder ?? "Publicação"}</i>
+                  <i className="opacity-80">{m.placeholder ?? t("Publicação")}</i>
                 )}
                 <div className="mt-1 flex items-center justify-end gap-2 text-[11px] text-muted">{formatMessageTime(m.ts_ms)}</div>
                 {!m.revoked && p.server_id != null && (
                   <button
                     type="button"
-                    aria-label="Reagir"
-                    title="Reagir"
+                    aria-label={t("Reagir")}
+                    title={t("Reagir")}
                     className="absolute -right-10 top-1 flex h-8 w-8 items-center justify-center rounded-full text-muted opacity-0 hover:bg-surface hover:text-text group-hover:opacity-100"
                     onClick={(e) => (e.stopPropagation(), setReactFor(reactFor === m.id ? null : m.id))}
                   >
@@ -135,7 +136,7 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
                 {reactFor === m.id && (
                   <div role="menu" className="absolute -top-11 right-0 z-20 flex gap-0.5 rounded-full border border-border bg-surface p-1 shadow-xl" onClick={(e) => e.stopPropagation()}>
                     {QUICK.map((e) => (
-                      <button key={e} type="button" role="menuitem" aria-label={`Reagir com ${e}`} className="flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-surface-2" onClick={() => react(m.id, e)}>
+                      <button key={e} type="button" role="menuitem" aria-label={t("Reagir com {0}", { 0: e })} className="flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-surface-2" onClick={() => react(m.id, e)}>
                         {e}
                       </button>
                     ))}
@@ -158,15 +159,15 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
         })}
         <div ref={end} />
       </div>
-      <footer className="shrink-0 bg-surface px-6 py-3 text-center text-xs text-muted">Só os administradores publicam neste canal.</footer>
+      <footer className="shrink-0 bg-surface px-6 py-3 text-center text-xs text-muted">{t("Só os administradores publicam neste canal.")}</footer>
       {confirmLeave && (
-        <div role="dialog" aria-label="Deixar de seguir" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+        <div role="dialog" aria-label={t("Deixar de seguir")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
           <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-surface p-5 text-sm shadow-2xl">
-            <p className="m-0 text-base font-medium">Deixar de seguir {channel.name}?</p>
-            <p className="m-0 text-muted">As publicações deixam de chegar. Você pode seguir de novo pelo link.</p>
+            <p className="m-0 text-base font-medium">{t("Deixar de seguir")} {channel.name}?</p>
+            <p className="m-0 text-muted">{t("As publicações deixam de chegar. Você pode seguir de novo pelo link.")}</p>
             <div className="flex justify-end gap-2">
               <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setConfirmLeave(false)}>
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button
                 type="button"
@@ -176,7 +177,7 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
                   void commands.unfollowChannel(channel.jid).then(onLeft, (e: unknown) => setError(String(e)));
                 }}
               >
-                Deixar de seguir
+                {t("Deixar de seguir")}
               </button>
             </div>
           </div>
