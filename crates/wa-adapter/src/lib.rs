@@ -242,13 +242,52 @@ pub trait WaEngine: Send + Sync + 'static {
     ) -> Result<(), EngineError>;
     /// O vídeo recebido quebrou (perda de pacotes): pede um quadro-chave ao outro lado.
     async fn request_peer_keyframe(&self, call_id: &str) -> Result<(), EngineError>;
+    /// Reação numa chamada em grupo (J10); vazio tira a anterior.
+    async fn call_reaction(&self, call_id: &str, emoji: &str) -> Result<(), EngineError>;
+    /// Levantar ou abaixar a mão numa chamada em grupo (J10).
+    async fn raise_hand(&self, call_id: &str, raised: bool) -> Result<(), EngineError>;
+    /// Avisa que o vídeo enviado passou a ser a tela (ou voltou a ser a câmera) (J06). Os quadros são do app.
+    async fn share_screen(&self, call_id: &str, on: bool) -> Result<(), EngineError>;
+    /// Cria um link de chamada (J07). Devolve o endereço.
+    async fn create_call_link(&self, video: bool) -> Result<String, EngineError>;
+    /// Quem criou o link e se há sala de espera, sem entrar.
+    async fn preview_call_link(&self, link: &str) -> Result<CallLinkInfo, EngineError>;
+    /// Entra na chamada do link; espera a aprovação quando há sala de espera. Devolve o id da chamada.
+    async fn join_call_link(&self, link: &str, io: CallIo) -> Result<String, EngineError>;
+    /// Aprova (ou recusa) quem está na sala de espera.
+    async fn answer_waiting(
+        &self,
+        call_id: &str,
+        who: &str,
+        admit: bool,
+    ) -> Result<(), EngineError>;
+    /// Liga ou desliga a sala de espera da chamada por link.
+    async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError>;
+}
+
+/// Prévia de um link de chamada (J07).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallLinkInfo {
+    pub url: String,
+    pub video: bool,
+    /// Quem criou, pelo número quando conhecido.
+    pub creator: String,
+    pub waiting_room: bool,
+    pub is_admin: bool,
+}
+
+/// Unidade H.264 recebida; `from` é quem a mandou numa chamada em grupo (pelo número quando conhecido).
+#[derive(Clone, Debug)]
+pub struct VideoUnit {
+    pub from: Option<String>,
+    pub data: Vec<u8>,
 }
 
 /// Vídeo de uma chamada: unidades H.264 Annex-B da câmera e para a tela; `keyframe_needed` vira verdadeiro quando
 /// o outro lado precisa de um quadro-chave.
 pub struct VideoIo {
     pub source: whatsapp_rust::async_channel::Receiver<Vec<u8>>,
-    pub sink: whatsapp_rust::async_channel::Sender<Vec<u8>>,
+    pub sink: whatsapp_rust::async_channel::Sender<VideoUnit>,
     pub keyframe_needed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 

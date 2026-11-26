@@ -78,11 +78,7 @@ async fn serve(
     let file = req.uri().path().trim_start_matches('/').to_owned();
     // Vídeo da chamada (J03): o quadro mais recente, só na memória.
     if let Some(which) = file.strip_prefix("video/") {
-        let frame = match which {
-            "remote" => crate::calls::latest_frame(false),
-            "local" => crate::calls::latest_frame(true),
-            _ => None,
-        };
+        let frame = crate::calls::latest_frame(which);
         let (seq, jpg) = frame.ok_or((StatusCode::NOT_FOUND, "sem vídeo".to_owned()))?;
         return Response::builder()
             .status(StatusCode::OK)

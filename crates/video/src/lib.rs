@@ -14,6 +14,8 @@ pub mod camera;
 pub mod jpeg;
 #[cfg(windows)]
 pub mod mf;
+#[cfg(windows)]
+pub mod screen;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -59,103 +61,131 @@ pub enum VideoError {
     Video(String),
 }
 
-/// Câmera → H.264 para a chamada (e prévia local).
+/// De onde vêm os quadros enviados.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A câmera com este id (ou a primeira).
+    Camera(Option<String>),
+    /// A tela principal (J06).
+    Screen,
+}
+
+/// Tela compartilhada.
+pub const SCREEN_WIDTH: u32 = 1280;
+pub const SCREEN_HEIGHT: u32 = 720;
+
+/// Tamanho, taxa e quadro-chave de cada fonte. A cadência é sempre 15 qps (o relógio que a biblioteca usa).
+#[cfg(windows)]
+fn profile(src: &Source) -> (u32, u32, u32, u32) {
+    match src {
+        Source::Camera(_) => (WIDTH, HEIGHT, KBPS, GOP),
+        // Tela: texto precisa de resolução; quadro-chave a cada 2 s para quem entra no meio.
+        Source::Screen => (SCREEN_WIDTH, SCREEN_HEIGHT, 1500, FPS * 2),
+    }
+}
+
+/// Câmera ou tela → H.264 para a chamada (e prévia local). A fonte pode ser trocada sem trocar o canal.
 pub struct Sender {
     /// Unidades de acesso Annex-B para a biblioteca.
     pub frames: async_channel::Receiver<Vec<u8>>,
     pub preview: Arc<Latest>,
+    #[allow(dead_code)]
+    tx: async_channel::Sender<Vec<u8>>,
     keyframe: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
+    source: Source,
+}
+
+#[cfg(windows)]
+enum Capture {
+    Camera(camera::Camera),
+    Screen(screen::Screen, std::time::Instant),
+}
+
+#[cfg(windows)]
+impl Capture {
+    fn open(src: &Source, w: u32, h: u32) -> Result<Self, VideoError> {
+        match src {
+            Source::Camera(id) => camera::Camera::open(id.as_deref(), w, h, FPS)
+                .map(Capture::Camera)
+                .map_err(|e| {
+                    if e.code() == windows::Win32::Media::MediaFoundation::MF_E_NOT_FOUND {
+                        VideoError::NoCamera
+                    } else {
+                        VideoError::Video(e.to_string())
+                    }
+                }),
+            Source::Screen => screen::Screen::open(w, h)
+                .map(|s| Capture::Screen(s, std::time::Instant::now()))
+                .map_err(|e| VideoError::Video(e.to_string())),
+        }
+    }
+
+    /// O próximo quadro; a tela é lida no ritmo de 15 qps.
+    fn read(&mut self) -> windows::core::Result<Option<frame::Nv12>> {
+        match self {
+            Capture::Camera(c) => c.read(),
+            Capture::Screen(s, next) => {
+                let now = std::time::Instant::now();
+                if *next > now {
+                    std::thread::sleep(*next - now);
+                }
+                *next = (*next + std::time::Duration::from_millis(1000 / u64::from(FPS)))
+                    .max(std::time::Instant::now());
+                s.grab().map(Some)
+            }
+        }
+    }
 }
 
 impl Sender {
     /// Liga a câmera `camera` (ou a primeira) e começa a codificar.
     #[cfg(windows)]
     pub fn start(camera: Option<String>) -> Result<Self, VideoError> {
+        Self::start_source(Source::Camera(camera))
+    }
+
+    /// Começa a codificar a fonte escolhida.
+    #[cfg(windows)]
+    pub fn start_source(source: Source) -> Result<Self, VideoError> {
         let (tx, rx) = async_channel::bounded::<Vec<u8>>(4);
         let preview = Arc::new(Latest::default());
         let keyframe = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
-        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), VideoError>>();
-        let (p2, k2, s2) = (preview.clone(), keyframe.clone(), stop.clone());
-        let thread = std::thread::Builder::new()
-            .name("ponte-camera".into())
-            .spawn(move || {
-                let setup = (|| {
-                    let cam = camera::Camera::open(camera.as_deref(), WIDTH, HEIGHT, FPS).map_err(
-                        |e| {
-                            if e.code() == windows::Win32::Media::MediaFoundation::MF_E_NOT_FOUND {
-                                VideoError::NoCamera
-                            } else {
-                                VideoError::Video(e.to_string())
-                            }
-                        },
-                    )?;
-                    let enc = mf::Encoder::new(WIDTH, HEIGHT, FPS, KBPS, GOP)
-                        .map_err(|e| VideoError::Video(e.to_string()))?;
-                    let jpg = jpeg::Jpeg::new().map_err(|e| VideoError::Video(e.to_string()))?;
-                    Ok((cam, enc, jpg))
-                })();
-                let (cam, mut enc, jpg) = match setup {
-                    Ok(v) => {
-                        let _ = ready_tx.send(Ok(()));
-                        v
-                    }
-                    Err(e) => {
-                        let _ = ready_tx.send(Err(e));
-                        return;
-                    }
-                };
-                let mut n = 0u64;
-                while !s2.load(Ordering::Relaxed) {
-                    let f = match cam.read() {
-                        Ok(Some(f)) => f,
-                        Ok(None) => continue,
-                        Err(e) => {
-                            tracing::warn!(erro = %e, "câmera parou");
-                            break;
-                        }
-                    };
-                    if k2.swap(false, Ordering::Relaxed) {
-                        enc.force_keyframe();
-                    }
-                    match enc.encode(&f) {
-                        Ok(aus) => {
-                            for au in aus {
-                                // Fila cheia: a rede está atrasada; descartar é melhor que acumular atraso.
-                                let _ = tx.try_send(au);
-                            }
-                        }
-                        Err(e) => tracing::warn!(erro = %e, "codificação de vídeo falhou"),
-                    }
-                    // Prévia local a ~7 qps (metade dos quadros), espelhada como num espelho é feita na interface.
-                    if n.is_multiple_of(2)
-                        && let Ok(j) = jpg.encode(&f)
-                    {
-                        p2.set(j);
-                    }
-                    n += 1;
-                }
-            })
-            .map_err(|e| VideoError::Video(e.to_string()))?;
-        match ready_rx.recv_timeout(std::time::Duration::from_secs(8)) {
-            Ok(Ok(())) => Ok(Self {
-                frames: rx,
-                preview,
-                keyframe,
-                stop,
-                thread: Some(thread),
-            }),
-            Ok(Err(e)) => {
-                let _ = thread.join();
-                Err(e)
-            }
-            Err(_) => {
-                stop.store(true, Ordering::Relaxed);
-                Err(VideoError::Video("a câmera não respondeu".into()))
-            }
+        let thread = spawn(&source, &tx, &preview, &keyframe, &stop)?;
+        Ok(Self {
+            frames: rx,
+            preview,
+            tx,
+            keyframe,
+            stop,
+            thread: Some(thread),
+            source,
+        })
+    }
+
+    /// Troca a fonte (câmera ↔ tela) mantendo o mesmo canal para a biblioteca. O primeiro quadro da nova fonte é
+    /// quadro-chave, com os parâmetros do novo tamanho. Se a nova fonte não abre, a antiga continua.
+    #[cfg(windows)]
+    pub fn switch(&mut self, source: Source) -> Result<(), VideoError> {
+        if source == self.source {
+            return Ok(());
         }
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = spawn(&source, &self.tx, &self.preview, &self.keyframe, &stop)?;
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        self.stop = stop;
+        self.thread = Some(thread);
+        self.source = source;
+        Ok(())
+    }
+
+    pub fn source(&self) -> &Source {
+        &self.source
     }
 
     /// Sinal de "precisa de quadro-chave" (o motor liga quando o outro lado pede).
@@ -175,6 +205,89 @@ impl Drop for Sender {
         self.frames.close();
         if let Some(t) = self.thread.take() {
             let _ = t.join();
+        }
+    }
+}
+
+/// A thread de captura e codificação de uma fonte; devolve depois que a fonte abriu (ou o erro).
+#[cfg(windows)]
+fn spawn(
+    source: &Source,
+    tx: &async_channel::Sender<Vec<u8>>,
+    preview: &Arc<Latest>,
+    keyframe: &Arc<AtomicBool>,
+    stop: &Arc<AtomicBool>,
+) -> Result<std::thread::JoinHandle<()>, VideoError> {
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), VideoError>>();
+    let (p2, k2, s2, tx, src) = (
+        preview.clone(),
+        keyframe.clone(),
+        stop.clone(),
+        tx.clone(),
+        source.clone(),
+    );
+    let thread = std::thread::Builder::new()
+        .name("ponte-camera".into())
+        .spawn(move || {
+            let (w, h, kbps, gop) = profile(&src);
+            let setup = (|| {
+                let cap = Capture::open(&src, w, h)?;
+                let enc = mf::Encoder::new(w, h, FPS, kbps, gop)
+                    .map_err(|e| VideoError::Video(e.to_string()))?;
+                let jpg = jpeg::Jpeg::new().map_err(|e| VideoError::Video(e.to_string()))?;
+                Ok((cap, enc, jpg))
+            })();
+            let (mut cap, mut enc, jpg) = match setup {
+                Ok(v) => {
+                    let _ = ready_tx.send(Ok(()));
+                    v
+                }
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                    return;
+                }
+            };
+            let mut n = 0u64;
+            while !s2.load(Ordering::Relaxed) {
+                let f = match cap.read() {
+                    Ok(Some(f)) => f,
+                    Ok(None) => continue,
+                    Err(e) => {
+                        tracing::warn!(erro = %e, "captura de vídeo parou");
+                        break;
+                    }
+                };
+                if k2.swap(false, Ordering::Relaxed) {
+                    enc.force_keyframe();
+                }
+                match enc.encode(&f) {
+                    Ok(aus) => {
+                        for au in aus {
+                            // Fila cheia: a rede está atrasada; descartar é melhor que acumular atraso.
+                            let _ = tx.try_send(au);
+                        }
+                    }
+                    Err(e) => tracing::warn!(erro = %e, "codificação de vídeo falhou"),
+                }
+                // Prévia local a ~7 qps (metade dos quadros); o espelho da câmera é feito na interface.
+                if n.is_multiple_of(2)
+                    && let Ok(j) = jpg.encode(&f)
+                {
+                    p2.set(j);
+                }
+                n += 1;
+            }
+        })
+        .map_err(|e| VideoError::Video(e.to_string()))?;
+    match ready_rx.recv_timeout(std::time::Duration::from_secs(8)) {
+        Ok(Ok(())) => Ok(thread),
+        Ok(Err(e)) => {
+            let _ = thread.join();
+            Err(e)
+        }
+        Err(_) => {
+            stop.store(true, Ordering::Relaxed);
+            Err(VideoError::Video("a captura de vídeo não respondeu".into()))
         }
     }
 }

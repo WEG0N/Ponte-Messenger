@@ -72,6 +72,47 @@ impl Nv12 {
         }
     }
 
+    /// BGRA 32 bits compacto (de cima para baixo) → NV12 (BT.601, faixa limitada). Croma pela média de 2×2.
+    pub fn from_bgra(width: u32, height: u32, bgra: &[u8]) -> Self {
+        let (w, h) = (width as usize & !1, height as usize & !1);
+        let mut data = vec![0u8; w * h * 3 / 2];
+        let px = |x: usize, y: usize| {
+            let o = (y * width as usize + x) * 4;
+            (
+                f32::from(bgra[o + 2]),
+                f32::from(bgra[o + 1]),
+                f32::from(bgra[o]),
+            )
+        };
+        for y in 0..h {
+            for x in 0..w {
+                let (r, g, b) = px(x, y);
+                data[y * w + x] = (16.0 + 0.257 * r + 0.504 * g + 0.098 * b).round() as u8;
+            }
+        }
+        for y in (0..h).step_by(2) {
+            for x in (0..w).step_by(2) {
+                let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let (pr, pg, pb) = px(x + dx, y + dy);
+                    (r, g, b) = (r + pr / 4.0, g + pg / 4.0, b + pb / 4.0);
+                }
+                let o = w * h + (y / 2) * w + x;
+                data[o] = (128.0 - 0.148 * r - 0.291 * g + 0.439 * b)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                data[o + 1] = (128.0 + 0.439 * r - 0.368 * g - 0.071 * b)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+            }
+        }
+        Self {
+            width: w as u32,
+            height: h as u32,
+            data,
+        }
+    }
+
     /// NV12 → BGR 24 bits (BT.601, faixa limitada), para o JPEG.
     pub fn to_bgr(&self) -> Vec<u8> {
         let (w, h) = (self.width as usize, self.height as usize);
@@ -115,6 +156,39 @@ pub fn luma_psnr(a: &Nv12, b: &Nv12) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bgra_roundtrip_keeps_colors() {
+        // Quatro faixas de cor (vermelho, verde, azul, cinza); a volta para BGR fica perto do original.
+        let (w, h) = (64u32, 16u32);
+        let colors = [(0u8, 0u8, 220u8), (0, 200, 0), (210, 0, 0), (128, 128, 128)];
+        let mut bgra = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h as usize {
+            for x in 0..w as usize {
+                let (b, g, r) = colors[x / 16];
+                let o = (y * w as usize + x) * 4;
+                bgra[o..o + 4].copy_from_slice(&[b, g, r, 255]);
+            }
+        }
+        let f = Nv12::from_bgra(w, h, &bgra);
+        assert_eq!(
+            (f.width, f.height, f.data.len()),
+            (w, h, Nv12::len_for(w, h))
+        );
+        let back = f.to_bgr();
+        for (i, &(b, g, r)) in colors.iter().enumerate() {
+            let o = (8 * w as usize + i * 16 + 8) * 3;
+            for (got, want) in back[o..o + 3].iter().zip([b, g, r]) {
+                assert!(
+                    (i32::from(*got) - i32::from(want)).abs() <= 6,
+                    "faixa {i}: {got} vs {want}"
+                );
+            }
+        }
+        // Largura ímpar: corta para par.
+        let odd = Nv12::from_bgra(5, 3, &[0u8; 5 * 3 * 4]);
+        assert_eq!((odd.width, odd.height), (4, 2));
+    }
 
     #[test]
     fn strided_copy_and_bgr() {

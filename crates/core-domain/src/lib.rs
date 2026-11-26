@@ -135,6 +135,31 @@ pub enum DomainEvent {
         call_id: String,
         phase: call::CallPhase,
     },
+    /// Reação numa chamada em grupo (J10); `emoji` vazio tira a reação anterior.
+    CallReaction {
+        call_id: String,
+        participant: Jid,
+        emoji: Option<String>,
+    },
+    /// Mão levantada ou abaixada numa chamada em grupo (J10).
+    CallHand {
+        call_id: String,
+        participant: Jid,
+        raised: bool,
+    },
+    /// Alguém começou ou parou de compartilhar a tela (J06).
+    CallScreenShare {
+        call_id: String,
+        participant: Jid,
+        sharing: bool,
+    },
+    /// Sala de espera de uma chamada por link (J07): quem pede para entrar; `admin` = este aparelho aprova.
+    CallWaitingRoom {
+        call_id: String,
+        admin: bool,
+        approval: bool,
+        waiting: Vec<Jid>,
+    },
     /// Quem está na chamada em grupo (J04): participante e estado ("connected", "ringing"…).
     CallParticipants {
         call_id: String,

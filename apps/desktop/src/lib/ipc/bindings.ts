@@ -153,10 +153,32 @@ export const commands = {
 	endCall: (callId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("end_call", { callId }, options),
 	/**  Mudo (J05). */
 	muteCall: (muted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mute_call", { muted }, options),
-	/**  Liga ou desliga a câmera durante a chamada (J03). Ligar também aceita o pedido de vídeo do outro lado. */
+	/**
+	 *  Liga ou desliga a câmera durante a chamada (J03). Ligar também aceita o pedido de vídeo do outro lado.
+	 *  Com a tela compartilhada, a câmera volta quando o compartilhamento para.
+	 */
 	setCamera: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_camera", { on }, options),
-	/**  Chamada de voz em grupo (J04): toca para os participantes atuais do grupo. */
-	startGroupCall: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_group_call", { jid }, options),
+	/**  Chamada em grupo (J04): toca para os participantes atuais do grupo; `video` liga com a câmera. */
+	startGroupCall: (jid: string, video: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_group_call", { jid, video }, options),
+	/**
+	 *  Compartilhar a tela (J06), em chamadas em grupo e por link. O vídeo enviado passa a ser a tela; ao parar, volta
+	 *  a câmera (se estava ligada) ou o vídeo para.
+	 */
+	shareScreen: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("share_screen", { on }, options),
+	/**  Reação numa chamada em grupo (J10). */
+	callReaction: (emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("call_reaction", { emoji }, options),
+	/**  Levantar ou abaixar a mão numa chamada em grupo (J10). */
+	raiseHand: (raised: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("raise_hand", { raised }, options),
+	/**  Cria um link de chamada (J07). */
+	createCallLink: (video: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_call_link", { video }, options),
+	/**  Quem criou o link e se há sala de espera, antes de entrar. */
+	previewCallLink: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<CallLinkPreview>("preview_call_link", { link }, options),
+	/**  Entra na chamada do link (J07). Com sala de espera, a janela mostra "Aguardando aprovação" até entrar. */
+	joinCallLink: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("join_call_link", { link }, options),
+	/**  Aprova ou recusa quem está na sala de espera (J07). */
+	answerWaiting: (jid: string, admit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_waiting", { jid, admit }, options),
+	/**  Liga ou desliga a sala de espera da chamada por link (J07). */
+	setCallApproval: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_approval", { on }, options),
 	callDevices: (options?: InvokeOptions) => __TAURI_INVOKE<CallDevices_Serialize>("call_devices", undefined, options),
 	/**  Vale a partir da próxima chamada (ou da próxima vez que a câmera for ligada). */
 	setCallDevices: (prefs: DevicePrefs_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_devices", { prefs }, options),
@@ -243,8 +265,24 @@ export type ActiveCall_Deserialize = {
 	peer_wants_video: boolean,
 	/**  Chamada em grupo: o grupo (J04). */
 	group?: string | null,
-	/**  Quem está na chamada em grupo. */
-	participants: CallParticipant[],
+	/**  Quem está na chamada em grupo (ou por link). */
+	participants: CallParticipant_Deserialize[],
+	/**  Vídeos recebidos (um por participante com vídeo), na ordem em que chegaram. */
+	feeds: VideoFeedInfo_Deserialize[],
+	/**  Esta conta está compartilhando a tela (J06). */
+	screen_on: boolean,
+	/**  Esta conta levantou a mão (J10). */
+	hand_raised: boolean,
+	/**  Chamada por link (J07): o endereço. */
+	link?: string | null,
+	/**  Este aparelho administra a chamada por link (aprova quem espera). */
+	admin: boolean,
+	/**  A sala de espera está ligada. */
+	approval: boolean,
+	/**  Quem pede para entrar. */
+	waiting: CallParticipant_Deserialize[],
+	/**  Entrando por link: aguardando a aprovação de quem administra. */
+	awaiting_admission: boolean,
 };
 
 /**  Chamada em andamento (ou tocando), para a interface. */
@@ -268,8 +306,24 @@ export type ActiveCall_Serialize = {
 	peer_wants_video: boolean,
 	/**  Chamada em grupo: o grupo (J04). */
 	group: string | null,
-	/**  Quem está na chamada em grupo. */
-	participants: CallParticipant[],
+	/**  Quem está na chamada em grupo (ou por link). */
+	participants: CallParticipant_Serialize[],
+	/**  Vídeos recebidos (um por participante com vídeo), na ordem em que chegaram. */
+	feeds: VideoFeedInfo_Serialize[],
+	/**  Esta conta está compartilhando a tela (J06). */
+	screen_on: boolean,
+	/**  Esta conta levantou a mão (J10). */
+	hand_raised: boolean,
+	/**  Chamada por link (J07): o endereço. */
+	link: string | null,
+	/**  Este aparelho administra a chamada por link (aprova quem espera). */
+	admin: boolean,
+	/**  A sala de espera está ligada. */
+	approval: boolean,
+	/**  Quem pede para entrar. */
+	waiting: CallParticipant_Serialize[],
+	/**  Entrando por link: aguardando a aprovação de quem administra. */
+	awaiting_admission: boolean,
 };
 
 /**  O que alguém está fazendo numa conversa agora (C14). Não é gravado: só avisa a interface. */
@@ -349,6 +403,16 @@ export type CallEndReason =
 /**  Falha de rede ou de áudio. */
 "failed";
 
+/**  Prévia de um link de chamada, para a interface. */
+export type CallLinkPreview = {
+	url: string,
+	video: boolean,
+	creator: string,
+	creator_name: string,
+	waiting_room: boolean,
+	is_admin: boolean,
+};
+
 /**  Resultado da chamada no histórico. */
 export type CallOutcome = 
 /**  Recebida e não atendida. */
@@ -363,11 +427,34 @@ export type CallOutcome =
 "failed";
 
 /**  Participante de uma chamada em grupo. */
-export type CallParticipant = {
+export type CallParticipant = CallParticipant_Serialize | CallParticipant_Deserialize;
+
+/**  Participante de uma chamada em grupo. */
+export type CallParticipant_Deserialize = {
 	jid: string,
 	name: string,
 	/**  "connected", "ringing"… (como o servidor informa). */
 	state: string,
+	hand: boolean,
+	/**  Compartilhando a tela. */
+	sharing: boolean,
+	/**  Última reação e quando chegou (ms); a interface mostra por alguns segundos. */
+	reaction?: string | null,
+	reaction_at?: number | null,
+};
+
+/**  Participante de uma chamada em grupo. */
+export type CallParticipant_Serialize = {
+	jid: string,
+	name: string,
+	/**  "connected", "ringing"… (como o servidor informa). */
+	state: string,
+	hand: boolean,
+	/**  Compartilhando a tela. */
+	sharing: boolean,
+	/**  Última reação e quando chegou (ms); a interface mostra por alguns segundos. */
+	reaction: string | null,
+	reaction_at: number | null,
 };
 
 /**  Em que pé está uma chamada. */
@@ -1266,6 +1353,21 @@ export type TranscriptionState_Serialize = {
 	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
 	size: number | null,
 	error: string | null,
+};
+
+/**  Um vídeo recebido: `id` é o endereço (`media://video/f/<id>`); `jid` é de quem é (em grupo). */
+export type VideoFeedInfo = VideoFeedInfo_Serialize | VideoFeedInfo_Deserialize;
+
+/**  Um vídeo recebido: `id` é o endereço (`media://video/f/<id>`); `jid` é de quem é (em grupo). */
+export type VideoFeedInfo_Deserialize = {
+	id: number,
+	jid?: string | null,
+};
+
+/**  Um vídeo recebido: `id` é o endereço (`media://video/f/<id>`); `jid` é de quem é (em grupo). */
+export type VideoFeedInfo_Serialize = {
+	id: number,
+	jid: string | null,
 };
 
 /* Tauri Specta runtime */

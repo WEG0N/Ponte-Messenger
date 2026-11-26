@@ -30,6 +30,7 @@ ponte-security.workspace = true
 ponte-transcribe.workspace = true
 ponte-audio.workspace = true
 ponte-video.workspace = true
+async-channel = "2"
 ponte-store.workspace = true
 ponte-wa-adapter.workspace = true
 ponte-wa-engine-sim.workspace = true

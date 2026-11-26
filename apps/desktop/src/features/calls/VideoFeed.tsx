@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 const FRAME_MS = 66;
 
-export function VideoFeed({ which, mirror = false, className = "" }: { which: "remote" | "local"; mirror?: boolean; className?: string }) {
+/** `which`: "local" (o que esta conta envia), "remote" (o primeiro vídeo recebido) ou "f/<n>" (um vídeo recebido). */
+export function VideoFeed({ which, mirror = false, label, className = "" }: { which: string; mirror?: boolean; label?: string; className?: string }) {
   const [src, setSrc] = useState<string | null>(null);
   const [has, setHas] = useState(false);
   const n = useRef(0);
@@ -35,7 +36,7 @@ export function VideoFeed({ which, mirror = false, className = "" }: { which: "r
       {src && (
         <img
           src={src}
-          alt={which === "remote" ? "Vídeo do contato" : "Sua câmera"}
+          alt={label ?? (which === "local" ? "Seu vídeo" : "Vídeo recebido")}
           className={`h-full w-full object-cover ${mirror ? "-scale-x-100" : ""} ${has ? "" : "opacity-0"}`}
           onLoad={() => {
             setHas(true);
@@ -46,7 +47,7 @@ export function VideoFeed({ which, mirror = false, className = "" }: { which: "r
       )}
       {!has && (
         <div className="absolute inset-0 flex items-center justify-center text-xs text-white/60">
-          {which === "remote" ? "Aguardando o vídeo…" : "Ligando a câmera…"}
+          {which === "local" ? "Ligando o vídeo…" : "Aguardando o vídeo…"}
         </div>
       )}
     </div>

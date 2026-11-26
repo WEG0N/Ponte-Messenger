@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ActiveCall, CallView } from "./ipc/bindings";
-import { formatDuration, outcomeLabel, participantLabel, phaseLabel } from "./calls";
+import type { ActiveCall, CallParticipant, CallView } from "./ipc/bindings";
+import { feedName, formatDuration, isGroupCall, outcomeLabel, participantLabel, phaseLabel, visibleReaction } from "./calls";
 
 const call = (over: Partial<ActiveCall> = {}): ActiveCall => ({
   call_id: "C1",
@@ -17,6 +17,25 @@ const call = (over: Partial<ActiveCall> = {}): ActiveCall => ({
   peer_wants_video: false,
   group: null,
   participants: [],
+  feeds: [],
+  screen_on: false,
+  hand_raised: false,
+  link: null,
+  admin: false,
+  approval: false,
+  waiting: [],
+  awaiting_admission: false,
+  ...over,
+});
+
+const person = (over: Partial<CallParticipant> = {}): CallParticipant => ({
+  jid: "5511900000002@s.whatsapp.net",
+  name: "Bia",
+  state: "connected",
+  hand: false,
+  sharing: false,
+  reaction: null,
+  reaction_at: null,
   ...over,
 });
 
@@ -50,11 +69,29 @@ describe("chamadas", () => {
   });
 
   it("descreve os participantes em grupo", () => {
-    const p = (state: string) => participantLabel({ jid: "x", name: "Ana", state });
+    const p = (state: string) => participantLabel(person({ state }));
     expect(p("connected")).toBe("na chamada");
     expect(p("ringing")).toBe("tocando");
     expect(p("")).toBe("tocando");
     expect(p("left")).toBe("saiu");
+  });
+
+  it("reações somem depois de alguns segundos", () => {
+    const p = person({ reaction: "👍", reaction_at: 1_000 });
+    expect(visibleReaction(p, 2_000)).toBe("👍");
+    expect(visibleReaction(p, 5_001)).toBeNull();
+    expect(visibleReaction(person(), 2_000)).toBeNull();
+  });
+
+  it("nomeia os vídeos e reconhece chamadas em grupo", () => {
+    const c = call({ group: "1-2@g.us", participants: [person()] });
+    expect(feedName(c, "5511900000002@s.whatsapp.net")).toBe("Bia");
+    expect(feedName(c, "5511900000009@s.whatsapp.net")).toBe("5511900000009");
+    expect(feedName(call(), null)).toBe("Ana");
+    expect(isGroupCall(c)).toBe(true);
+    expect(isGroupCall(call({ link: "https://call.whatsapp.com/audio/x" }))).toBe(true);
+    expect(isGroupCall(call())).toBe(false);
+    expect(phaseLabel(call({ phase: { kind: "connecting" }, awaiting_admission: true }), 0)).toBe("Aguardando aprovação…");
   });
 
   it("descreve o histórico", () => {

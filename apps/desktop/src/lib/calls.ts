@@ -26,7 +26,7 @@ export function phaseLabel(c: ActiveCall, now: number): string {
       if (c.group) return "Chamada de voz em grupo recebida";
       return c.video ? "Chamada de vídeo recebida" : "Chamada de voz recebida";
     case "connecting":
-      return "Conectando…";
+      return c.awaiting_admission ? "Aguardando aprovação…" : "Conectando…";
     case "live":
       return c.live_since != null ? formatDuration((now - c.live_since) / 1000) : "Em chamada";
     case "ended":
@@ -45,6 +45,29 @@ export function participantLabel(p: CallParticipant): string {
     default:
       return "saiu";
   }
+}
+
+/** Reações oferecidas numa chamada em grupo (J10); as mesmas que o núcleo aceita. */
+export const CALL_REACTIONS = ["👍", "❤️", "😂", "😮", "👏", "🙏"] as const;
+
+/** Por quanto tempo uma reação fica na tela. */
+export const REACTION_MS = 4000;
+
+/** A reação do participante ainda aparece? */
+export function visibleReaction(p: CallParticipant, now: number): string | null {
+  if (!p.reaction || p.reaction_at == null) return null;
+  return now - p.reaction_at < REACTION_MS ? p.reaction : null;
+}
+
+/** Nome de quem está num vídeo recebido (em 1:1, o contato). */
+export function feedName(c: ActiveCall, jid: string | null | undefined): string {
+  if (!jid) return c.name;
+  return c.participants.find((p) => p.jid === jid)?.name ?? jid.split("@")[0] ?? jid;
+}
+
+/** Reações, mão e tela só existem em chamadas em grupo (e por link). */
+export function isGroupCall(c: ActiveCall): boolean {
+  return c.group != null || c.link != null;
 }
 
 /** Como o histórico descreve a chamada. */

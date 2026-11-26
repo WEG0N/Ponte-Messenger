@@ -62,21 +62,33 @@ struct Calls {
     upgrade: HashMap<String, whatsapp_rust::voip::VideoUpgradeToken>,
 }
 
-/// Ponte do vídeo: a biblioteca usa `Sender<VideoFrame>`; o app recebe só os bytes H.264.
+/// Ponte do vídeo: a biblioteca usa `Sender<VideoFrame>`; o app recebe os bytes H.264 com quem mandou (em grupo).
 fn video_ports(
     v: crate::VideoIo,
+    client: Arc<Client>,
 ) -> (
     whatsapp_rust::async_channel::Receiver<Vec<u8>>,
     whatsapp_rust::async_channel::Sender<whatsapp_rust::voip_control::VideoFrame>,
     Arc<std::sync::atomic::AtomicBool>,
 ) {
     let (tx, rx) =
-        whatsapp_rust::async_channel::bounded::<whatsapp_rust::voip_control::VideoFrame>(4);
+        whatsapp_rust::async_channel::bounded::<whatsapp_rust::voip_control::VideoFrame>(8);
     let sink = v.sink;
     tokio::spawn(async move {
+        let mut names: HashMap<Jid, String> = HashMap::new();
         while let Ok(f) = rx.recv().await {
+            let from = match &f.sender {
+                Some(j) => {
+                    if !names.contains_key(j) {
+                        let pn = pn_of(&client, j).await;
+                        names.insert(j.clone(), pn);
+                    }
+                    names.get(j).cloned()
+                }
+                None => None,
+            };
             // Tela atrasada: descarta (vídeo velho é pior que um quadro a menos).
-            let _ = sink.try_send(f.data);
+            let _ = sink.try_send(crate::VideoUnit { from, data: f.data });
         }
     });
     (v.source, tx, v.keyframe_needed)
@@ -310,6 +322,42 @@ fn watch_call(
                                 participants: list,
                             });
                         }
+                        Ok(E::HandRaised { participant, raised }) => {
+                            if let Ok(j) = DomainJid::parse(&pn_of(&client, &participant).await) {
+                                let _ = tx.send(DomainEvent::CallHand { call_id: id.clone(), participant: j, raised });
+                            }
+                        }
+                        Ok(E::Reaction { participant, emoji, removed, .. }) => {
+                            if let Ok(j) = DomainJid::parse(&pn_of(&client, &participant).await) {
+                                let emoji = emoji.filter(|e| !removed && !e.is_empty());
+                                let _ = tx.send(DomainEvent::CallReaction { call_id: id.clone(), participant: j, emoji });
+                            }
+                        }
+                        Ok(E::ScreenShareChanged { participant, screen_share }) => {
+                            use whatsapp_rust::wacore::types::group_call::ScreenShareState as S;
+                            if let Ok(j) = DomainJid::parse(&pn_of(&client, &participant).await) {
+                                let sharing = matches!(screen_share.state, S::Started);
+                                let _ = tx.send(DomainEvent::CallScreenShare { call_id: id.clone(), participant: j, sharing });
+                            }
+                        }
+                        Ok(E::WaitingRoomUpdated(w)) => {
+                            let mut waiting = vec![];
+                            for u in &w.users {
+                                let pn = match &u.pn {
+                                    Some(p) => p.to_non_ad_string(),
+                                    None => pn_of(&client, &u.jid).await,
+                                };
+                                if let Ok(j) = DomainJid::parse(&pn) {
+                                    waiting.push(j);
+                                }
+                            }
+                            let _ = tx.send(DomainEvent::CallWaitingRoom {
+                                call_id: id.clone(),
+                                admin: w.is_admin,
+                                approval: w.enabled,
+                                waiting,
+                            });
+                        }
                         Ok(E::VideoKeyframeNeeded) => {
                             if let Some(k) = lock_calls(&calls).keyframe.get(&id) {
                                 k.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -371,6 +419,25 @@ fn watch_call(
             outcome_for(m.from_me, answered, reason),
         );
     });
+}
+
+fn link_media(video: bool) -> whatsapp_rust::wacore::types::group_call::CallLinkMedia {
+    use whatsapp_rust::wacore::types::group_call::CallLinkMedia as M;
+    if video { M::Video } else { M::Audio }
+}
+
+impl WhatsAppRustEngine {
+    /// A chamada em andamento com este id.
+    fn live_call(
+        &self,
+        call_id: &str,
+    ) -> Result<Arc<whatsapp_rust::voip::CallHandle>, EngineError> {
+        lock_calls(&self.calls)
+            .live
+            .get(call_id)
+            .cloned()
+            .ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))
+    }
 }
 
 /// Erro de chamada → erro do motor.
@@ -1544,7 +1611,7 @@ impl WaEngine for WhatsAppRustEngine {
         let mut builder = voip.call(&jid).audio_opus(io.mic, io.speaker);
         let mut keyframe = None;
         if let Some(v) = io.video {
-            let (src, sink, k) = video_ports(v);
+            let (src, sink, k) = video_ports(v, client.clone());
             builder = builder.video(src, sink);
             keyframe = Some(k);
         }
@@ -1602,18 +1669,24 @@ impl WaEngine for WhatsAppRustEngine {
         let g = group_jid(group)?;
         let client = self.online().await?;
         let voip = client.voip();
-        let handle = voip
-            .group_call_by_id(&g)
-            .audio(io.mic, io.speaker)
-            .start()
-            .await
-            .map_err(call_error)?;
+        let mut builder = voip.group_call_by_id(&g).audio(io.mic, io.speaker);
+        let mut keyframe = None;
+        let video = io.video.is_some();
+        if let Some(v) = io.video {
+            let (src, sink, k) = video_ports(v, client.clone());
+            builder = builder.video(src, sink);
+            keyframe = Some(k);
+        }
+        let handle = builder.start().await.map_err(call_error)?;
         let id = handle.call_id().to_owned();
         let handle = Arc::new(handle);
+        if let Some(k) = keyframe {
+            lock_calls(&self.calls).keyframe.insert(id.clone(), k);
+        }
         let meta = CallMeta {
             peer: group.to_owned(),
             from_me: true,
-            video: false,
+            video,
             group: Some(group.to_owned()),
             started_ms: now_ms(),
             answered_ms: None,
@@ -1664,7 +1737,7 @@ impl WaEngine for WhatsAppRustEngine {
         };
         let mut keyframe = None;
         if let Some(v) = io.video.filter(|_| offered_video) {
-            let (src, sink, k) = video_ports(v);
+            let (src, sink, k) = video_ports(v, client.clone());
             builder = builder.video(src, sink);
             keyframe = Some(k);
         }
@@ -1739,7 +1812,7 @@ impl WaEngine for WhatsAppRustEngine {
         let h = h.ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))?;
         match video {
             Some(v) => {
-                let (src, sink, k) = video_ports(v);
+                let (src, sink, k) = video_ports(v, self.online().await?);
                 lock_calls(&self.calls)
                     .keyframe
                     .insert(call_id.to_owned(), k);
@@ -1764,6 +1837,145 @@ impl WaEngine for WhatsAppRustEngine {
             .ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))?;
         h.request_peer_keyframe(whatsapp_rust::voip::KeyframeUrgency::Coalesced);
         Ok(())
+    }
+
+    async fn call_reaction(&self, call_id: &str, emoji: &str) -> Result<(), EngineError> {
+        if emoji.chars().count() > 8 {
+            return Err(EngineError::Rejected("reação inválida".into()));
+        }
+        self.live_call(call_id)?
+            .send_reaction(emoji)
+            .map_err(call_error)
+    }
+
+    async fn raise_hand(&self, call_id: &str, raised: bool) -> Result<(), EngineError> {
+        self.live_call(call_id)?
+            .set_hand_raised(raised)
+            .await
+            .map_err(call_error)
+    }
+
+    async fn share_screen(&self, call_id: &str, on: bool) -> Result<(), EngineError> {
+        let h = self.live_call(call_id)?;
+        if on {
+            h.start_screen_share(None).await
+        } else {
+            h.stop_screen_share().await
+        }
+        .map_err(call_error)
+    }
+
+    async fn create_call_link(&self, video: bool) -> Result<String, EngineError> {
+        let client = self.online().await?;
+        let link = client
+            .voip()
+            .create_call_link(link_media(video))
+            .await
+            .map_err(call_error)?;
+        Ok(link.url())
+    }
+
+    async fn preview_call_link(&self, link: &str) -> Result<crate::CallLinkInfo, EngineError> {
+        let (video, token) = ponte_core_domain::call::parse_call_link(link)
+            .ok_or_else(|| EngineError::Rejected("link de chamada inválido".into()))?;
+        let client = self.online().await?;
+        let p = client
+            .voip()
+            .preview_call_link(&token, link_media(video))
+            .await
+            .map_err(call_error)?;
+        let creator = match &p.creator_pn {
+            Some(pn) => pn.to_non_ad_string(),
+            None => pn_of(&client, &p.creator).await,
+        };
+        Ok(crate::CallLinkInfo {
+            url: ponte_core_domain::call::call_link_url(video, &token),
+            video,
+            creator,
+            waiting_room: p.waiting_room_enabled,
+            is_admin: p.is_admin,
+        })
+    }
+
+    async fn join_call_link(&self, link: &str, io: crate::CallIo) -> Result<String, EngineError> {
+        use ponte_core_domain::call::{CallOutcome, CallPhase};
+        let (video, token) = ponte_core_domain::call::parse_call_link(link)
+            .ok_or_else(|| EngineError::Rejected("link de chamada inválido".into()))?;
+        let client = self.online().await?;
+        let voip = client.voip();
+        let mut builder = voip
+            .call_link(&token, link_media(video))
+            .audio(io.mic, io.speaker);
+        let mut keyframe = None;
+        match (video, io.video) {
+            (true, Some(v)) => {
+                let (src, sink, k) = video_ports(v, client.clone());
+                builder = builder.video(src, sink);
+                keyframe = Some(k);
+            }
+            (true, None) => {
+                return Err(EngineError::Rejected(
+                    "link de vídeo: é preciso entrar com a câmera".into(),
+                ));
+            }
+            _ => {}
+        }
+        let handle = builder.start().await.map_err(call_error)?;
+        let id = handle.call_id().to_owned();
+        let handle = Arc::new(handle);
+        let meta = CallMeta {
+            peer: ponte_core_domain::call::call_link_url(video, &token),
+            from_me: true,
+            video,
+            group: None,
+            started_ms: now_ms(),
+            answered_ms: None,
+            declined: false,
+            failed: false,
+        };
+        {
+            let mut c = lock_calls(&self.calls);
+            c.live.insert(id.clone(), handle.clone());
+            c.meta.insert(id.clone(), meta.clone());
+            if let Some(k) = keyframe {
+                c.keyframe.insert(id.clone(), k);
+            }
+        }
+        record_call(&self.sink, &self.tx, &id, &meta, CallOutcome::NoAnswer);
+        emit_phase(&self.tx, &id, CallPhase::Connecting);
+        watch_call(
+            handle,
+            self.calls.clone(),
+            self.sink.clone(),
+            self.tx.clone(),
+            client.clone(),
+        );
+        Ok(id)
+    }
+
+    async fn answer_waiting(
+        &self,
+        call_id: &str,
+        who: &str,
+        admit: bool,
+    ) -> Result<(), EngineError> {
+        let h = self.live_call(call_id)?;
+        let j: Jid = who
+            .parse()
+            .map_err(|_| EngineError::Rejected("participante inválido".into()))?;
+        if admit {
+            h.admit_waiting_user(&j).await
+        } else {
+            h.deny_waiting_user(&j).await
+        }
+        .map_err(call_error)
+    }
+
+    async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError> {
+        self.live_call(call_id)?
+            .set_approval_required(on)
+            .await
+            .map_err(call_error)
     }
 
     async fn mute_call(&self, call_id: &str, muted: bool) -> Result<(), EngineError> {
@@ -2043,6 +2255,58 @@ fn text_message(
     m
 }
 
+/// Chamada do histórico do celular (J08) → registro do histórico. Quem é a outra pessoa: quem ligou, se não foi
+/// esta conta; senão o primeiro participante.
+async fn call_log_fact(
+    client: &Client,
+    id: &str,
+    creator: Option<&Jid>,
+    from_me: Option<bool>,
+    r: &whatsapp_rust::waproto::whatsapp::CallLogRecord,
+) -> Option<SyncFact> {
+    let creator = match creator {
+        Some(j) => Some(j.clone()),
+        None => r
+            .call_creator_jid
+            .as_deref()
+            .and_then(|s| s.parse::<Jid>().ok()),
+    };
+    let me = client.pn().map(|j| j.to_non_ad_string());
+    let creator_pn = match &creator {
+        Some(j) => Some(pn_of(client, j).await),
+        None => None,
+    };
+    let from_me = from_me.unwrap_or_else(|| creator_pn.is_some() && creator_pn == me);
+    let peer = if from_me {
+        let first = r
+            .participants
+            .iter()
+            .filter_map(|p| p.user_jid.as_deref().and_then(|s| s.parse::<Jid>().ok()))
+            .next();
+        match first {
+            Some(j) => pn_of(client, &j).await,
+            None => r.group_jid.clone().unwrap_or_default(),
+        }
+    } else {
+        creator_pn.unwrap_or_default()
+    };
+    let result = r
+        .call_result
+        .map(|c| format!("{c:?}").to_ascii_uppercase())
+        .unwrap_or_default();
+    let rec = ponte_core_domain::call::from_phone_log(
+        id,
+        &convert::strip_device(&peer),
+        from_me,
+        r.is_video.unwrap_or(false),
+        r.group_jid.as_deref(),
+        r.start_time.unwrap_or(0),
+        r.duration.unwrap_or(0),
+        &result,
+    )?;
+    Some(SyncFact::Call(rec))
+}
+
 /// Número de quem está por LID, quando a biblioteca conhece o mapeamento; senão o próprio JID.
 async fn pn_of(client: &Client, j: &Jid) -> String {
     let s = j.to_non_ad_string();
@@ -2314,6 +2578,29 @@ async fn on_sync_event(
                 let _ = tx.send(e);
             }
             return;
+        }
+        Event::CallLogSync(c) => call_log_fact(
+            client,
+            &c.call_id,
+            Some(&c.call_creator_jid),
+            Some(c.from_me),
+            &c.record,
+        )
+        .await
+        .into_iter()
+        .collect(),
+        Event::CallLogHistory(c) => {
+            let id = c.record.call_id.clone().unwrap_or_default();
+            call_log_fact(
+                client,
+                &id,
+                c.call_creator_jid.as_ref(),
+                c.from_me,
+                &c.record,
+            )
+            .await
+            .into_iter()
+            .collect()
         }
         other => convert::app_state_facts(other),
     };

@@ -271,6 +271,64 @@ async fn start_engine_inner(
                     peer_video,
                     upgrade_request,
                 } => calls::on_video(&handle, &call_id, peer_video, upgrade_request),
+                DomainEvent::CallReaction {
+                    call_id,
+                    participant,
+                    emoji,
+                } => {
+                    let core = handle.state::<Core>();
+                    let j = participant.expose().to_owned();
+                    calls::on_participant_flag(
+                        &handle,
+                        &core,
+                        &call_id,
+                        j,
+                        calls::Flag::Reaction(emoji),
+                    )
+                    .await;
+                }
+                DomainEvent::CallHand {
+                    call_id,
+                    participant,
+                    raised,
+                } => {
+                    let core = handle.state::<Core>();
+                    let j = participant.expose().to_owned();
+                    calls::on_participant_flag(
+                        &handle,
+                        &core,
+                        &call_id,
+                        j,
+                        calls::Flag::Hand(raised),
+                    )
+                    .await;
+                }
+                DomainEvent::CallScreenShare {
+                    call_id,
+                    participant,
+                    sharing,
+                } => {
+                    let core = handle.state::<Core>();
+                    let j = participant.expose().to_owned();
+                    calls::on_participant_flag(
+                        &handle,
+                        &core,
+                        &call_id,
+                        j,
+                        calls::Flag::Sharing(sharing),
+                    )
+                    .await;
+                }
+                DomainEvent::CallWaitingRoom {
+                    call_id,
+                    admin,
+                    approval,
+                    waiting,
+                } => {
+                    let core = handle.state::<Core>();
+                    let list = waiting.into_iter().map(|j| j.expose().to_owned()).collect();
+                    calls::on_waiting(&handle, &core, &call_id, admin, approval, list).await;
+                }
                 DomainEvent::PairingCode { .. } | DomainEvent::PairingSucceeded => {}
             }
         }

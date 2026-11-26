@@ -46,6 +46,8 @@ struct SimCall {
     started_ms: i64,
     answered_ms: Option<i64>,
     ringing: bool,
+    /// Em grupo: quem está na chamada (o vídeo devolvido sai em nome do primeiro).
+    people: Vec<String>,
 }
 
 type SimCalls = Arc<Mutex<HashMap<String, SimCall>>>;
@@ -355,6 +357,11 @@ pub mod synthetic {
 
 /// Vídeo da chamada simulada: o "outro lado" devolve o vídeo da câmera (espelho), até a chamada acabar.
 fn sim_video(v: ponte_wa_adapter::VideoIo, calls: SimCalls, id: String) {
+    let from = calls
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(&id)
+        .and_then(|c| c.people.first().cloned());
     tokio::spawn(async move {
         loop {
             if !calls
@@ -366,7 +373,10 @@ fn sim_video(v: ponte_wa_adapter::VideoIo, calls: SimCalls, id: String) {
             }
             match tokio::time::timeout(Duration::from_millis(200), v.source.recv()).await {
                 Ok(Ok(au)) => {
-                    let _ = v.sink.try_send(au);
+                    let _ = v.sink.try_send(ponte_wa_adapter::VideoUnit {
+                        from: from.clone(),
+                        data: au,
+                    });
                 }
                 Ok(Err(_)) => break,
                 Err(_) => {}
@@ -539,6 +549,31 @@ impl SimulatedEngine {
         (x >> 11) as f64 / (1u64 << 53) as f64
     }
 
+    fn sim_call_exists(&self, call_id: &str) -> Result<(), EngineError> {
+        if self
+            .calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(call_id)
+        {
+            Ok(())
+        } else {
+            Err(EngineError::Rejected("nenhuma chamada em andamento".into()))
+        }
+    }
+
+    /// Quem está na chamada em grupo `call_id` (erro se não é uma chamada em grupo em andamento).
+    fn sim_group_call(&self, call_id: &str) -> Result<Vec<String>, EngineError> {
+        let calls = self.calls.lock().unwrap_or_else(|p| p.into_inner());
+        let c = calls
+            .get(call_id)
+            .ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))?;
+        if c.people.is_empty() {
+            return Err(EngineError::Rejected("só em chamadas em grupo".into()));
+        }
+        Ok(c.people.clone())
+    }
+
     fn connected(&self) -> Result<(), EngineError> {
         if self.state() == ConnectionState::Connected {
             Ok(())
@@ -617,6 +652,7 @@ impl WaEngine for SimulatedEngine {
                             started_ms: now_ms(),
                             answered_ms: None,
                             ringing: true,
+                            people: vec![],
                         };
                         calls
                             .lock()
@@ -1497,6 +1533,7 @@ impl WaEngine for SimulatedEngine {
             started_ms: now_ms(),
             answered_ms: None,
             ringing: false,
+            people: vec![],
         };
         self.calls
             .lock()
@@ -1559,6 +1596,7 @@ impl WaEngine for SimulatedEngine {
             started_ms: now_ms(),
             answered_ms: Some(now_ms()),
             ringing: false,
+            people: vec![],
         };
         self.calls
             .lock()
@@ -1570,12 +1608,19 @@ impl WaEngine for SimulatedEngine {
             call_id: id.clone(),
             phase: CallPhase::Live,
         });
-        let people: Vec<(ponte_core_domain::Jid, String)> = self
-            .others(group)
-            .into_iter()
-            .take(3)
+        let others: Vec<String> = self.others(group).into_iter().take(3).collect();
+        if let Some(c) = self
+            .calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get_mut(&id)
+        {
+            c.people = others.clone();
+        }
+        let people: Vec<(ponte_core_domain::Jid, String)> = others
+            .iter()
             .filter_map(|j| {
-                ponte_core_domain::Jid::parse(&j)
+                ponte_core_domain::Jid::parse(j)
                     .ok()
                     .map(|j| (j, "connected".to_owned()))
             })
@@ -1585,6 +1630,16 @@ impl WaEngine for SimulatedEngine {
             participants: people,
         });
         sim_audio(io.mic, io.speaker, self.calls.clone(), id.clone());
+        if let Some(v) = io.video {
+            sim_video(v, self.calls.clone(), id.clone());
+            if !others.is_empty() {
+                let _ = self.tx.send(DomainEvent::CallVideo {
+                    call_id: id.clone(),
+                    peer_video: true,
+                    upgrade_request: false,
+                });
+            }
+        }
         Ok(id)
     }
 
@@ -1687,6 +1742,186 @@ impl WaEngine for SimulatedEngine {
             call_id: call_id.to_owned(),
             peer_video: on,
             upgrade_request: false,
+        });
+        Ok(())
+    }
+
+    /// Simulado: o primeiro participante "responde" com a mesma reação.
+    async fn call_reaction(&self, call_id: &str, emoji: &str) -> Result<(), EngineError> {
+        let who = self.sim_group_call(call_id)?;
+        if emoji.chars().count() > 8 {
+            return Err(EngineError::Rejected("reação inválida".into()));
+        }
+        if let Some(j) = who
+            .first()
+            .and_then(|j| ponte_core_domain::Jid::parse(j).ok())
+        {
+            let _ = self.tx.send(DomainEvent::CallReaction {
+                call_id: call_id.to_owned(),
+                participant: j,
+                emoji: (!emoji.is_empty()).then(|| emoji.to_owned()),
+            });
+        }
+        Ok(())
+    }
+
+    /// Simulado: o segundo participante acompanha (levanta ou abaixa a mão junto).
+    async fn raise_hand(&self, call_id: &str, raised: bool) -> Result<(), EngineError> {
+        let who = self.sim_group_call(call_id)?;
+        if let Some(j) = who
+            .get(1)
+            .and_then(|j| ponte_core_domain::Jid::parse(j).ok())
+        {
+            let _ = self.tx.send(DomainEvent::CallHand {
+                call_id: call_id.to_owned(),
+                participant: j,
+                raised,
+            });
+        }
+        Ok(())
+    }
+
+    async fn share_screen(&self, call_id: &str, _on: bool) -> Result<(), EngineError> {
+        self.sim_group_call(call_id).map(|_| ())
+    }
+
+    async fn create_call_link(&self, video: bool) -> Result<String, EngineError> {
+        self.connected()?;
+        let n = self.ids.fetch_add(1, Ordering::Relaxed);
+        Ok(ponte_core_domain::call::call_link_url(
+            video,
+            &format!("SIMLINK{n}"),
+        ))
+    }
+
+    /// Simulado: links `SIMLINK…` são deste aparelho (administra); outros são de um contato, com sala de espera.
+    async fn preview_call_link(
+        &self,
+        link: &str,
+    ) -> Result<ponte_wa_adapter::CallLinkInfo, EngineError> {
+        self.connected()?;
+        let (video, token) = ponte_core_domain::call::parse_call_link(link)
+            .ok_or_else(|| EngineError::Rejected("link de chamada inválido".into()))?;
+        let mine = token.starts_with("SIMLINK");
+        Ok(ponte_wa_adapter::CallLinkInfo {
+            url: ponte_core_domain::call::call_link_url(video, &token),
+            video,
+            creator: if mine {
+                synthetic::ME.to_owned()
+            } else {
+                "5500900000002@s.whatsapp.net".to_owned()
+            },
+            waiting_room: !mine,
+            is_admin: mine,
+        })
+    }
+
+    /// Simulado: no link próprio, um contato fictício pede para entrar (sala de espera); nos outros, entra depois
+    /// de 1 s "aguardando aprovação".
+    async fn join_call_link(
+        &self,
+        link: &str,
+        io: ponte_wa_adapter::CallIo,
+    ) -> Result<String, EngineError> {
+        use ponte_core_domain::call::{CallOutcome, CallPhase};
+        let info = self.preview_call_link(link).await?;
+        if info.video && io.video.is_none() {
+            return Err(EngineError::Rejected(
+                "link de vídeo: é preciso entrar com a câmera".into(),
+            ));
+        }
+        if !info.is_admin {
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+        }
+        let id = format!("SIMLNK{}", self.ids.fetch_add(1, Ordering::Relaxed));
+        let c = SimCall {
+            peer: info.url.clone(),
+            from_me: true,
+            started_ms: now_ms(),
+            answered_ms: Some(now_ms()),
+            ringing: false,
+            people: vec![info.creator.clone()],
+        };
+        self.calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.clone(), c.clone());
+        self.apply_now(vec![call_record(&id, &c, CallOutcome::Answered)])
+            .await?;
+        let _ = self.tx.send(DomainEvent::CallState {
+            call_id: id.clone(),
+            phase: CallPhase::Live,
+        });
+        if info.is_admin {
+            if let Ok(j) = ponte_core_domain::Jid::parse("5500900000004@s.whatsapp.net") {
+                let _ = self.tx.send(DomainEvent::CallWaitingRoom {
+                    call_id: id.clone(),
+                    admin: true,
+                    approval: true,
+                    waiting: vec![j],
+                });
+            }
+        } else if let Ok(j) = ponte_core_domain::Jid::parse(&info.creator) {
+            let _ = self.tx.send(DomainEvent::CallParticipants {
+                call_id: id.clone(),
+                participants: vec![(j, "connected".to_owned())],
+            });
+        }
+        sim_audio(io.mic, io.speaker, self.calls.clone(), id.clone());
+        if let Some(v) = io.video {
+            sim_video(v, self.calls.clone(), id.clone());
+        }
+        Ok(id)
+    }
+
+    async fn answer_waiting(
+        &self,
+        call_id: &str,
+        who: &str,
+        admit: bool,
+    ) -> Result<(), EngineError> {
+        self.sim_call_exists(call_id)?;
+        ponte_core_domain::Jid::parse(who)
+            .map_err(|_| EngineError::Rejected("participante inválido".into()))?;
+        let people = {
+            let mut calls = self.calls.lock().unwrap_or_else(|p| p.into_inner());
+            let c = calls
+                .get_mut(call_id)
+                .ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))?;
+            if admit && !c.people.iter().any(|p| p == who) {
+                c.people.push(who.to_owned());
+            }
+            c.people.clone()
+        };
+        let _ = self.tx.send(DomainEvent::CallWaitingRoom {
+            call_id: call_id.to_owned(),
+            admin: true,
+            approval: true,
+            waiting: vec![],
+        });
+        let list = people
+            .iter()
+            .filter(|p| p.as_str() != synthetic::ME)
+            .filter_map(|p| {
+                ponte_core_domain::Jid::parse(p)
+                    .ok()
+                    .map(|j| (j, "connected".to_owned()))
+            })
+            .collect();
+        let _ = self.tx.send(DomainEvent::CallParticipants {
+            call_id: call_id.to_owned(),
+            participants: list,
+        });
+        Ok(())
+    }
+
+    async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError> {
+        self.sim_call_exists(call_id)?;
+        let _ = self.tx.send(DomainEvent::CallWaitingRoom {
+            call_id: call_id.to_owned(),
+            admin: true,
+            approval: on,
+            waiting: vec![],
         });
         Ok(())
     }
@@ -2131,7 +2366,7 @@ mod tests {
             .await
             .unwrap();
         let (src_tx, source) = async_channel::bounded::<Vec<u8>>(4);
-        let (sink, sink_rx) = async_channel::bounded::<Vec<u8>>(4);
+        let (sink, sink_rx) = async_channel::bounded::<ponte_wa_adapter::VideoUnit>(4);
         let vio = |source, sink| ponte_wa_adapter::VideoIo {
             source,
             sink,
@@ -2160,7 +2395,8 @@ mod tests {
         let au = vec![0, 0, 0, 1, 0x65, 1, 2, 3];
         src_tx.send(au.clone()).await.unwrap();
         let back = tokio::time::timeout(Duration::from_secs(2), sink_rx.recv()).await;
-        assert_eq!(back.unwrap().unwrap(), au);
+        let back = back.unwrap().unwrap();
+        assert_eq!((back.data, back.from), (au, None));
         e.request_peer_keyframe(&id).await.unwrap();
         e.set_call_video(&id, None).await.unwrap();
         let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
@@ -2227,6 +2463,122 @@ mod tests {
         })
         .await;
         assert!(ended.is_some());
+        e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn group_extras_and_call_links() {
+        let sink = Arc::new(MemSink(Mutex::new(vec![])));
+        let e = SimulatedEngine::new(scripts::linked()).with_sink(sink);
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        })
+        .await
+        .expect("conectado");
+        let io = |video: bool| {
+            let (_mtx, mic) = async_channel::bounded::<Vec<i16>>(4);
+            let (speaker, _srx) = async_channel::bounded::<Vec<i16>>(4);
+            let video = video.then(|| {
+                let (_t, source) = async_channel::bounded::<Vec<u8>>(4);
+                let (sink, _r) = async_channel::bounded::<ponte_wa_adapter::VideoUnit>(4);
+                ponte_wa_adapter::VideoIo {
+                    source,
+                    sink,
+                    keyframe_needed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                }
+            });
+            ponte_wa_adapter::CallIo {
+                mic,
+                speaker,
+                video,
+            }
+        };
+        // 1:1 não tem reações nem mão.
+        let one = e
+            .place_call("5500900000003@s.whatsapp.net", io(false))
+            .await
+            .unwrap();
+        assert!(e.call_reaction(&one, "👍").await.is_err());
+        assert!(e.raise_hand(&one, true).await.is_err());
+        e.end_call(&one).await.unwrap();
+
+        // Grupo com vídeo: o vídeo do outro lado liga; reação, mão e tela.
+        let g = e
+            .place_group_call("120363000000000024@g.us", io(true))
+            .await
+            .unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallVideo { .. })
+        })
+        .await;
+        assert!(matches!(
+            ev,
+            Some(DomainEvent::CallVideo {
+                peer_video: true,
+                ..
+            })
+        ));
+        assert!(e.call_reaction(&g, "x".repeat(9).as_str()).await.is_err());
+        e.call_reaction(&g, "👍").await.unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallReaction { .. })
+        })
+        .await;
+        assert!(
+            matches!(ev, Some(DomainEvent::CallReaction { emoji: Some(ref x), .. }) if x == "👍")
+        );
+        e.raise_hand(&g, true).await.unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallHand { .. })
+        })
+        .await;
+        assert!(matches!(
+            ev,
+            Some(DomainEvent::CallHand { raised: true, .. })
+        ));
+        e.share_screen(&g, true).await.unwrap();
+        e.end_call(&g).await.unwrap();
+        assert!(e.share_screen(&g, false).await.is_err(), "acabou");
+
+        // Link próprio: administra e aprova quem espera.
+        let url = e.create_call_link(false).await.unwrap();
+        assert!(url.starts_with("https://call.whatsapp.com/audio/"));
+        let info = e.preview_call_link(&url).await.unwrap();
+        assert!(info.is_admin && !info.video);
+        assert!(e.preview_call_link("https://evil.example/x").await.is_err());
+        let id = e.join_call_link(&url, io(false)).await.unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallWaitingRoom { .. })
+        })
+        .await;
+        let Some(DomainEvent::CallWaitingRoom { admin, waiting, .. }) = ev else {
+            panic!("sala de espera");
+        };
+        assert!(admin);
+        assert_eq!(waiting.len(), 1);
+        e.answer_waiting(&id, waiting[0].expose(), true)
+            .await
+            .unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallParticipants { .. })
+        })
+        .await;
+        let Some(DomainEvent::CallParticipants { participants, .. }) = ev else {
+            panic!("participantes");
+        };
+        assert!(participants.iter().any(|(j, _)| j == &waiting[0]));
+        e.set_call_approval(&id, false).await.unwrap();
+        e.end_call(&id).await.unwrap();
+
+        // Link de vídeo de outra pessoa: precisa da câmera.
+        let other = "https://call.whatsapp.com/video/OUTRO1";
+        let info = e.preview_call_link(other).await.unwrap();
+        assert!(info.video && info.waiting_room && !info.is_admin);
+        assert!(e.join_call_link(other, io(false)).await.is_err());
+        let id = e.join_call_link(other, io(true)).await.unwrap();
+        e.end_call(&id).await.unwrap();
         e.stop().await.unwrap();
     }
 

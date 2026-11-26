@@ -5,6 +5,7 @@ import { formatChatTime } from "../../lib/format";
 import { outcomeLabel } from "../../lib/calls";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
+import { CallLinks } from "./CallLinks";
 
 export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void }) {
   const [list, setList] = useState<CallView[] | null>(null);
@@ -30,6 +31,7 @@ export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void 
       <header className="px-4 pb-2 pt-5">
         <h1 className="m-0 text-xl font-semibold">Chamadas</h1>
       </header>
+      <CallLinks />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         {error && <p className="px-3 text-sm text-danger">{error}</p>}
         {list?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">Nenhuma chamada ainda. Ligue pelo botão de telefone no topo de uma conversa.</p>}
@@ -50,6 +52,17 @@ export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void 
                   </div>
                 </div>
               </button>
+              {c.group && (
+                <button
+                  type="button"
+                  aria-label={`Ligar para o grupo ${c.name}`}
+                  title="Ligar para o grupo"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-accent hover:bg-surface"
+                  onClick={() => void commands.startGroupCall(c.group!, c.video).catch((e: unknown) => setError(String(e)))}
+                >
+                  <Icon name={c.video ? "video" : "phone"} size={18} />
+                </button>
+              )}
               {!c.group && c.peer.endsWith("@s.whatsapp.net") && (
                 <button
                   type="button"
