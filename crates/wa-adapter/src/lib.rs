@@ -263,6 +263,14 @@ pub trait WaEngine: Send + Sync + 'static {
     ) -> Result<(), EngineError>;
     /// Liga ou desliga a sala de espera da chamada por link.
     async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError>;
+    /// Chama mais alguém para a chamada em grupo (J11); `ring_again`: toca de novo para quem já foi chamado e não
+    /// entrou.
+    async fn invite_to_call(
+        &self,
+        call_id: &str,
+        who: &str,
+        ring_again: bool,
+    ) -> Result<(), EngineError>;
 }
 
 /// Prévia de um link de chamada (J07).

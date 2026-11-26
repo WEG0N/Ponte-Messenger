@@ -1915,6 +1915,49 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    /// Simulado: quem é chamado aparece "tocando" e entra logo depois.
+    async fn invite_to_call(
+        &self,
+        call_id: &str,
+        who: &str,
+        ring_again: bool,
+    ) -> Result<(), EngineError> {
+        let mut people = self.sim_group_call(call_id)?;
+        let j = ponte_core_domain::Jid::parse(who)
+            .map_err(|_| EngineError::Rejected("participante inválido".into()))?;
+        if ring_again != people.iter().any(|p| p == who) {
+            return Err(EngineError::Rejected(if ring_again {
+                "essa pessoa não está na chamada".into()
+            } else {
+                "essa pessoa já está na chamada".into()
+            }));
+        }
+        if !ring_again {
+            people.push(who.to_owned());
+            if let Some(c) = self
+                .calls
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .get_mut(call_id)
+            {
+                c.people = people.clone();
+            }
+        }
+        let list = people
+            .iter()
+            .filter_map(|p| ponte_core_domain::Jid::parse(p).ok())
+            .map(|p| {
+                let state = if p == j { "ringing" } else { "connected" };
+                (p, state.to_owned())
+            })
+            .collect();
+        let _ = self.tx.send(DomainEvent::CallParticipants {
+            call_id: call_id.to_owned(),
+            participants: list,
+        });
+        Ok(())
+    }
+
     async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError> {
         self.sim_call_exists(call_id)?;
         let _ = self.tx.send(DomainEvent::CallWaitingRoom {
@@ -2539,6 +2582,27 @@ mod tests {
             Some(DomainEvent::CallHand { raised: true, .. })
         ));
         e.share_screen(&g, true).await.unwrap();
+        // Chamar mais alguém: aparece tocando; tocar de novo só para quem já está na lista.
+        let new = "5500900000077@s.whatsapp.net";
+        assert!(e.invite_to_call(&g, new, true).await.is_err());
+        e.invite_to_call(&g, new, false).await.unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallParticipants { .. })
+        })
+        .await;
+        let Some(DomainEvent::CallParticipants { participants, .. }) = ev else {
+            panic!("participantes");
+        };
+        assert!(
+            participants
+                .iter()
+                .any(|(j, s)| j.expose() == new && s == "ringing")
+        );
+        assert!(
+            e.invite_to_call(&g, new, false).await.is_err(),
+            "já chamada"
+        );
+        e.invite_to_call(&g, new, true).await.unwrap();
         e.end_call(&g).await.unwrap();
         assert!(e.share_screen(&g, false).await.is_err(), "acabou");
 

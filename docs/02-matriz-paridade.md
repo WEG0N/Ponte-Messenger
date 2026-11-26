@@ -196,8 +196,8 @@ Interface existente não conta como concluído.
 | J08 | Histórico de chamadas | Aba Chamadas: perdidas, recebidas, feitas; ligar de novo | ✅ | ✅ `CallLogHistory` | Persistência local | store | Sincroniza histórico | 🟨 histórico local (perdidas, recebidas, feitas, duração) e ligar de novo (Fase 10a); histórico do celular sincronizado (app-state e vinculação) e ligar de novo para grupos (Fase 10c); validação real na Fase 15 |
 | J09 | Transferir chamada entre dispositivos | Lançado em jul/2026 | 🔎 | ? | — | J02 | Confirmar | ⬜ |
 | J10 | Reações e levantar a mão | Em chamada | ✅ | ✅ (`Reaction`, `HandRaised`) | — | J04 | — | 🟨 seis reações e mão levantada em chamadas em grupo, mostradas na lista de participantes (Fase 10c) |
-| J11 | Voz ↔ vídeo, adicionar participante | Durante a chamada | ✅ | ◐ | — | J04 | — | ⬜ |
-| J12 | Encerrar para todos / remover participante | — | 🔎 | ❌ (não existe API na lib) | Contribuir upstream | J04 | Documentar limitação | ⬜ |
+| J11 | Voz ↔ vídeo, adicionar participante | Durante a chamada | ✅ | ◐ | — | J04 | — | 🟨 ligar o vídeo numa chamada de voz e aceitar o pedido do outro lado (Fase 10b); chamar mais alguém e tocar de novo em chamadas em grupo (Fase 10c) |
+| J12 | Encerrar para todos / remover participante | — | 🔎 | ❌ (não existe API na lib) | Contribuir upstream | J04 | Documentar limitação | 🟨 limitação documentada: a biblioteca não tem encerrar para todos nem remover participante (conferido na Fase 10c); o app não mostra botão falso |
 | J13 | Qualidade e resiliência | Cancelamento de eco, supressão de ruído, reconexão de relay, silêncio detectado | ✅ | ◐ (`AudioSilent`, `RelayAllocateFailed`) | WebRTC APM (AEC3/NS/AGC) no Rust | J02 | Sem eco com alto-falante do notebook | 🟨 cancelamento de eco do Windows com atraso medido por correlação (até 400 ms) e falhas de relay encerrando a chamada (Fase 10a); NS/AGC desligados de propósito |
 | J14 | Silenciar chamadas desconhecidas | Privacidade | 📱 🔎 | ? | — | K | Confirmar | ⬜ |
 

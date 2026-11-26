@@ -1971,6 +1971,24 @@ impl WaEngine for WhatsAppRustEngine {
         .map_err(call_error)
     }
 
+    async fn invite_to_call(
+        &self,
+        call_id: &str,
+        who: &str,
+        ring_again: bool,
+    ) -> Result<(), EngineError> {
+        let h = self.live_call(call_id)?;
+        let j: Jid = who
+            .parse()
+            .map_err(|_| EngineError::Rejected("participante inválido".into()))?;
+        if ring_again {
+            h.ring_participant(&j).await
+        } else {
+            h.invite_participant(&j).await
+        }
+        .map_err(call_error)
+    }
+
     async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError> {
         self.live_call(call_id)?
             .set_approval_required(on)

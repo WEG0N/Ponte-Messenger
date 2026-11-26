@@ -28,6 +28,11 @@ Fica para a Fase 15, com os números de teste e o usuário presente (ADR 0009):
   - **Reações.** O botão de reagir abre seis emojis. A reação de cada participante aparece por 4 s ao lado do nome.
   - **Mão levantada.** ✋ levanta e abaixa a própria mão e mostra a de quem levantou.
   - **Só em grupo.** Em 1:1 os botões não aparecem, e o motor recusa.
+- **Chamar mais alguém (J11).**
+  - **Adicionar.** Numa chamada em grupo, "Adicionar pessoa" abre a lista de contatos e chama quem for escolhido.
+  - **Tocar de novo.** Quem foi chamado e não entrou ganha "Tocar de novo".
+  - **Sem equivalente na biblioteca (J12).** Não há encerrar para todos nem remover participante. O app não mostra
+    esses botões.
 - **Links de chamada (J07).**
   - **Criar.** Na aba Chamadas: "Criar de voz" ou "Criar de vídeo", com "Copiar" e "Entrar".
   - **Entrar por um link colado.** Mostra antes a prévia: quem criou e se há aprovação para entrar.
@@ -86,7 +91,8 @@ Fica para a Fase 15, com os números de teste e o usuário presente (ADR 0009):
     - registro do histórico do celular → histórico (cada resultado, segundos ou milissegundos, duração negativa,
       registros ignorados);
   - motor simulado: `group_extras_and_call_links`. Cobre reação e mão recusadas em 1:1, vídeo em grupo, reação, mão,
-    tela, link próprio com aprovação, link de vídeo que exige câmera e link de outra pessoa;
+    tela, chamar mais alguém e tocar de novo, link próprio com aprovação, link de vídeo que exige câmera e link de
+    outra pessoa;
   - app: adoção do id ao entrar por link.
 - **Interface (vitest):** tempo de vida das reações, nome nos vídeos, chamada em grupo ou por link e "Aguardando
   aprovação…".

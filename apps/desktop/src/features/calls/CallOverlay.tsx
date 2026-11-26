@@ -12,6 +12,7 @@ import { commands, events, type ActiveCall } from "../../lib/ipc/bindings";
 import { CALL_REACTIONS, feedName, isGroupCall, participantLabel, phaseLabel, visibleReaction } from "../../lib/calls";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
+import { AddMembersDialog } from "../groups/AddMembersDialog";
 import { VideoFeed } from "./VideoFeed";
 
 const round = "flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-40";
@@ -24,6 +25,7 @@ export function CallOverlay() {
   const [busy, setBusy] = useState(false);
   const [reacting, setReacting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     void commands.currentCall().then((c) => setCall(c ?? null)).catch(() => {});
@@ -194,13 +196,36 @@ export function CallOverlay() {
                   {p.hand && <span aria-label={`${p.name} levantou a mão`}>✋</span>}
                   {p.sharing && <Icon name="monitor" size={14} className="text-white/70" />}
                   <span className="text-xs text-white/60">{participantLabel(p)}</span>
+                  {p.state !== "connected" && call.phase.kind === "live" && (
+                    <button type="button" disabled={busy} className="rounded px-1.5 py-0.5 text-xs hover:bg-white/10" onClick={() => void run(commands.inviteToCall(p.jid, true))}>
+                      Tocar de novo
+                    </button>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
+        {group && call.phase.kind === "live" && (
+          <button type="button" className="flex items-center gap-1 self-start rounded-lg px-2 py-1 text-xs text-white/80 hover:bg-white/10" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={14} /> Adicionar pessoa
+          </button>
+        )}
         {error && <div className="text-xs text-[#ff8a80]">{error}</div>}
       </div>
+      {adding && (
+        <AddMembersDialog
+          layer="z-[70]"
+          title="Adicionar à chamada"
+          actionLabel="Chamar"
+          existing={call.participants.map((p) => p.jid)}
+          onClose={() => setAdding(false)}
+          onAdd={async (jids) => {
+            for (const j of jids) await commands.inviteToCall(j, false);
+            setAdding(false);
+          }}
+        />
+      )}
 
       {reacting && !ended && group && (
         <div className="flex justify-center gap-1 px-5 pb-2" role="group" aria-label="Reagir">

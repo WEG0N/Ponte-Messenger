@@ -1027,6 +1027,31 @@ pub(crate) async fn answer_waiting(
     Ok(())
 }
 
+/// Chama mais alguém para a chamada em grupo (J11), ou toca de novo para quem não entrou.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn invite_to_call(
+    core: State<'_, Core>,
+    jid: String,
+    ring_again: bool,
+) -> Result<(), String> {
+    if !jid.ends_with("@s.whatsapp.net") || ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err("contato inválido".into());
+    }
+    let group = current()
+        .as_ref()
+        .is_some_and(|c| c.view.group.is_some() || c.view.link.is_some());
+    if !group {
+        return Err("adicionar pessoas é em chamadas em grupo".into());
+    }
+    let id = live_call_id()?;
+    engine(&core)
+        .await?
+        .invite_to_call(&id, &jid, ring_again)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Liga ou desliga a sala de espera da chamada por link (J07).
 #[tauri::command]
 #[specta::specta]

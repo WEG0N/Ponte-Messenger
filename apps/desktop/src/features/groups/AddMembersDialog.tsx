@@ -14,6 +14,7 @@ export function AddMembersDialog({
   actionLabel = "Adicionar",
   header,
   ready = true,
+  layer = "z-50",
 }: {
   existing: string[];
   onClose: () => void;
@@ -24,6 +25,8 @@ export function AddMembersDialog({
   header?: ReactNode;
   /** Além de alguém escolhido, o que mais precisa estar pronto para confirmar. */
   ready?: boolean;
+  /** Camada (a janela de chamada fica acima do resto). */
+  layer?: string;
 }) {
   const [query, setQuery] = useState("");
   const [list, setList] = useState<ContactView[]>([]);
@@ -75,7 +78,7 @@ export function AddMembersDialog({
     <div
       role="dialog"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
+      className={`fixed inset-0 ${layer} flex items-center justify-center bg-black/50 p-6`}
     >
       <div className="flex max-h-[80vh] w-full max-w-md flex-col gap-3 rounded-2xl bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between">

@@ -179,6 +179,8 @@ export const commands = {
 	answerWaiting: (jid: string, admit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_waiting", { jid, admit }, options),
 	/**  Liga ou desliga a sala de espera da chamada por link (J07). */
 	setCallApproval: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_approval", { on }, options),
+	/**  Chama mais alguém para a chamada em grupo (J11), ou toca de novo para quem não entrou. */
+	inviteToCall: (jid: string, ringAgain: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("invite_to_call", { jid, ringAgain }, options),
 	callDevices: (options?: InvokeOptions) => __TAURI_INVOKE<CallDevices_Serialize>("call_devices", undefined, options),
 	/**  Vale a partir da próxima chamada (ou da próxima vez que a câmera for ligada). */
 	setCallDevices: (prefs: DevicePrefs_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_devices", { prefs }, options),
