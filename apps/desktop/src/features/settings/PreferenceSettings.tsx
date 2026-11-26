@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Preferences_Serialize as Preferences } from "../../lib/ipc/bindings";
 import { usePreferences, ZOOM_OPTIONS } from "../../lib/prefs";
+import { ShortcutsDialog } from "../shortcuts/ShortcutsDialog";
 
 type BoolKey = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
 
@@ -36,10 +37,15 @@ export function NotificationSettings() {
 
 export function ChatSettings() {
   const [p, save, error] = useSaver();
+  const [keys, setKeys] = useState(false);
   return (
     <div className={card}>
+      {keys && <ShortcutsDialog onClose={() => setKeys(false)} />}
       <Toggle label="Enter envia a mensagem" hint={p.enter_sends ? "Shift+Enter quebra a linha." : "Ctrl+Enter envia; Enter quebra a linha."} k="enter_sends" p={p} save={save} />
       <Toggle label="Corretor ortográfico" k="spellcheck" p={p} save={save} />
+      <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => setKeys(true)}>
+        Ver atalhos de teclado (Ctrl+/)
+      </button>
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
     </div>
   );

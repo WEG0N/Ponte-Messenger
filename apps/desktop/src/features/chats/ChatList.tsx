@@ -11,6 +11,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
 import { StatusIcon } from "./StatusIcon";
+import { setListedChats } from "../../lib/shortcuts";
 
 const FILTERS: { id: ChatFilter; label: string }[] = [
   { id: "all", label: "Tudo" },
@@ -205,6 +206,8 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
   const [filter, setFilter] = useState<ChatFilter>("all");
   const [query, setQuery] = useState("");
   const [data, setData] = useState<Data | null>(null);
+  // Os atalhos (Ctrl+Tab, Ctrl+E…) agem sobre o que a lista mostra.
+  useEffect(() => setListedChats(data?.chats ?? []), [data]);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [newChat, setNewChat] = useState(false);
@@ -284,6 +287,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
           <Icon name="search" size={17} />
           <input
             type="search"
+            id="busca-conversas"
             placeholder="Pesquisar conversas e mensagens"
             aria-label="Pesquisar conversas"
             className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"

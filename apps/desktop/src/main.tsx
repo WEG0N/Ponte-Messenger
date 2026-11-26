@@ -8,6 +8,10 @@ import { useAppearance } from "./lib/theme";
 import { usePreferences } from "./lib/prefs";
 import { useLock } from "./lib/lock";
 import { LockScreen } from "./features/lock/LockScreen";
+import { ShortcutsDialog } from "./features/shortcuts/ShortcutsDialog";
+import { actionFor, chatOrder, listedChat, neighbor, nextZoom } from "./lib/shortcuts";
+import { ZOOM_OPTIONS } from "./lib/prefs";
+import { isMuted } from "./lib/format";
 import { Pairing } from "./features/pairing/Pairing";
 import { ChatList } from "./features/chats/ChatList";
 import { Conversation } from "./features/chats/Conversation";
@@ -263,7 +267,70 @@ function Workspace({
     };
   }, []);
   const [open, setOpen] = useState<ChatSummary | null>(null);
+  const [help, setHelp] = useState(false);
+  const [prefs, savePrefs] = usePreferences();
   const label = connectionLabel(status.connection);
+
+  // Atalhos de teclado (L08).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const a = actionFor(e);
+      if (!a) return;
+      e.preventDefault();
+      const current = open?.jid ?? null;
+      const chat = current ? listedChat(current) : undefined;
+      const act = (action: Parameters<typeof commands.chatAction>[1]) => {
+        if (current) void commands.chatAction(current, action).catch(() => {});
+      };
+      switch (a) {
+        case "pane-chats":
+          return setPane("chats");
+        case "pane-status":
+          return setPane("status");
+        case "pane-calls":
+          return setPane("calls");
+        case "pane-communities":
+          return setPane("communities");
+        case "pane-contacts":
+        case "new-chat":
+          return setPane("contacts");
+        case "settings":
+          return setPane("settings");
+        case "search":
+          setPane("chats");
+          requestAnimationFrame(() => document.getElementById("busca-conversas")?.focus());
+          return;
+        case "next-chat":
+        case "prev-chat": {
+          const j = neighbor(chatOrder(), current, a === "next-chat" ? 1 : -1);
+          if (j) void openByJid(j);
+          return;
+        }
+        case "archive":
+          return chat && act({ kind: "archive", archived: !chat.archived });
+        case "pin":
+          return chat && act({ kind: "pin", pinned: !chat.pinned });
+        case "mark-unread":
+          return chat && act({ kind: "mark_read", read: chat.unread > 0 || chat.marked_unread });
+        case "mute":
+          return chat && act({ kind: "mute", until_ms: isMuted(chat.muted_until_ms) ? 0 : Date.now() + 8 * 3_600_000 });
+        case "close-chat":
+          return setOpen(null);
+        case "zoom-in":
+        case "zoom-out":
+          return void savePrefs({ ...prefs, zoom: nextZoom(ZOOM_OPTIONS, prefs.zoom, a === "zoom-in" ? 1 : -1) }).catch(() => {});
+        case "zoom-reset":
+          return void savePrefs({ ...prefs, zoom: 100 }).catch(() => {});
+        case "lock":
+          return void commands.lockNow().catch(() => {});
+        case "help":
+          return setHelp((h) => !h);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, prefs]);
   const offline = status.connection.kind !== "connected";
 
   async function openByJid(jid: string) {
@@ -326,6 +393,7 @@ function Workspace({
         )}
       </section>
       </div>
+      {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
     </div>
   );
 }
