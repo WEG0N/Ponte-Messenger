@@ -186,19 +186,19 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| J01 | Chamada recebida | Toque, notificação, aceitar/recusar — mesmo minimizado na bandeja | ✅ | ✅ `IncomingCall` (sinalização no build padrão) | Toast de chamada, toque, janela de chamada | M01 | Atende em < 2 s com app na bandeja | ⬜ |
-| J02 | Voz 1:1 (originar e receber) | Áudio bidirecional E2E | ✅ | ✅ feature `voip` (MLow/Opus, SRTP, relay) | Captura/reprodução nativa + cancelamento de eco | J14 | 30 min sem queda; MOS subjetivo ≥ oficial | ⬜ |
+| J01 | Chamada recebida | Toque, notificação, aceitar/recusar — mesmo minimizado na bandeja | ✅ | ✅ `IncomingCall` (sinalização no build padrão) | Toast de chamada, toque, janela de chamada | M01 | Atende em < 2 s com app na bandeja | 🟨 aviso do Windows de chamada (toque em repetição, Atender/Recusar) e janela de chamada; vídeo e grupo: aviso "atenda pelo celular" (Fase 10a) |
+| J02 | Voz 1:1 (originar e receber) | Áudio bidirecional E2E | ✅ | ✅ feature `voip` (MLow/Opus, SRTP, relay) | Captura/reprodução nativa + cancelamento de eco | J14 | 30 min sem queda; MOS subjetivo ≥ oficial | 🟨 voz 1:1 ligar/atender/desligar com Opus da biblioteca, microfone e alto-falante WASAPI e cancelamento de eco do Windows (Fase 10a); validação real na Fase 15 |
 | J03 | Vídeo 1:1 | Vídeo bidirecional | ✅ | ◐ (app fornece/consome H.264 Annex-B) | Captura de câmera + encoder/decoder H.264 (Media Foundation) | J02 | 720p a 30 fps; CPU < 25 % em máquina de referência | ⬜ |
 | J04 | Chamada em grupo | Até 32 participantes (limite atual) | ✅ | ✅ (máx. 32; só MLow) | Grade de vídeo, indicador de quem fala | J03 | 8 participantes estável | ⬜ |
-| J05 | Controles | Mudo, câmera on/off, trocar microfone/alto-falante/câmera durante a chamada | ✅ | 🧩 (app controla fontes) | Enumeração e troca a quente de dispositivos | J02 | Troca sem derrubar chamada | ⬜ |
+| J05 | Controles | Mudo, câmera on/off, trocar microfone/alto-falante/câmera durante a chamada | ✅ | 🧩 (app controla fontes) | Enumeração e troca a quente de dispositivos | J02 | Troca sem derrubar chamada | 🟨 mudo (avisa o outro lado) (Fase 10a); troca de dispositivo durante a chamada pendente |
 | J06 | Compartilhar tela | Tela ou janela | ✅ | ◐ (só em grupo na lib; 1:1 não documentado) | Captura (Windows.Graphics.Capture) + H.264 | J03 | 1:1 → investigar/contribuir upstream | ⬜ |
 | J07 | Links de chamada / sala de espera | Criar link, aprovar quem entra | ✅ | ✅ (call links, waiting room até 128) | — | J04 | — | ⬜ |
-| J08 | Histórico de chamadas | Aba Chamadas: perdidas, recebidas, feitas; ligar de novo | ✅ | ✅ `CallLogHistory` | Persistência local | store | Sincroniza histórico | ⬜ |
+| J08 | Histórico de chamadas | Aba Chamadas: perdidas, recebidas, feitas; ligar de novo | ✅ | ✅ `CallLogHistory` | Persistência local | store | Sincroniza histórico | 🟨 histórico local (perdidas, recebidas, feitas, duração) e ligar de novo (Fase 10a); sincronizar o histórico do celular pendente |
 | J09 | Transferir chamada entre dispositivos | Lançado em jul/2026 | 🔎 | ? | — | J02 | Confirmar | ⬜ |
 | J10 | Reações e levantar a mão | Em chamada | ✅ | ✅ (`Reaction`, `HandRaised`) | — | J04 | — | ⬜ |
 | J11 | Voz ↔ vídeo, adicionar participante | Durante a chamada | ✅ | ◐ | — | J04 | — | ⬜ |
 | J12 | Encerrar para todos / remover participante | — | 🔎 | ❌ (não existe API na lib) | Contribuir upstream | J04 | Documentar limitação | ⬜ |
-| J13 | Qualidade e resiliência | Cancelamento de eco, supressão de ruído, reconexão de relay, silêncio detectado | ✅ | ◐ (`AudioSilent`, `RelayAllocateFailed`) | WebRTC APM (AEC3/NS/AGC) no Rust | J02 | Sem eco com alto-falante do notebook | ⬜ |
+| J13 | Qualidade e resiliência | Cancelamento de eco, supressão de ruído, reconexão de relay, silêncio detectado | ✅ | ◐ (`AudioSilent`, `RelayAllocateFailed`) | WebRTC APM (AEC3/NS/AGC) no Rust | J02 | Sem eco com alto-falante do notebook | 🟨 cancelamento de eco do Windows com atraso medido por correlação (até 400 ms) e falhas de relay encerrando a chamada (Fase 10a); NS/AGC desligados de propósito |
 | J14 | Silenciar chamadas desconhecidas | Privacidade | 📱 🔎 | ? | — | K | Confirmar | ⬜ |
 
 ## K. Privacidade e segurança

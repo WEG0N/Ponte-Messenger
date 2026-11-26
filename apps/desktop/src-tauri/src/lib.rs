@@ -4,6 +4,7 @@
 //! destruído na bandeja (ADR 0002). A interface só lê estado e pede ações via IPC tipado (tauri-specta).
 
 mod appearance;
+mod calls;
 mod channels;
 mod communities;
 mod groups;
@@ -233,6 +234,26 @@ async fn start_engine_inner(
                     .emit(&handle);
                 }
                 DomainEvent::NewMessages(list) => notify_new(&handle, list).await,
+                DomainEvent::IncomingCall {
+                    call_id,
+                    from,
+                    video,
+                    group,
+                } => {
+                    let core = handle.state::<Core>();
+                    calls::on_incoming(
+                        &handle,
+                        &core,
+                        call_id,
+                        from.expose().to_owned(),
+                        video,
+                        group,
+                    )
+                    .await;
+                }
+                DomainEvent::CallState { call_id, phase } => {
+                    calls::on_state(&handle, &call_id, phase)
+                }
                 DomainEvent::PairingCode { .. } | DomainEvent::PairingSucceeded => {}
             }
         }
@@ -380,6 +401,15 @@ async fn on_toast(app: AppHandle, act: notify::ToastAction) {
         }
         A::Read { chat } => {
             let _ = ipc::mark_chat_read(app.clone(), app.state::<Core>(), chat).await;
+        }
+        A::AcceptCall { call } => {
+            open_window(&app);
+            if let Err(e) = calls::accept_call(app.clone(), app.state::<Core>(), call).await {
+                tracing::warn!(erro = %e, "atender pelo aviso falhou");
+            }
+        }
+        A::DeclineCall { call } => {
+            let _ = calls::reject_call(app.clone(), app.state::<Core>(), call).await;
         }
     }
 }

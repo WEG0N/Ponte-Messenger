@@ -20,6 +20,7 @@ ponte-wa-adapter = { path = "crates/wa-adapter" }
 ponte-wa-engine-sim = { path = "crates/wa-engine-sim" }
 ponte-sync = { path = "crates/sync" }
 ponte-transcribe = { path = "crates/transcribe" }
+ponte-audio = { path = "crates/audio" }
 
 # Motor (ADR 0001): fonte vendorizada, commit em vendor/WHATSAPP_RUST_REV. Nunca usar versões publicadas ≤ 0.7.0 (AGPL, ADR 0007).
 whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, features = [
@@ -28,6 +29,8 @@ whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, featu
     "tokio-runtime",
     "ureq-client",
     "tokio-native",
+    # Chamadas (Fase 10): sinalização, relay, SRTP e codecs (MLow e Opus) da biblioteca.
+    "voip",
 ] }
 wacore = { path = "vendor/whatsapp-rust/wacore" }
 waproto = { path = "vendor/whatsapp-rust/waproto" }

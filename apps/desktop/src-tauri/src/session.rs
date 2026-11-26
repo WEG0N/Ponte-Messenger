@@ -40,6 +40,7 @@ fn sim_script() -> Vec<ponte_wa_engine_sim::Step> {
         Ok("logout") => scripts::logged_out_by_phone(),
         Ok("empty") => scripts::linked(),
         Ok("incoming") => scripts::with_incoming(),
+        Ok("incoming_call") => scripts::with_incoming_call(),
         _ => scripts::linked_with_chats(),
     }
 }

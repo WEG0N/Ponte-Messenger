@@ -47,6 +47,276 @@ pub struct WhatsAppRustEngine {
     state: Arc<Mutex<ConnectionState>>,
     running: tokio::sync::Mutex<Option<Running>>,
     inflight: Inflight,
+    calls: CallsState,
+}
+
+/// Chamadas: ofertas tocando, chamadas em andamento e o que se sabe de cada uma (para o histórico).
+#[derive(Default)]
+struct Calls {
+    offers: HashMap<String, Box<whatsapp_rust::wacore::types::call::IncomingCall>>,
+    live: HashMap<String, Arc<whatsapp_rust::voip::CallHandle>>,
+    meta: HashMap<String, CallMeta>,
+}
+
+#[derive(Clone)]
+struct CallMeta {
+    peer: String,
+    from_me: bool,
+    video: bool,
+    group: Option<String>,
+    started_ms: i64,
+    answered_ms: Option<i64>,
+    declined: bool,
+    failed: bool,
+}
+
+type CallsState = Arc<Mutex<Calls>>;
+
+fn lock_calls(c: &CallsState) -> std::sync::MutexGuard<'_, Calls> {
+    c.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Grava o registro da chamada no histórico (sem esperar).
+fn record_call(
+    sink: &Arc<dyn SyncSink>,
+    tx: &broadcast::Sender<DomainEvent>,
+    id: &str,
+    m: &CallMeta,
+    outcome: ponte_core_domain::call::CallOutcome,
+) {
+    let duration = m.answered_ms.map_or(0, |a| {
+        u32::try_from((now_ms() - a).max(0) / 1000).unwrap_or(u32::MAX)
+    });
+    let fact = SyncFact::Call(ponte_core_domain::call::CallRecord {
+        id: id.to_owned(),
+        peer: m.peer.clone(),
+        from_me: m.from_me,
+        video: m.video,
+        group: m.group.clone(),
+        started_ms: m.started_ms,
+        duration_secs: if outcome == ponte_core_domain::call::CallOutcome::Answered {
+            duration
+        } else {
+            0
+        },
+        outcome,
+        at_ms: now_ms(),
+    });
+    let (sink, tx) = (sink.clone(), tx.clone());
+    tokio::spawn(async move {
+        if apply_blocking(sink, vec![fact]).await.is_ok() {
+            let _ = tx.send(DomainEvent::ChatsChanged);
+        }
+    });
+}
+
+fn emit_phase(
+    tx: &broadcast::Sender<DomainEvent>,
+    id: &str,
+    phase: ponte_core_domain::call::CallPhase,
+) {
+    let _ = tx.send(DomainEvent::CallState {
+        call_id: id.to_owned(),
+        phase,
+    });
+}
+
+/// Sinalização vinda do servidor: chamada recebida, desistência, recusa, perdida, atendida em outro aparelho.
+fn on_call_event(
+    ev: &Event,
+    calls: &CallsState,
+    sink: &Arc<dyn SyncSink>,
+    tx: &broadcast::Sender<DomainEvent>,
+) {
+    use ponte_core_domain::call::{CallEndReason, CallOutcome, CallPhase, end_reason, outcome_for};
+    use whatsapp_rust::wacore::types::call::CallAction as A;
+    match ev {
+        Event::IncomingCall(call) => match &call.action {
+            A::Offer {
+                call_id,
+                call_creator,
+                caller_pn,
+                is_video,
+                group_jid,
+                ..
+            } => {
+                let peer = convert::strip_device(
+                    &caller_pn
+                        .as_ref()
+                        .unwrap_or(call_creator)
+                        .to_non_ad_string(),
+                );
+                let meta = CallMeta {
+                    peer: peer.clone(),
+                    from_me: false,
+                    video: *is_video,
+                    group: group_jid.as_ref().map(|g| g.to_non_ad_string()),
+                    started_ms: now_ms(),
+                    answered_ms: None,
+                    declined: false,
+                    failed: false,
+                };
+                {
+                    let mut c = lock_calls(calls);
+                    c.offers.insert(call_id.clone(), call.clone());
+                    c.meta.insert(call_id.clone(), meta.clone());
+                }
+                record_call(sink, tx, call_id, &meta, CallOutcome::Missed);
+                if let Ok(from) = DomainJid::parse(&peer) {
+                    let _ = tx.send(DomainEvent::IncomingCall {
+                        call_id: call_id.clone(),
+                        from,
+                        video: *is_video,
+                        group: group_jid.is_some(),
+                    });
+                }
+            }
+            A::Terminate {
+                call_id, reason, ..
+            } => {
+                let (offer, meta, live) = {
+                    let mut c = lock_calls(calls);
+                    let offer = c.offers.remove(call_id);
+                    (
+                        offer,
+                        c.meta.get(call_id).cloned(),
+                        c.live.contains_key(call_id),
+                    )
+                };
+                // Chamada atendida: o fim vem pelo ouvinte da chamada. Aqui só a que ainda tocava.
+                if offer.is_some() && !live {
+                    let r = end_reason(reason.as_deref(), false);
+                    emit_phase(tx, call_id, CallPhase::Ended { reason: r });
+                    if let Some(m) = meta {
+                        record_call(sink, tx, call_id, &m, outcome_for(false, false, r));
+                    }
+                    lock_calls(calls).meta.remove(call_id);
+                }
+            }
+            A::Reject {
+                call_id, reason, ..
+            } => {
+                // Recusa explícita da outra pessoa (sem motivo); "busy"/"enc" são de um aparelho só.
+                if reason.is_none()
+                    && let Some(m) = lock_calls(calls).meta.get_mut(call_id)
+                {
+                    m.declined = true;
+                }
+            }
+            _ => {}
+        },
+        Event::MissedCall(mc) => {
+            let peer = convert::strip_device(&mc.from.to_non_ad_string());
+            let meta = CallMeta {
+                peer,
+                from_me: false,
+                video: false,
+                group: None,
+                started_ms: mc.timestamp.as_millis(),
+                answered_ms: None,
+                declined: false,
+                failed: false,
+            };
+            record_call(sink, tx, &mc.call_id, &meta, CallOutcome::Missed);
+        }
+        Event::CallEndedElsewhere(e) => {
+            let meta = {
+                let mut c = lock_calls(calls);
+                c.offers.remove(&e.call_id);
+                c.meta.remove(&e.call_id)
+            };
+            emit_phase(
+                tx,
+                &e.call_id,
+                CallPhase::Ended {
+                    reason: CallEndReason::Elsewhere,
+                },
+            );
+            if let Some(m) = meta {
+                record_call(sink, tx, &e.call_id, &m, CallOutcome::Answered);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Acompanha uma chamada em andamento até o fim: áudio conectado, falhas, desligamento.
+fn watch_call(
+    handle: Arc<whatsapp_rust::voip::CallHandle>,
+    calls: CallsState,
+    sink: Arc<dyn SyncSink>,
+    tx: broadcast::Sender<DomainEvent>,
+) {
+    use ponte_core_domain::call::{CallEndReason, CallOutcome, CallPhase, outcome_for};
+    use whatsapp_rust::voip::CallEvent as E;
+    let id = handle.call_id().to_owned();
+    let events = handle.take_events();
+    tokio::spawn(async move {
+        if let Some(mut events) = events {
+            loop {
+                tokio::select! {
+                    () = handle.wait_ended() => break,
+                    ev = events.recv() => match ev {
+                        Ok(E::MediaConnected) => {
+                            let m = {
+                                let mut c = lock_calls(&calls);
+                                c.meta.get_mut(&id).map(|m| {
+                                    m.answered_ms.get_or_insert_with(now_ms);
+                                    m.clone()
+                                })
+                            };
+                            emit_phase(&tx, &id, CallPhase::Live);
+                            if let Some(m) = m {
+                                record_call(&sink, &tx, &id, &m, CallOutcome::Answered);
+                            }
+                        }
+                        Ok(E::RelayAllocateFailed(_) | E::RelayAllocateTimedOut | E::MediaSetupFailed(_) | E::RelayReconnectTimedOut) => {
+                            if let Some(m) = lock_calls(&calls).meta.get_mut(&id) {
+                                m.failed = true;
+                            }
+                            let _ = handle.terminate().await;
+                        }
+                        Ok(_) => {}
+                        Err(_) => {
+                            handle.wait_ended().await;
+                            break;
+                        }
+                    },
+                }
+            }
+        } else {
+            handle.wait_ended().await;
+        }
+        let m = {
+            let mut c = lock_calls(&calls);
+            c.live.remove(&id);
+            c.meta.remove(&id)
+        };
+        let Some(m) = m else { return };
+        let answered = m.answered_ms.is_some();
+        let reason = if m.declined && !answered {
+            CallEndReason::Declined
+        } else if m.failed {
+            CallEndReason::Failed
+        } else if answered {
+            CallEndReason::Hangup
+        } else {
+            CallEndReason::NoAnswer
+        };
+        emit_phase(&tx, &id, CallPhase::Ended { reason });
+        record_call(
+            &sink,
+            &tx,
+            &id,
+            &m,
+            outcome_for(m.from_me, answered, reason),
+        );
+    });
+}
+
+/// Erro de chamada → erro do motor.
+fn call_error(e: whatsapp_rust::CallError) -> EngineError {
+    EngineError::Engine(e.to_string())
 }
 
 impl WhatsAppRustEngine {
@@ -60,6 +330,7 @@ impl WhatsAppRustEngine {
             state: Arc::new(Mutex::new(ConnectionState::NotLinked)),
             running: tokio::sync::Mutex::new(None),
             inflight: Arc::default(),
+            calls: Arc::default(),
         }
     }
 
@@ -127,6 +398,7 @@ impl WaEngine for WhatsAppRustEngine {
         let (state, tx) = (self.state.clone(), self.tx.clone());
         let sink = self.sink.clone();
         let inflight = self.inflight.clone();
+        let calls = self.calls.clone();
         let durability = Arc::new(Durability {
             sink: self.sink.clone(),
             tx: self.tx.clone(),
@@ -143,6 +415,7 @@ impl WaEngine for WhatsAppRustEngine {
                 if let Some(e) = m.event {
                     let _ = tx.send(e);
                 }
+                on_call_event(&ev, &calls, &sink, &tx);
                 let (sink, tx, inflight) = (sink.clone(), tx.clone(), inflight.clone());
                 async move { on_sync_event(&ev, &client, sink, tx, &inflight).await }
             })
@@ -1196,6 +1469,137 @@ impl WaEngine for WhatsAppRustEngine {
             .deactivate(j)
             .await
             .map_err(community_error)
+    }
+
+    async fn place_call(&self, peer: &str, io: crate::CallIo) -> Result<String, EngineError> {
+        use ponte_core_domain::call::{CallOutcome, CallPhase};
+        let jid: Jid = peer.parse().map_err(|_| EngineError::InvalidChat)?;
+        if !peer.ends_with("@s.whatsapp.net") && !peer.ends_with("@lid") {
+            return Err(EngineError::Rejected(
+                "chamadas de voz são entre duas pessoas".into(),
+            ));
+        }
+        let client = self.online().await?;
+        let handle = client
+            .voip()
+            .call(&jid)
+            .audio_opus(io.mic, io.speaker)
+            .start()
+            .await
+            .map_err(call_error)?;
+        let id = handle.call_id().to_owned();
+        let handle = Arc::new(handle);
+        let meta = CallMeta {
+            peer: peer.to_owned(),
+            from_me: true,
+            video: false,
+            group: None,
+            started_ms: now_ms(),
+            answered_ms: None,
+            declined: false,
+            failed: false,
+        };
+        {
+            let mut c = lock_calls(&self.calls);
+            c.live.insert(id.clone(), handle.clone());
+            c.meta.insert(id.clone(), meta.clone());
+        }
+        record_call(&self.sink, &self.tx, &id, &meta, CallOutcome::NoAnswer);
+        emit_phase(&self.tx, &id, CallPhase::Ringing);
+        watch_call(
+            handle.clone(),
+            self.calls.clone(),
+            self.sink.clone(),
+            self.tx.clone(),
+        );
+        // Ninguém atende em 60 s: desiste, como o app oficial.
+        let (calls, h) = (self.calls.clone(), handle);
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            let unanswered = lock_calls(&calls)
+                .meta
+                .get(h.call_id())
+                .is_some_and(|m| m.answered_ms.is_none());
+            if unanswered {
+                let _ = h.terminate().await;
+            }
+        });
+        Ok(id)
+    }
+
+    async fn accept_call(&self, call_id: &str, io: crate::CallIo) -> Result<(), EngineError> {
+        use ponte_core_domain::call::CallPhase;
+        let offer = lock_calls(&self.calls)
+            .offers
+            .remove(call_id)
+            .ok_or_else(|| EngineError::Rejected("essa chamada não está mais tocando".into()))?;
+        let client = self.online().await?;
+        let handle = client
+            .voip()
+            .accept(&offer)
+            .audio_opus(io.mic, io.speaker)
+            .start()
+            .await
+            .map_err(call_error)?;
+        let handle = Arc::new(handle);
+        lock_calls(&self.calls)
+            .live
+            .insert(call_id.to_owned(), handle.clone());
+        emit_phase(&self.tx, call_id, CallPhase::Connecting);
+        watch_call(
+            handle,
+            self.calls.clone(),
+            self.sink.clone(),
+            self.tx.clone(),
+        );
+        Ok(())
+    }
+
+    async fn reject_call(&self, call_id: &str) -> Result<(), EngineError> {
+        use ponte_core_domain::call::{CallEndReason, CallOutcome, CallPhase};
+        let (offer, meta) = {
+            let mut c = lock_calls(&self.calls);
+            (c.offers.remove(call_id), c.meta.remove(call_id))
+        };
+        let offer = offer
+            .ok_or_else(|| EngineError::Rejected("essa chamada não está mais tocando".into()))?;
+        let client = self.online().await?;
+        client.voip().reject(&offer).await.map_err(call_error)?;
+        emit_phase(
+            &self.tx,
+            call_id,
+            CallPhase::Ended {
+                reason: CallEndReason::Declined,
+            },
+        );
+        if let Some(m) = meta {
+            record_call(&self.sink, &self.tx, call_id, &m, CallOutcome::Declined);
+        }
+        Ok(())
+    }
+
+    async fn end_call(&self, call_id: &str) -> Result<(), EngineError> {
+        let (handle, ringing) = {
+            let c = lock_calls(&self.calls);
+            (c.live.get(call_id).cloned(), c.offers.contains_key(call_id))
+        };
+        match handle {
+            Some(h) => {
+                let _ = h.terminate().await;
+                Ok(())
+            }
+            None if ringing => self.reject_call(call_id).await,
+            None => Ok(()),
+        }
+    }
+
+    async fn mute_call(&self, call_id: &str, muted: bool) -> Result<(), EngineError> {
+        let h = lock_calls(&self.calls)
+            .live
+            .get(call_id)
+            .cloned()
+            .ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))?;
+        h.set_muted(muted).await.map_err(call_error)
     }
 
     async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError> {

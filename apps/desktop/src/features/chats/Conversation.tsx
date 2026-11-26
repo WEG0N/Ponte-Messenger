@@ -6,6 +6,7 @@ import { memberSummary, sendBlockedReason } from "../../lib/group";
 import { GroupPanel } from "../groups/GroupPanel";
 import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { activityLabel, useActivity } from "../../lib/activity";
+import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { Bubble } from "./Bubble";
 import { Composer } from "./Composer";
@@ -128,6 +129,17 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
             </p>
           </div>
         </button>
+        {chat.kind === "direct" && chat.jid.endsWith("@s.whatsapp.net") && (
+          <button
+            type="button"
+            aria-label={`Ligar para ${chat.title}`}
+            title="Chamada de voz"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => void commands.startCall(chat.jid).catch((e: unknown) => setError(String(e)))}
+          >
+            <Icon name="phone" size={20} />
+          </button>
+        )}
       </header>
       {error && (
         <p className="m-0 px-4 py-1 text-sm text-danger" role="alert">

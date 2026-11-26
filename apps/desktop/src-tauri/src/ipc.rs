@@ -1125,6 +1125,13 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::status::status_viewers,
             crate::transcribe::transcription_state,
             crate::channels::list_channels,
+            crate::calls::current_call,
+            crate::calls::start_call,
+            crate::calls::accept_call,
+            crate::calls::reject_call,
+            crate::calls::end_call,
+            crate::calls::mute_call,
+            crate::calls::list_calls,
             crate::communities::list_communities,
             crate::communities::community_detail,
             crate::communities::join_community_group,
@@ -1154,6 +1161,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ActivityEvent,
             OpenChatEvent,
             crate::transcribe::TranscriptionStateEvent,
+            crate::calls::CallStateEvent,
             SessionWipedEvent
         ])
 }
@@ -1227,6 +1235,10 @@ mod tests {
             "replyStatus",
             "transcribeMessage",
             "listChannels",
+            "startCall",
+            "acceptCall",
+            "listCalls",
+            "callStateEvent",
             "listCommunities",
             "communityDetail",
             "channelPosts",

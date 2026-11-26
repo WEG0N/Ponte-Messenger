@@ -32,6 +32,38 @@ pub enum Step {
         chat: String,
         text: String,
     },
+    /// Chamada de voz fictícia recebida (toca até atender, recusar ou o tempo acabar).
+    IncomingCall {
+        from: String,
+    },
+}
+
+/// Chamada simulada: com quem, quem ligou e quando foi atendida.
+#[derive(Clone)]
+struct SimCall {
+    peer: String,
+    from_me: bool,
+    started_ms: i64,
+    answered_ms: Option<i64>,
+    ringing: bool,
+}
+
+type SimCalls = Arc<Mutex<HashMap<String, SimCall>>>;
+
+fn call_record(id: &str, c: &SimCall, outcome: ponte_core_domain::call::CallOutcome) -> SyncFact {
+    SyncFact::Call(ponte_core_domain::call::CallRecord {
+        id: id.to_owned(),
+        peer: c.peer.clone(),
+        from_me: c.from_me,
+        video: false,
+        group: None,
+        started_ms: c.started_ms,
+        duration_secs: c.answered_ms.map_or(0, |a| {
+            u32::try_from((now_ms() - a).max(0) / 1000).unwrap_or(0)
+        }),
+        outcome,
+        at_ms: now_ms(),
+    })
 }
 
 /// Roteiros prontos.
@@ -79,6 +111,18 @@ pub mod scripts {
         let mut s = linked();
         s.push(Step::Sync(synthetic::chats(40)));
         s.push(Step::Sync(synthetic::statuses(now_ms())));
+        s
+    }
+
+    /// Conectado, com conversas sintéticas; depois de 3 s chega uma chamada fictícia de voz.
+    pub fn with_incoming_call() -> Vec<Step> {
+        let mut s = linked_with_chats();
+        s.extend([
+            Step::Wait(Duration::from_secs(3)),
+            Step::IncomingCall {
+                from: "5500900000002@s.whatsapp.net".into(),
+            },
+        ]);
         s
     }
 
@@ -309,6 +353,28 @@ pub mod synthetic {
     }
 }
 
+/// Áudio da chamada simulada: consome o microfone e manda silêncio para o alto-falante até a chamada acabar.
+fn sim_audio(io: ponte_wa_adapter::CallIo, calls: SimCalls, id: String) {
+    tokio::spawn(async move {
+        loop {
+            let live = calls
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .contains_key(&id);
+            if !live {
+                break;
+            }
+            match tokio::time::timeout(Duration::from_millis(120), io.mic.recv()).await {
+                Ok(Ok(_frame)) => {
+                    let _ = io.speaker.try_send(vec![0i16; 960]);
+                }
+                Ok(Err(_)) => break,
+                Err(_) => {}
+            }
+        }
+    });
+}
+
 /// Quem pede para entrar nos grupos simulados com aprovação ligada (número fictício da faixa reservada).
 const SIM_REQUESTER: &str = "5500900000777@s.whatsapp.net";
 /// Comunidade simulada.
@@ -364,6 +430,7 @@ pub struct SimulatedEngine {
     follows: Arc<Mutex<Vec<String>>>,
     /// Comunidades criadas aqui (JID, nome).
     communities: Arc<Mutex<Vec<(String, String)>>>,
+    calls: SimCalls,
 }
 
 impl SimulatedEngine {
@@ -386,6 +453,7 @@ impl SimulatedEngine {
                 "120363777000000002@newsletter".into(),
             ])),
             communities: Arc::default(),
+            calls: Arc::default(),
         }
     }
 
@@ -476,6 +544,7 @@ impl WaEngine for SimulatedEngine {
             self.state.clone(),
             self.sink.clone(),
         );
+        let calls = self.calls.clone();
         *task = Some(tokio::spawn(async move {
             for step in script {
                 match step {
@@ -511,6 +580,33 @@ impl WaEngine for SimulatedEngine {
                                     ]));
                                 }
                             }
+                        }
+                    }
+                    Step::IncomingCall { from } => {
+                        let id = format!("SIMCALL{}", now_ms());
+                        let c = SimCall {
+                            peer: from.clone(),
+                            from_me: false,
+                            started_ms: now_ms(),
+                            answered_ms: None,
+                            ringing: true,
+                        };
+                        calls
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .insert(id.clone(), c.clone());
+                        if let Some(sink) = sink.clone() {
+                            let f =
+                                call_record(&id, &c, ponte_core_domain::call::CallOutcome::Missed);
+                            let _ = tokio::task::spawn_blocking(move || sink.apply(vec![f])).await;
+                        }
+                        if let Ok(j) = ponte_core_domain::Jid::parse(&from) {
+                            let _ = tx.send(DomainEvent::IncomingCall {
+                                call_id: id,
+                                from: j,
+                                video: false,
+                                group: false,
+                            });
                         }
                     }
                     Step::Emit(ev) => {
@@ -1354,6 +1450,154 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    /// Simulado: a outra pessoa "atende" em 1,5 s; o áudio é consumido e o alto-falante recebe silêncio.
+    async fn place_call(
+        &self,
+        peer: &str,
+        io: ponte_wa_adapter::CallIo,
+    ) -> Result<String, EngineError> {
+        use ponte_core_domain::call::{CallOutcome, CallPhase};
+        if !peer.ends_with("@s.whatsapp.net") {
+            return Err(EngineError::Rejected(
+                "chamadas de voz são entre duas pessoas".into(),
+            ));
+        }
+        self.connected()?;
+        let id = format!("SIMOUT{}", self.ids.fetch_add(1, Ordering::Relaxed));
+        let c = SimCall {
+            peer: peer.to_owned(),
+            from_me: true,
+            started_ms: now_ms(),
+            answered_ms: None,
+            ringing: false,
+        };
+        self.calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.clone(), c.clone());
+        self.apply_now(vec![call_record(&id, &c, CallOutcome::NoAnswer)])
+            .await?;
+        let _ = self.tx.send(DomainEvent::CallState {
+            call_id: id.clone(),
+            phase: CallPhase::Ringing,
+        });
+        let (tx, calls, sink, i) = (
+            self.tx.clone(),
+            self.calls.clone(),
+            self.sink.clone(),
+            id.clone(),
+        );
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1_500)).await;
+            let answered = {
+                let mut g = calls.lock().unwrap_or_else(|p| p.into_inner());
+                g.get_mut(&i).map(|c| {
+                    c.answered_ms = Some(now_ms());
+                    c.clone()
+                })
+            };
+            if let Some(c) = answered {
+                let _ = tx.send(DomainEvent::CallState {
+                    call_id: i.clone(),
+                    phase: CallPhase::Live,
+                });
+                if let Some(sink) = sink {
+                    let f = call_record(&i, &c, CallOutcome::Answered);
+                    let _ = tokio::task::spawn_blocking(move || sink.apply(vec![f])).await;
+                }
+            }
+        });
+        sim_audio(io, self.calls.clone(), id.clone());
+        Ok(id)
+    }
+
+    async fn accept_call(
+        &self,
+        call_id: &str,
+        io: ponte_wa_adapter::CallIo,
+    ) -> Result<(), EngineError> {
+        use ponte_core_domain::call::{CallOutcome, CallPhase};
+        self.connected()?;
+        let c = {
+            let mut g = self.calls.lock().unwrap_or_else(|p| p.into_inner());
+            let c = g.get_mut(call_id).filter(|c| c.ringing).ok_or_else(|| {
+                EngineError::Rejected("essa chamada não está mais tocando".into())
+            })?;
+            c.ringing = false;
+            c.answered_ms = Some(now_ms());
+            c.clone()
+        };
+        let _ = self.tx.send(DomainEvent::CallState {
+            call_id: call_id.to_owned(),
+            phase: CallPhase::Live,
+        });
+        self.apply_now(vec![call_record(call_id, &c, CallOutcome::Answered)])
+            .await?;
+        sim_audio(io, self.calls.clone(), call_id.to_owned());
+        Ok(())
+    }
+
+    async fn reject_call(&self, call_id: &str) -> Result<(), EngineError> {
+        use ponte_core_domain::call::{CallEndReason, CallOutcome, CallPhase};
+        let c = self
+            .calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(call_id)
+            .filter(|c| c.ringing)
+            .ok_or_else(|| EngineError::Rejected("essa chamada não está mais tocando".into()))?;
+        let _ = self.tx.send(DomainEvent::CallState {
+            call_id: call_id.to_owned(),
+            phase: CallPhase::Ended {
+                reason: CallEndReason::Declined,
+            },
+        });
+        self.apply_now(vec![call_record(call_id, &c, CallOutcome::Declined)])
+            .await
+    }
+
+    async fn end_call(&self, call_id: &str) -> Result<(), EngineError> {
+        use ponte_core_domain::call::{CallEndReason, CallOutcome, CallPhase, outcome_for};
+        let Some(c) = self
+            .calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(call_id)
+        else {
+            return Ok(());
+        };
+        let answered = c.answered_ms.is_some();
+        let reason = if answered {
+            CallEndReason::Hangup
+        } else {
+            CallEndReason::NoAnswer
+        };
+        let _ = self.tx.send(DomainEvent::CallState {
+            call_id: call_id.to_owned(),
+            phase: CallPhase::Ended { reason },
+        });
+        let outcome = if c.ringing {
+            CallOutcome::Declined
+        } else {
+            outcome_for(c.from_me, answered, reason)
+        };
+        self.apply_now(vec![call_record(call_id, &c, outcome)])
+            .await
+    }
+
+    async fn mute_call(&self, call_id: &str, _muted: bool) -> Result<(), EngineError> {
+        if self
+            .calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(call_id)
+        {
+            Ok(())
+        } else {
+            Err(EngineError::Rejected("nenhuma chamada em andamento".into()))
+        }
+    }
+
     async fn logout(&self) -> Result<(), EngineError> {
         let handle = self.task.lock().unwrap_or_else(|p| p.into_inner()).take();
         match handle {
@@ -1652,6 +1896,85 @@ mod tests {
                 .iter()
                 .any(|c| c.jid == new.jid)
         );
+        e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn calls_ring_answer_and_end() {
+        use ponte_core_domain::call::{CallEndReason, CallOutcome, CallPhase};
+        let sink = Arc::new(MemSink(Mutex::new(vec![])));
+        let mut script = scripts::linked();
+        script.push(Step::IncomingCall {
+            from: "5500900000002@s.whatsapp.net".into(),
+        });
+        let e = SimulatedEngine::new(script).with_sink(sink.clone());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        let Some(DomainEvent::IncomingCall { call_id, video, .. }) =
+            wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+                matches!(ev, DomainEvent::IncomingCall { .. })
+            })
+            .await
+        else {
+            panic!("chamada recebida");
+        };
+        assert!(!video);
+        let io = || {
+            let (_mtx, mic) = async_channel::bounded::<Vec<i16>>(4);
+            let (speaker, _srx) = async_channel::bounded::<Vec<i16>>(4);
+            ponte_wa_adapter::CallIo { mic, speaker }
+        };
+        // Atender e desligar: histórico com "atendida".
+        e.accept_call(&call_id, io()).await.unwrap();
+        assert!(e.accept_call(&call_id, io()).await.is_err(), "já atendida");
+        e.end_call(&call_id).await.unwrap();
+        let ended = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(
+                ev,
+                DomainEvent::CallState {
+                    phase: CallPhase::Ended { .. },
+                    ..
+                }
+            )
+        })
+        .await;
+        assert!(matches!(
+            ended,
+            Some(DomainEvent::CallState {
+                phase: CallPhase::Ended {
+                    reason: CallEndReason::Hangup
+                },
+                ..
+            })
+        ));
+        // Ligar: toca, "atende" em 1,5 s, desligar.
+        assert!(e.place_call("1-2@g.us", io()).await.is_err(), "voz 1:1");
+        let out = e
+            .place_call("5500900000003@s.whatsapp.net", io())
+            .await
+            .unwrap();
+        let live = wait_for(&e, &mut rx, Duration::from_secs(3), |ev| {
+            matches!(
+                ev,
+                DomainEvent::CallState {
+                    phase: CallPhase::Live,
+                    ..
+                }
+            )
+        })
+        .await;
+        assert!(live.is_some());
+        e.mute_call(&out, true).await.unwrap();
+        e.end_call(&out).await.unwrap();
+        let facts = sink.0.lock().unwrap().clone();
+        let last = |id: &str| {
+            facts.iter().rev().find_map(|f| match f {
+                SyncFact::Call(r) if r.id == id => Some(r.outcome),
+                _ => None,
+            })
+        };
+        assert_eq!(last(&call_id), Some(CallOutcome::Answered));
+        assert_eq!(last(&out), Some(CallOutcome::Answered));
         e.stop().await.unwrap();
     }
 

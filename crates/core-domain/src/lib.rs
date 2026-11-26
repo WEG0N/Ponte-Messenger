@@ -3,6 +3,7 @@
 //! Este crate não faz IO e não conhece a biblioteca do WhatsApp: o `wa-adapter` traduz os tipos dela para estes
 //! (camada anti-corrupção, ADR 0001). A interface recebe estes tipos via IPC.
 
+pub mod call;
 pub mod channel;
 pub mod chat;
 pub mod group;
@@ -120,6 +121,19 @@ pub enum DomainEvent {
         chat: Jid,
         sender: Option<Jid>,
         activity: chat::Activity,
+    },
+    /// Chamada recebida (J01): toca até atender, recusar ou quem ligou desistir.
+    IncomingCall {
+        call_id: String,
+        from: Jid,
+        video: bool,
+        /// Chamada em grupo (atender em grupo vem numa etapa seguinte).
+        group: bool,
+    },
+    /// O estado de uma chamada mudou.
+    CallState {
+        call_id: String,
+        phase: call::CallPhase,
     },
 }
 

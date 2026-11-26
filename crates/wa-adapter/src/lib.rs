@@ -220,6 +220,23 @@ pub trait WaEngine: Send + Sync + 'static {
     -> Result<(), EngineError>;
     /// Desativar a comunidade (G06, só quem criou). Os grupos continuam, sem a comunidade.
     async fn deactivate_community(&self, jid: &str) -> Result<(), EngineError>;
+    /// Ligar (J02, voz 1:1): começa a tocar do outro lado. Devolve o id da chamada; o andamento chega por
+    /// `DomainEvent::CallState`.
+    async fn place_call(&self, peer: &str, io: CallIo) -> Result<String, EngineError>;
+    /// Atender uma chamada recebida (J01).
+    async fn accept_call(&self, call_id: &str, io: CallIo) -> Result<(), EngineError>;
+    /// Recusar uma chamada recebida (J01).
+    async fn reject_call(&self, call_id: &str) -> Result<(), EngineError>;
+    /// Desligar (ou cancelar a que está tocando).
+    async fn end_call(&self, call_id: &str) -> Result<(), EngineError>;
+    /// Mudo (J05): o outro lado é avisado.
+    async fn mute_call(&self, call_id: &str, muted: bool) -> Result<(), EngineError>;
+}
+
+/// Áudio de uma chamada: quadros de 60 ms (960 amostras PCM mono a 16 kHz) do microfone e para o alto-falante.
+pub struct CallIo {
+    pub mic: whatsapp_rust::async_channel::Receiver<Vec<i16>>,
+    pub speaker: whatsapp_rust::async_channel::Sender<Vec<i16>>,
 }
 
 /// Comunidade de que esta conta participa.

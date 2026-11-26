@@ -944,6 +944,7 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             SyncFact::StatusMuted { jid, .. } => sub(jid),
             SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
             SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
+            SyncFact::Call(r) => sub(&mut r.peer),
             SyncFact::Group(g) => {
                 if let Some(cr) = g.creator.as_mut() {
                     sub(cr);
@@ -1010,6 +1011,7 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         SyncFact::StatusMuted { jid, .. } => visit(jid),
         SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
         SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
+        SyncFact::Call(r) => visit(&r.peer),
         SyncFact::Group(g) => {
             if let Some(cr) = &g.creator {
                 visit(cr);

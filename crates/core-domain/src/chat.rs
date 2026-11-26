@@ -406,6 +406,8 @@ pub enum SyncFact {
         /// Quando a contagem foi lida do servidor; a mais recente vence.
         at_ms: i64,
     },
+    /// Registro de chamada no histórico (J08); o de `at_ms` maior vence.
+    Call(crate::call::CallRecord),
     /// Status visto (aqui ou em outro aparelho desta conta) (I03).
     StatusViewed {
         id: String,
@@ -465,6 +467,7 @@ impl std::fmt::Debug for SyncFact {
             Self::GroupStale { .. } => "GroupStale",
             Self::StatusViewed { .. } => "StatusViewed",
             Self::Channel(c) => return write!(f, "Channel({:?})", c.role),
+            Self::Call(c) => return write!(f, "Call({c:?})"),
             Self::ChannelLeft { .. } => "ChannelLeft",
             Self::ChannelPost { .. } => "ChannelPost",
             Self::StatusMuted { muted, .. } => return write!(f, "StatusMuted({muted})"),

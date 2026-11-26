@@ -141,6 +141,20 @@ export const commands = {
 	 *  sai da lista).
 	 */
 	listChannels: (refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ChannelView_Serialize[]>("list_channels", { refresh }, options),
+	/**  Chamada atual (para a interface ao abrir). */
+	currentCall: (options?: InvokeOptions) => __TAURI_INVOKE<ActiveCall_Serialize | null>("current_call", undefined, options),
+	/**  Ligar para uma pessoa (J02). */
+	startCall: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_call", { jid }, options),
+	/**  Atender a chamada que está tocando (J01). */
+	acceptCall: (callId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("accept_call", { callId }, options),
+	/**  Recusar a chamada que está tocando (J01). */
+	rejectCall: (callId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reject_call", { callId }, options),
+	/**  Desligar (ou cancelar a chamada feita que ainda toca). */
+	endCall: (callId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("end_call", { callId }, options),
+	/**  Mudo (J05). */
+	muteCall: (muted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mute_call", { muted }, options),
+	/**  Histórico de chamadas (J08). */
+	listCalls: (options?: InvokeOptions) => __TAURI_INVOKE<CallView_Serialize[]>("list_calls", undefined, options),
 	/**  Comunidades de que esta conta participa (G01). */
 	listCommunities: (options?: InvokeOptions) => __TAURI_INVOKE<CommunityView_Serialize[]>("list_communities", undefined, options),
 	/**  Uma comunidade e os grupos dela (G01, G04). */
@@ -185,6 +199,7 @@ export const commands = {
 /** Events */
 export const events = {
 	activityEvent: makeEvent<ActivityEvent_Serialize, ActivityEvent_Deserialize>("activity-event"),
+	callStateEvent: makeEvent<CallStateEvent_Serialize, CallStateEvent_Deserialize>("call-state-event"),
 	chatsChangedEvent: makeEvent<ChatsChangedEvent, ChatsChangedEvent>("chats-changed-event"),
 	connectionChangedEvent: makeEvent<ConnectionChangedEvent_Serialize, ConnectionChangedEvent_Deserialize>("connection-changed-event"),
 	historySyncProgressEvent: makeEvent<HistorySyncProgressEvent, HistorySyncProgressEvent>("history-sync-progress-event"),
@@ -197,6 +212,39 @@ export const events = {
 };
 
 /* Types */
+/**  Chamada em andamento (ou tocando), para a interface. */
+export type ActiveCall = ActiveCall_Serialize | ActiveCall_Deserialize;
+
+/**  Chamada em andamento (ou tocando), para a interface. */
+export type ActiveCall_Deserialize = {
+	call_id: string,
+	peer: string,
+	name: string,
+	from_me: boolean,
+	video: boolean,
+	phase: CallPhase,
+	muted: boolean,
+	/**  Quando o áudio conectou (ms), para o cronômetro. */
+	live_since?: number | null,
+	/**  Atraso de eco medido (ms), para diagnóstico. */
+	echo_delay_ms: number,
+};
+
+/**  Chamada em andamento (ou tocando), para a interface. */
+export type ActiveCall_Serialize = {
+	call_id: string,
+	peer: string,
+	name: string,
+	from_me: boolean,
+	video: boolean,
+	phase: CallPhase,
+	muted: boolean,
+	/**  Quando o áudio conectou (ms), para o cronômetro. */
+	live_since: number | null,
+	/**  Atraso de eco medido (ms), para diagnóstico. */
+	echo_delay_ms: number,
+};
+
 /**  O que alguém está fazendo numa conversa agora (C14). Não é gravado: só avisa a interface. */
 export type Activity = "typing" | "recording" | "idle";
 
@@ -240,6 +288,79 @@ export type AppStatus_Serialize = {
 export type Appearance = {
 	palette: Palette,
 	theme: ThemeMode,
+};
+
+/**  Por que a chamada terminou. */
+export type CallEndReason = 
+/**  Alguém desligou depois de atender. */
+"hangup" | 
+/**  Recusada (por esta conta ou pela outra pessoa). */
+"declined" | 
+/**  Ninguém atendeu. */
+"no_answer" | 
+/**  Atendida ou recusada em outro aparelho desta conta. */
+"elsewhere" | 
+/**  Falha de rede ou de áudio. */
+"failed";
+
+/**  Resultado da chamada no histórico. */
+export type CallOutcome = 
+/**  Recebida e não atendida. */
+"missed" | 
+/**  Recusada. */
+"declined" | 
+/**  Atendida (aqui ou em outro aparelho). */
+"answered" | 
+/**  Feita e não atendida. */
+"no_answer" | 
+/**  Não completou (rede, áudio). */
+"failed";
+
+/**  Em que pé está uma chamada. */
+export type CallPhase = 
+/**  Recebida, tocando aqui; ou feita, tocando do outro lado. */
+{ kind: "ringing" } | 
+/**  Atendida; conectando o áudio. */
+{ kind: "connecting" } | 
+/**  Áudio fluindo. */
+{ kind: "live" } | { kind: "ended"; reason: CallEndReason };
+
+/**  O estado da chamada mudou (ou chegou uma chamada). */
+export type CallStateEvent = CallStateEvent_Serialize | CallStateEvent_Deserialize;
+
+/**  O estado da chamada mudou (ou chegou uma chamada). */
+export type CallStateEvent_Deserialize = ActiveCall_Deserialize | null;
+
+/**  O estado da chamada mudou (ou chegou uma chamada). */
+export type CallStateEvent_Serialize = ActiveCall_Serialize | null;
+
+/**  Chamada como o histórico mostra. */
+export type CallView = CallView_Serialize | CallView_Deserialize;
+
+/**  Chamada como o histórico mostra. */
+export type CallView_Deserialize = {
+	id: string,
+	peer: string,
+	name: string,
+	from_me: boolean,
+	video: boolean,
+	group?: string | null,
+	started_ms: number | null,
+	duration_secs: number,
+	outcome: CallOutcome,
+};
+
+/**  Chamada como o histórico mostra. */
+export type CallView_Serialize = {
+	id: string,
+	peer: string,
+	name: string,
+	from_me: boolean,
+	video: boolean,
+	group: string | null,
+	started_ms: number | null,
+	duration_secs: number,
+	outcome: CallOutcome,
 };
 
 /**  Publicação de canal: a mensagem e o que é só de canal. */

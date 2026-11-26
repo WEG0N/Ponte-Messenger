@@ -9,9 +9,23 @@ pub const AUMID: &str = "PonteMessenger.App";
 /// O que o usuário fez no aviso.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToastAction {
-    Open { chat: String },
-    Reply { chat: String, text: String },
-    Read { chat: String },
+    Open {
+        chat: String,
+    },
+    Reply {
+        chat: String,
+        text: String,
+    },
+    Read {
+        chat: String,
+    },
+    /// Chamada recebida (J01): atender ou recusar pelo aviso.
+    AcceptCall {
+        call: String,
+    },
+    DeclineCall {
+        call: String,
+    },
 }
 
 /// Conteúdo de um aviso.
@@ -76,11 +90,60 @@ pub fn toast_xml(t: &Toast) -> String {
     .replace(r#" displayTimestamp="" "#, "")
 }
 
+/// Aviso de chamada recebida (J01): toque de chamada em repetição, fica na tela até atender ou recusar.
+/// `can_accept`: só chamadas de voz 1:1 são atendidas aqui (vídeo e grupo, no celular, por enquanto).
+pub fn call_toast_xml(call_id: &str, name: &str, kind: &str, can_accept: bool) -> String {
+    let id = xml_escape(call_id);
+    let accept = if can_accept {
+        format!(
+            r#"<action content="Atender" arguments="action=call_accept&amp;call={id}" activationType="foreground"/>"#
+        )
+    } else {
+        String::new()
+    };
+    let hint = if can_accept {
+        ""
+    } else {
+        "<text>Atenda pelo celular</text>"
+    };
+    format!(
+        r#"<toast scenario="incomingCall" launch="action=call_open&amp;call={id}">
+  <visual><binding template="ToastGeneric">
+    <text>{name}</text>
+    <text>{kind}</text>
+    {hint}
+  </binding></visual>
+  <audio src="ms-winsoundevent:Notification.Looping.Call" loop="true"/>
+  <actions>
+    {accept}
+    <action content="Recusar" arguments="action=call_decline&amp;call={id}" activationType="foreground"/>
+  </actions>
+</toast>"#,
+        name = xml_escape(&clip(name, 80)),
+        kind = xml_escape(kind),
+    )
+}
+
 /// "action=reply&chat=…" (+ texto digitado) → ação.
 pub fn parse_action(args: &str, reply: Option<String>) -> Option<ToastAction> {
     let mut action = "open";
     let mut chat = None;
+    let mut call = None;
     for kv in args.split('&') {
+        if let Some(("call", v)) = kv.split_once('=')
+            && !v.is_empty()
+            && v.len() <= 128
+            && v.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            call = Some(v.to_owned());
+        }
+        if let Some(("action", v @ ("call_accept" | "call_decline" | "call_open"))) =
+            kv.split_once('=')
+        {
+            action = v;
+            continue;
+        }
         match kv.split_once('=') {
             Some(("action", v)) => {
                 action = if v == "reply" {
@@ -94,6 +157,12 @@ pub fn parse_action(args: &str, reply: Option<String>) -> Option<ToastAction> {
             Some(("chat", v)) if v.contains('@') => chat = Some(v.to_owned()),
             _ => {}
         }
+    }
+    match (action, call) {
+        ("call_accept", Some(call)) => return Some(ToastAction::AcceptCall { call }),
+        ("call_decline", Some(call)) => return Some(ToastAction::DeclineCall { call }),
+        ("call_open" | "call_accept" | "call_decline", _) => return None,
+        _ => {}
     }
     let chat = chat?;
     Some(match action {
@@ -159,11 +228,50 @@ mod win {
         t: &Toast,
         tx: tokio::sync::mpsc::UnboundedSender<ToastAction>,
     ) -> Result<(), String> {
+        show_xml(&toast_xml(t), &tag_for(&t.chat), tx)
+    }
+
+    /// Aviso de chamada recebida (J01).
+    pub fn show_call(
+        call_id: &str,
+        name: &str,
+        kind: &str,
+        can_accept: bool,
+        tx: tokio::sync::mpsc::UnboundedSender<ToastAction>,
+    ) -> Result<(), String> {
+        show_xml(
+            &call_toast_xml(call_id, name, kind, can_accept),
+            &call_tag(call_id),
+            tx,
+        )
+    }
+
+    /// Tira o aviso da chamada (atendida, recusada ou encerrada).
+    pub fn remove_call(call_id: &str) {
+        if let Ok(h) = ToastNotificationManager::History() {
+            let _ = h.RemoveGroupedTagWithId(
+                &HSTRING::from(call_tag(call_id)),
+                &HSTRING::new(),
+                &HSTRING::from(AUMID),
+            );
+            let _ = h.Remove(&HSTRING::from(call_tag(call_id)));
+        }
+    }
+
+    fn call_tag(call_id: &str) -> String {
+        format!("call-{}", call_id.chars().take(58).collect::<String>())
+    }
+
+    fn show_xml(
+        xml: &str,
+        tag: &str,
+        tx: tokio::sync::mpsc::UnboundedSender<ToastAction>,
+    ) -> Result<(), String> {
         let s = |e: windows::core::Error| e.to_string();
         let doc = XmlDocument::new().map_err(s)?;
-        doc.LoadXml(&HSTRING::from(toast_xml(t))).map_err(s)?;
+        doc.LoadXml(&HSTRING::from(xml)).map_err(s)?;
         let toast = ToastNotification::CreateToastNotification(&doc).map_err(s)?;
-        toast.SetTag(&HSTRING::from(tag_for(&t.chat))).map_err(s)?;
+        toast.SetTag(&HSTRING::from(tag)).map_err(s)?;
         toast
             .Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
                 move |_, args| {
@@ -207,7 +315,7 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{register, remove, show};
+pub use win::{register, remove, remove_call, show, show_call};
 
 #[cfg(test)]
 mod tests {
@@ -252,6 +360,27 @@ mod tests {
             Some(ToastAction::Open { chat: "a@b".into() })
         );
         assert_eq!(parse_action("action=open&chat=semarroba", None), None);
+        // Chamadas: atender/recusar pelo aviso, com id de chamada válido.
+        assert_eq!(
+            parse_action("action=call_accept&call=ABC123", None),
+            Some(ToastAction::AcceptCall {
+                call: "ABC123".into()
+            })
+        );
+        assert_eq!(
+            parse_action("action=call_decline&call=ABC123", None),
+            Some(ToastAction::DeclineCall {
+                call: "ABC123".into()
+            })
+        );
+        assert_eq!(parse_action("action=call_accept&call=a<b", None), None);
+        let x = call_toast_xml("ID1", "Ana <script>", "Chamada de voz", true);
+        assert!(
+            x.contains(r#"scenario="incomingCall""#)
+                && x.contains("Atender")
+                && x.contains("Ana &lt;script&gt;")
+        );
+        assert!(!call_toast_xml("ID1", "Ana", "Chamada de vídeo", false).contains("Atender"));
         assert_eq!(clip("abcdef", 3), "abc…");
     }
 }

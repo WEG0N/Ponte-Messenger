@@ -14,6 +14,8 @@ use ponte_core_domain::chat::{
 };
 use serde::{Deserialize, Serialize};
 
+mod calls;
+pub use calls::{CallView, list_calls};
 mod channels;
 pub use channels::{
     ChannelPostView, ChannelView, ReactionCount, channel_posts, channel_server_id, list_channels,
@@ -76,6 +78,7 @@ fn mute_value(m: Mute) -> i64 {
 
 pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
     match f {
+        SyncFact::Call(r) => calls::apply_call(c, r)?,
         SyncFact::Channel(ch) => channels::apply_channel(c, ch)?,
         SyncFact::ChannelLeft { chat, at_ms } => channels::apply_left(c, chat, *at_ms)?,
         SyncFact::ChannelPost {
