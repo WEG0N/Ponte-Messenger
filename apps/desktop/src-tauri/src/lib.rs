@@ -4,6 +4,7 @@
 //! destruído na bandeja (ADR 0002). A interface só lê estado e pede ações via IPC tipado (tauri-specta).
 
 mod appearance;
+mod applock;
 mod calls;
 mod channels;
 mod communities;
@@ -14,10 +15,12 @@ mod limits;
 mod media;
 mod notify;
 mod outbox;
+mod prefs;
 mod privacy;
 mod profile;
 mod session;
 mod status;
+mod storage;
 mod transcribe;
 mod voice;
 
@@ -76,6 +79,7 @@ fn data_dir(app: &AppHandle) -> PathBuf {
 fn boot_core(app: &AppHandle) -> Core {
     let dir = data_dir(app);
     let _ = std::fs::create_dir_all(&dir);
+    applock::init(&dir);
     let telemetry = ponte_telemetry::init(Some(&dir.join("logs")));
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
@@ -410,6 +414,14 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
         let Ok((Some(s), Some(last))) = info else {
             continue;
         };
+        let mut prefs = prefs::load(&core.dir);
+        // App travado: o aviso não mostra o texto (K09).
+        if applock::is_locked() {
+            prefs.notify_preview = false;
+        }
+        if !prefs::notifies(&prefs, s.kind == ponte_core_domain::chat::ChatKind::Group) {
+            continue;
+        }
         let muted = s.muted_until_ms == -1.0 || s.muted_until_ms > now;
         // Menção a esta conta avisa mesmo com o grupo silenciado, como no app oficial (C10).
         let mentions_me = last.mentions.iter().any(|m| m.me);
@@ -449,8 +461,9 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             let toast = notify::Toast {
                 chat,
                 title: s.title,
-                body,
+                body: prefs::toast_body(&prefs, body),
                 count,
+                silent: !prefs.notify_sound,
             };
             let r = tauri::async_runtime::spawn_blocking(move || notify::show(&toast, tx)).await;
             if let Ok(Err(e)) = r {
@@ -550,7 +563,7 @@ pub(crate) async fn update_badge(app: &AppHandle) {
 }
 
 /// A05: a conta foi desvinculada (pelo celular ou pelo app). Apaga chave e bancos e começa uma vinculação nova.
-async fn wipe_and_restart(app: &AppHandle) {
+pub(crate) async fn wipe_and_restart(app: &AppHandle) {
     let t0 = Instant::now();
     let core = app.state::<Core>();
     let new_engine = {
@@ -623,6 +636,7 @@ pub fn run() {
             // Janela fechada para a bandeja: "indisponível".
             if let tauri::WindowEvent::Destroyed = event {
                 let app = window.app_handle().clone();
+                applock::on_window_closed(&app);
                 tauri::async_runtime::spawn(async move {
                     let e = app.state::<Core>().session.read().await.engine.clone();
                     if let Some(e) = e {

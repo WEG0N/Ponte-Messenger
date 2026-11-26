@@ -213,7 +213,7 @@ Interface existente não conta como concluído.
 | K06 | Contatos bloqueados | Lista, adicionar, remover | ✅ | ✅ | — | E05 | — | 🟨 lista do servidor com nomes, bloquear (contatos ou menu da conversa) e desbloquear (Fase 11a) |
 | K07 | Temporizador padrão | Mensagens temporárias padrão | ✅ | ✅ | — | C15 | — | 🟨 desligado/24 h/7 d/90 d no servidor; mudança feita no celular chega e fica guardada (Fase 11a) |
 | K08 | Privacidade avançada | Desativar prévias de link, proteger IP em chamadas | ✅ 🔎 | ✅ `DisableLinkPreviewsUpdate` · ? proteger IP | — | C19, J | — | 🟨 desativar prévias de link sincronizado pelo app-state (Fase 11a); o app ainda não gera prévias (C19), então não há requisição a evitar; proteger IP em chamadas: a biblioteca não expõe |
-| K09 | Bloqueio do app | Senha / Windows Hello ao abrir | ✅ | 🧩 | Windows Hello (UserConsentVerifier) + senha local com Argon2 | security | Conteúdo não visível antes de desbloquear | ⬜ |
+| K09 | Bloqueio do app | Senha / Windows Hello ao abrir | ✅ | 🧩 | Windows Hello (UserConsentVerifier) + senha local com Argon2 | security | Conteúdo não visível antes de desbloquear | 🟨 Windows Hello (interop na janela do app) ou senha local em hash Argon2id, espera crescente depois de 5 erros, trava ao abrir, ao fechar para a bandeja, por tempo sem uso e "Bloquear agora"; travado: nada do app montado, mídia não servida e avisos sem texto (Fase 11b); Hello real e teste com o usuário na Fase 15 |
 | K10 | Verificação em duas etapas, mudar número, apagar conta | Só no celular | 📱 | — | Mostrar orientação, sem botão falso | — | Documentado | 🟨 aviso na privacidade de que esses ajustes são só no celular, sem botão falso (Fase 11a) |
 | K11 | Criptografia local | Banco e mídia cifrados em repouso | — (nosso requisito) | 🧩 | SQLCipher + chave DPAPI; mídia com XChaCha20 | security | Arquivos ilegíveis fora do app | 🟨 SQLCipher com chave protegida por DPAPI e mídia cifrada em disco (Fases 2–6); o smoke confere que o app.db não abre sem a chave |
 | K12 | Logs sem dados privados | — | — | 🧩 | Redação obrigatória por tipo (JIDs, texto, chaves) | telemetry | Teste automatizado procura PII nos logs | 🟨 redação obrigatória de números, JIDs e chaves em toda saída de log, com testes (Fase 2) |
@@ -223,16 +223,16 @@ Interface existente não conta como concluído.
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
 | L01 | Perfil | Nome, foto (recorte), recado | ✅ | ✅ | Editor de foto | D13 | — | 🟨 nome (até 25), recado (até 139; vazio apaga) e foto recortada em quadrado 640 px, ou removida (Fase 11a); validação real na Fase 15 |
-| L02 | Notificações | Por tipo (mensagens, grupos, chamadas, reações, status), prévia, sons | ✅ | 🧩 | — | M01 | — | ⬜ |
-| L03 | Aparência | Tema claro/escuro/sistema, papel de parede, zoom/tamanho de fonte | ✅ | 🧩 | Tokens de design | UI | — | ⬜ |
-| L04 | Conversas | Enter envia, corretor ortográfico, substituição de emoji | ✅ | 🧩 | Corretor do WebView2 | C | — | ⬜ |
-| L05 | Armazenamento | Uso por conversa/tipo, limpar, download automático | ✅ | 🧩 | — | D16 | Valores conferem com o disco | ⬜ |
+| L02 | Notificações | Por tipo (mensagens, grupos, chamadas, reações, status), prévia, sons | ✅ | 🧩 | — | M01 | — | 🟨 avisos de conversas, grupos e chamadas liga/desliga, prévia do texto e som (Fase 11b); reações e status como tipo próprio pendentes |
+| L03 | Aparência | Tema claro/escuro/sistema, papel de parede, zoom/tamanho de fonte | ✅ | 🧩 | Tokens de design | UI | — | 🟨 paleta e tema (Fase 2) e tamanho da interface de 80 % a 150 % (Fase 11b); papel de parede pendente |
+| L04 | Conversas | Enter envia, corretor ortográfico, substituição de emoji | ✅ | 🧩 | Corretor do WebView2 | C | — | 🟨 Enter envia (ou Ctrl+Enter) e corretor ortográfico liga/desliga (Fase 11b); substituição de emoji pendente |
+| L05 | Armazenamento | Uso por conversa/tipo, limpar, download automático | ✅ | 🧩 | — | D16 | Valores conferem com o disco | 🟨 uso medido nos arquivos do disco, por tipo e por conversa, e liberar por tipo, conversa ou tudo, sem tocar na mídia ainda não enviada (Fase 11b); download automático pendente |
 | L06 | Dispositivos conectados | Informativo (gerenciar só no celular) | ⚠️ | ✅ `DeviceListUpdate` | — | — | Sem ação falsa | 🟨 quantidade de aparelhos conectados (usync) e orientação para gerenciar no celular, sem ação falsa (Fase 11a) |
 | L07 | Idioma | Seguir sistema ou escolher | ✅ | 🧩 | i18n (pt-BR, en no início) | UI | Todas as strings externalizadas | ⬜ |
-| L08 | Atalhos de teclado | Mesmos atalhos do oficial + lista consultável | ✅ | 🧩 | Mapa de atalhos levantado do oficial | UI | Paridade com a lista oficial | ⬜ |
-| L09 | Áudio e vídeo | Dispositivos padrão, teste de microfone/câmera | ✅ | 🧩 | — | J05 | — | ⬜ |
-| L10 | Inicialização | Iniciar com Windows, iniciar minimizado, fechar para a bandeja | ✅ | 🧩 | — | M03 | — | ⬜ |
-| L11 | Sobre, ajuda, licenças | Versão, licenças de terceiros, aviso de não oficial | ✅ | 🧩 | Geração automática de licenças | — | — | ⬜ |
+| L08 | Atalhos de teclado | Mesmos atalhos do oficial + lista consultável | ✅ | 🧩 | Mapa de atalhos levantado do oficial | UI | Paridade com a lista oficial | ⬜ só os atalhos locais (Enter, Esc, setas); atalhos globais e a lista consultável ficam para a Fase 12 |
+| L09 | Áudio e vídeo | Dispositivos padrão, teste de microfone/câmera | ✅ | 🧩 | — | J05 | — | 🟨 microfone, alto-falante e câmera padrão das chamadas (Fase 10b); teste de microfone e câmera com o usuário presente |
+| L10 | Inicialização | Iniciar com Windows, iniciar minimizado, fechar para a bandeja | ✅ | 🧩 | — | M03 | — | 🟨 abrir com o Windows (chave Run do usuário, sem administrador) e abrir só na bandeja (Fase 11b); fechar para a bandeja (Fase 7) |
+| L11 | Sobre, ajuda, licenças | Versão, licenças de terceiros, aviso de não oficial | ✅ | 🧩 | Geração automática de licenças | — | — | 🟨 versão, aviso de cliente não oficial e licenças de 436 componentes gerados por `tools/licenses.py`, com busca; teste barra dependência só com licença copyleft (Fase 11b) |
 | L12 | Sair | Desconectar e apagar dados locais | ✅ | ✅ | — | A05 | — | 🟨 implementado (Fase 3); validação real na Fase 15 |
 
 ## M. Integração com o Windows

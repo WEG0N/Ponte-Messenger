@@ -342,7 +342,7 @@ pub(crate) async fn on_incoming(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
-        if let Some(tx) = tx {
+        if let Some(tx) = tx.filter(|_| crate::prefs::load(&core.dir).notify_calls) {
             let kind = match (is_group, video) {
                 (true, true) => "Chamada de vídeo em grupo",
                 (true, false) => "Chamada de voz em grupo",

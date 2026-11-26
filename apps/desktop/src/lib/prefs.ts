@@ -1,0 +1,64 @@
+// Preferências deste computador (L02–L04, L10): carregadas uma vez, atualizadas pelo `PreferencesEvent`. O zoom é
+// aplicado na raiz; o compositor lê "Enter envia" e o corretor. A regra do Enter não tem IO (testada em prefs.test.ts).
+import { useEffect, useState } from "react";
+import { commands, events, type Preferences_Serialize as Preferences } from "./ipc/bindings";
+
+export const DEFAULT_PREFS: Preferences = {
+  notify_messages: true,
+  notify_groups: true,
+  notify_calls: true,
+  notify_preview: true,
+  notify_sound: true,
+  enter_sends: true,
+  spellcheck: true,
+  zoom: 100,
+  start_with_windows: false,
+  start_minimized: true,
+};
+
+export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;
+
+let current: Preferences = DEFAULT_PREFS;
+const listeners = new Set<(p: Preferences) => void>();
+let started = false;
+
+function publish(p: Preferences) {
+  current = p;
+  applyZoom(p.zoom);
+  for (const l of listeners) l(p);
+}
+
+function start() {
+  if (started) return;
+  started = true;
+  void commands.getPreferences().then((p) => publish(p as Preferences)).catch(() => {});
+  void events.preferencesEvent.listen((e) => publish(e.payload as Preferences));
+}
+
+/** Tamanho da interface. */
+export function applyZoom(percent: number) {
+  document.documentElement.style.setProperty("zoom", String(percent / 100));
+}
+
+export function usePreferences(): [Preferences, (p: Preferences) => Promise<void>] {
+  const [p, setP] = useState(current);
+  useEffect(() => {
+    start();
+    listeners.add(setP);
+    setP(current);
+    return () => {
+      listeners.delete(setP);
+    };
+  }, []);
+  const save = async (next: Preferences) => {
+    publish(next);
+    await commands.setPreferences(next);
+  };
+  return [p, save];
+}
+
+/** A tecla envia? Com "Enter envia": Enter (sem Shift); sem: Ctrl+Enter. */
+export function sendsOnKey(enterSends: boolean, e: { key: string; shiftKey: boolean; ctrlKey: boolean; composing: boolean }): boolean {
+  if (e.key !== "Enter" || e.composing) return false;
+  return enterSends ? !e.shiftKey && !e.ctrlKey : e.ctrlKey;
+}

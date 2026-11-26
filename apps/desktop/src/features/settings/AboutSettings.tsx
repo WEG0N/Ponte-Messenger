@@ -1,0 +1,55 @@
+// Sobre (L11): versão, aviso de cliente não oficial e licenças de terceiros (com busca).
+import { useMemo, useState } from "react";
+import { allComponents, filterComponents, webUrl } from "../../lib/licenses";
+
+export function AboutSettings({ version }: { version: string }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const all = useMemo(allComponents, []);
+  const list = useMemo(() => filterComponents(all, q), [all, q]);
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
+      <div>
+        <span className="font-medium">Ponte Messenger</span> <span className="text-muted">versão {version}</span>
+      </div>
+      <p className="m-0 text-xs text-muted">
+        Cliente independente para Windows. Não é um produto oficial do WhatsApp nem da Meta, e não tem ligação com eles. As mensagens continuam cifradas de ponta a ponta pela
+        mesma criptografia do protocolo; neste computador, o banco e a mídia ficam cifrados.
+      </p>
+      <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? "Esconder" : "Ver"} licenças de terceiros ({all.length})
+      </button>
+      {open && (
+        <>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar por nome ou licença"
+            aria-label="Buscar licenças"
+            className="rounded-lg bg-surface px-2 py-1.5 text-sm outline-none ring-accent focus:ring-2"
+          />
+          <ul className="m-0 max-h-72 list-none overflow-y-auto p-0 text-xs">
+            {list.map((c) => {
+              const url = webUrl(c.url);
+              return (
+                <li key={`${c.name}@${c.version}`} className="flex items-center gap-2 border-b border-border py-1 last:border-0">
+                  <span className="min-w-0 flex-1 truncate">
+                    {url ? (
+                      <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
+                        {c.name}
+                      </a>
+                    ) : (
+                      c.name
+                    )}{" "}
+                    <span className="text-muted">{c.version}</span>
+                  </span>
+                  <span className="shrink-0 text-muted">{c.license}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

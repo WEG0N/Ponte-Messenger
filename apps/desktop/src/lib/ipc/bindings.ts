@@ -193,6 +193,26 @@ export const commands = {
 	/**  Bloquear ou desbloquear um contato (K06, E05). */
 	setBlocked: (jid: string, blocked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_blocked", { jid, blocked }, options),
 	ownProfile: (options?: InvokeOptions) => __TAURI_INVOKE<ProfileView_Serialize>("own_profile", undefined, options),
+	getPreferences: (options?: InvokeOptions) => __TAURI_INVOKE<Preferences_Serialize>("get_preferences", undefined, options),
+	lockState: (options?: InvokeOptions) => __TAURI_INVOKE<LockState>("lock_state", undefined, options),
+	/**  Desbloquear com a senha. Errar 5 vezes impõe espera crescente. */
+	unlockWithPassword: (password: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("unlock_with_password", { password }, options),
+	/**  Desbloquear com o Windows Hello (também vale como alternativa quando o bloqueio é por senha). */
+	unlockWithHello: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("unlock_with_hello", undefined, options),
+	lockNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("lock_now", undefined, options),
+	/**
+	 *  Não consegue desbloquear: desvincula (se houver conexão), apaga os dados da conta deste computador e tira o
+	 *  bloqueio. É o mesmo que "Desconectar", sem precisar abrir o app.
+	 */
+	forgetLock: (options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_lock", undefined, options),
+	/**  O Windows Hello está configurado neste computador (para oferecer a opção). */
+	helloReady: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("hello_ready", undefined, options),
+	storageUsage: (options?: InvokeOptions) => __TAURI_INVOKE<StorageView>("storage_usage", undefined, options),
+	/**  Libera a mídia baixada de uma conversa e/ou de um tipo (ou toda). Devolve quantos arquivos saíram. */
+	clearStorage: (chat: string | null, kind: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("clear_storage", { chat, kind }, options),
+	/**  Liga, troca ou desliga o bloqueio. Só com o app desbloqueado; trocar a senha ou sair da senha pede a atual. */
+	setLock: (mode: LockMode, password: string | null, current: string | null, idleMinutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_lock", { mode, password, current, idleMinutes }, options),
+	setPreferences: (prefs: Preferences_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_preferences", { prefs }, options),
 	setProfileName: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_profile_name", { name }, options),
 	setAbout: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_about", { text }, options),
 	/**
@@ -254,10 +274,12 @@ export const events = {
 	chatsChangedEvent: makeEvent<ChatsChangedEvent, ChatsChangedEvent>("chats-changed-event"),
 	connectionChangedEvent: makeEvent<ConnectionChangedEvent_Serialize, ConnectionChangedEvent_Deserialize>("connection-changed-event"),
 	historySyncProgressEvent: makeEvent<HistorySyncProgressEvent, HistorySyncProgressEvent>("history-sync-progress-event"),
+	lockStateEvent: makeEvent<LockStateEvent, LockStateEvent>("lock-state-event"),
 	openChatEvent: makeEvent<OpenChatEvent, OpenChatEvent>("open-chat-event"),
 	pairingCodeFailedEvent: makeEvent<PairingCodeFailedEvent_Serialize, PairingCodeFailedEvent_Deserialize>("pairing-code-failed-event"),
 	pairingQrEvent: makeEvent<PairingQrEvent, PairingQrEvent>("pairing-qr-event"),
 	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
+	preferencesEvent: makeEvent<PreferencesEvent_Serialize, PreferencesEvent_Deserialize>("preferences-event"),
 	sessionWipedEvent: makeEvent<SessionWipedEvent, SessionWipedEvent>("session-wiped-event"),
 	transcriptionStateEvent: makeEvent<TranscriptionStateEvent_Serialize, TranscriptionStateEvent_Deserialize>("transcription-state-event"),
 };
@@ -984,6 +1006,25 @@ export type LastMessage_Serialize = {
 	failed: boolean,
 };
 
+export type LockMode = "off" | 
+/**  Windows Hello. */
+"hello" | 
+/**  Senha local. */
+"password";
+
+/**  Para a interface. */
+export type LockState = {
+	mode: LockMode,
+	locked: boolean,
+	idle_minutes: number,
+	/**  O Windows Hello está configurado neste computador. */
+	hello_available: boolean,
+	/**  Espera depois de tentativas erradas (ms). */
+	wait_ms: number | null,
+};
+
+export type LockStateEvent = LockState;
+
 /**  Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`. */
 export type MediaView = MediaView_Serialize | MediaView_Deserialize;
 
@@ -1177,6 +1218,63 @@ export type PairingQrExhaustedEvent = null;
 export type Palette = 
 /**  Padrão. */
 "salvia" | "floresta" | "esmeralda";
+
+export type Preferences = Preferences_Serialize | Preferences_Deserialize;
+
+/**  Mudaram (a interface aplica zoom, Enter e corretor na hora). */
+export type PreferencesEvent = PreferencesEvent_Serialize | PreferencesEvent_Deserialize;
+
+/**  Mudaram (a interface aplica zoom, Enter e corretor na hora). */
+export type PreferencesEvent_Deserialize = Preferences_Deserialize;
+
+/**  Mudaram (a interface aplica zoom, Enter e corretor na hora). */
+export type PreferencesEvent_Serialize = Preferences_Serialize;
+
+export type Preferences_Deserialize = {
+	/**  Avisos de conversas individuais. */
+	notify_messages?: boolean,
+	/**  Avisos de grupos. */
+	notify_groups?: boolean,
+	/**  Aviso de chamada recebida (a janela de chamada aparece de qualquer jeito). */
+	notify_calls?: boolean,
+	/**  Mostrar o texto da mensagem no aviso. */
+	notify_preview?: boolean,
+	/**  Som do aviso. */
+	notify_sound?: boolean,
+	/**  Enter envia (senão, Ctrl+Enter envia e Enter quebra a linha). */
+	enter_sends?: boolean,
+	/**  Corretor ortográfico ao escrever. */
+	spellcheck?: boolean,
+	/**  Tamanho da interface, em porcentagem. */
+	zoom?: number,
+	/**  Abrir com o Windows. */
+	start_with_windows?: boolean,
+	/**  Ao abrir com o Windows, ficar só na bandeja. */
+	start_minimized?: boolean,
+};
+
+export type Preferences_Serialize = {
+	/**  Avisos de conversas individuais. */
+	notify_messages: boolean,
+	/**  Avisos de grupos. */
+	notify_groups: boolean,
+	/**  Aviso de chamada recebida (a janela de chamada aparece de qualquer jeito). */
+	notify_calls: boolean,
+	/**  Mostrar o texto da mensagem no aviso. */
+	notify_preview: boolean,
+	/**  Som do aviso. */
+	notify_sound: boolean,
+	/**  Enter envia (senão, Ctrl+Enter envia e Enter quebra a linha). */
+	enter_sends: boolean,
+	/**  Corretor ortográfico ao escrever. */
+	spellcheck: boolean,
+	/**  Tamanho da interface, em porcentagem. */
+	zoom: number,
+	/**  Abrir com o Windows. */
+	start_with_windows: boolean,
+	/**  Ao abrir com o Windows, ficar só na bandeja. */
+	start_minimized: boolean,
+};
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */
 export type PreparedMedia = {
@@ -1413,6 +1511,15 @@ export type StatusViewers = {
 	names: string[],
 };
 
+export type StorageView = {
+	total_bytes: number | null,
+	by_kind: UsageRow[],
+	/**  As conversas que mais ocupam (até 30). */
+	by_chat: UsageRow[],
+	/**  Mídia ainda não enviada (não pode ser liberada). */
+	pending_bytes: number | null,
+};
+
 export type ThemeMode = 
 /**  Segue o tema claro/escuro do Windows. */
 "system" | "light" | "dark";
@@ -1455,6 +1562,14 @@ export type TranscriptionState_Serialize = {
 	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
 	size: number | null,
 	error: string | null,
+};
+
+export type UsageRow = {
+	/**  Tipo (`image`, `video`, `audio`, `document`, `sticker`, `avatar`…) ou conversa. */
+	key: string,
+	name: string,
+	files: number,
+	bytes: number | null,
 };
 
 /**  Um vídeo recebido: `id` é o endereço (`media://video/f/<id>`); `jid` é de quem é (em grupo). */

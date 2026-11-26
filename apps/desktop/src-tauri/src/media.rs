@@ -75,6 +75,10 @@ async fn serve(
     app: &AppHandle,
     req: &Request<Vec<u8>>,
 ) -> Result<Response<Vec<u8>>, (StatusCode, String)> {
+    // App travado (K09): nenhuma mídia sai até desbloquear.
+    if crate::applock::is_locked() {
+        return Err((StatusCode::FORBIDDEN, "app bloqueado".to_owned()));
+    }
     let file = req.uri().path().trim_start_matches('/').to_owned();
     // Vídeo da chamada (J03): o quadro mais recente, só na memória.
     if let Some(which) = file.strip_prefix("video/") {

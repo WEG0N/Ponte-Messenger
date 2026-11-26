@@ -6,7 +6,11 @@ import { connectionLabel } from "../../lib/status";
 import { PALETTES } from "../../lib/theme";
 import { Icon, type IconName } from "../../ui/Icon";
 import { PrivacySettings } from "./PrivacySettings";
+import { LockSettings } from "./LockSettings";
+import { AboutSettings } from "./AboutSettings";
+import { StorageSettings } from "./StorageSettings";
 import { ProfileSettings } from "./ProfileSettings";
+import { ChatSettings, NotificationSettings, StartupSettings, ZoomSetting } from "./PreferenceSettings";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -206,11 +210,24 @@ export function Settings({
 
         <Section title="Aparência">
           <AppearancePicker value={appearance} onChange={(a) => void set(a)} />
+          <ZoomSetting />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
+        </Section>
+
+        <Section title="Notificações">
+          <NotificationSettings />
+        </Section>
+
+        <Section title="Conversas">
+          <ChatSettings />
         </Section>
 
         <Section title="Privacidade">
           <PrivacySettings />
+        </Section>
+
+        <Section title="Bloqueio do app">
+          <LockSettings />
         </Section>
 
         <Section title="Chamadas">
@@ -219,6 +236,14 @@ export function Settings({
 
         <Section title="Mensagens de voz">
           <TranscriptionSettings />
+        </Section>
+
+        <Section title="Armazenamento">
+          <StorageSettings />
+        </Section>
+
+        <Section title="Inicialização">
+          <StartupSettings />
         </Section>
 
         <Section title="Conta">
@@ -249,9 +274,9 @@ export function Settings({
           <LogoutButton />
         </Section>
 
-        <p className="m-0 text-xs leading-relaxed text-muted">
-          O Ponte Messenger é um cliente independente. Não é um produto oficial do WhatsApp nem da Meta.
-        </p>
+        <Section title="Sobre">
+          <AboutSettings version={status.version} />
+        </Section>
       </div>
     </div>
   );

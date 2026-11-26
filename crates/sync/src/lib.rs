@@ -16,8 +16,10 @@ use serde::{Deserialize, Serialize};
 
 mod calls;
 mod settings;
+mod storage;
 pub use calls::{CallView, list_calls};
 pub use settings::{account_setting, set_account_setting};
+pub use storage::{LocalMedia, clear_media, local_media};
 mod channels;
 pub use channels::{
     ChannelPostView, ChannelView, ReactionCount, channel_posts, channel_server_id, list_channels,

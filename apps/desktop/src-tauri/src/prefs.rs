@@ -1,0 +1,283 @@
+//! Preferências deste computador (Fase 11b, L02, L03, L04, L10): notificações por tipo, prévia e som; Enter envia
+//! e corretor; zoom; iniciar com o Windows. Ficam num arquivo próprio, fora do `app.db`, como a aparência: são do
+//! computador, não da conta, e não contêm dados pessoais.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
+use tauri_specta::Event as _;
+
+use crate::Core;
+
+pub const FILE: &str = "preferences.json";
+
+/// Zoom da interface aceito, em porcentagem.
+pub const ZOOM_MIN: u32 = 80;
+pub const ZOOM_MAX: u32 = 150;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(default)]
+pub struct Preferences {
+    /// Avisos de conversas individuais.
+    pub notify_messages: bool,
+    /// Avisos de grupos.
+    pub notify_groups: bool,
+    /// Aviso de chamada recebida (a janela de chamada aparece de qualquer jeito).
+    pub notify_calls: bool,
+    /// Mostrar o texto da mensagem no aviso.
+    pub notify_preview: bool,
+    /// Som do aviso.
+    pub notify_sound: bool,
+    /// Enter envia (senão, Ctrl+Enter envia e Enter quebra a linha).
+    pub enter_sends: bool,
+    /// Corretor ortográfico ao escrever.
+    pub spellcheck: bool,
+    /// Tamanho da interface, em porcentagem.
+    pub zoom: u32,
+    /// Abrir com o Windows.
+    pub start_with_windows: bool,
+    /// Ao abrir com o Windows, ficar só na bandeja.
+    pub start_minimized: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            notify_messages: true,
+            notify_groups: true,
+            notify_calls: true,
+            notify_preview: true,
+            notify_sound: true,
+            enter_sends: true,
+            spellcheck: true,
+            zoom: 100,
+            start_with_windows: false,
+            start_minimized: true,
+        }
+    }
+}
+
+impl Preferences {
+    /// Corrige valores fora da faixa (arquivo editado à mão, versão antiga).
+    pub fn sanitized(mut self) -> Self {
+        self.zoom = self.zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        self
+    }
+}
+
+/// Mudaram (a interface aplica zoom, Enter e corretor na hora).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+pub struct PreferencesEvent(pub Preferences);
+
+static CACHE: Mutex<Option<Preferences>> = Mutex::new(None);
+
+/// Preferências salvas (ou as padrão, se o arquivo não existe ou está ilegível). Lidas do disco uma vez.
+pub fn load(dir: &Path) -> Preferences {
+    let mut c = CACHE.lock().unwrap_or_else(|p| p.into_inner());
+    c.get_or_insert_with(|| read(dir)).clone()
+}
+
+fn read(dir: &Path) -> Preferences {
+    std::fs::read(dir.join(FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Preferences>(&b).ok())
+        .unwrap_or_default()
+        .sanitized()
+}
+
+pub fn save(dir: &Path, p: &Preferences) -> std::io::Result<()> {
+    let tmp = dir.join(format!("{FILE}.tmp"));
+    std::fs::write(&tmp, serde_json::to_vec(p).map_err(std::io::Error::other)?)?;
+    std::fs::rename(tmp, dir.join(FILE))?;
+    *CACHE.lock().unwrap_or_else(|p| p.into_inner()) = Some(p.clone());
+    Ok(())
+}
+
+/// O texto do aviso de mensagem conforme as preferências: sem prévia, só "Nova mensagem".
+pub fn toast_body(p: &Preferences, body: String) -> String {
+    if p.notify_preview {
+        body
+    } else {
+        "Nova mensagem".to_owned()
+    }
+}
+
+/// Se a conversa deve avisar, pelo tipo.
+pub fn notifies(p: &Preferences, group: bool) -> bool {
+    if group {
+        p.notify_groups
+    } else {
+        p.notify_messages
+    }
+}
+
+/// Iniciar com o Windows: o valor na chave `Run` do usuário (nenhuma permissão de administrador).
+#[cfg(windows)]
+pub mod autostart {
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, WIN32_ERROR};
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
+        RegCreateKeyExW, RegDeleteValueW, RegSetValueExW,
+    };
+    use windows::core::HSTRING;
+
+    pub const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    pub const NAME: &str = "Ponte Messenger";
+
+    fn ok(e: WIN32_ERROR) -> Result<(), String> {
+        if e.is_ok() {
+            Ok(())
+        } else {
+            Err(windows::core::Error::from(e.to_hresult()).to_string())
+        }
+    }
+
+    /// Grava (`Some`) ou apaga (`None`) o valor `name` em `HKCU\subkey`.
+    pub fn set(subkey: &str, name: &str, command: Option<&str>) -> Result<(), String> {
+        // SAFETY: chamadas documentadas do registro; a chave aberta é fechada no fim.
+        unsafe {
+            let mut key = HKEY::default();
+            ok(RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                &HSTRING::from(subkey),
+                None,
+                None,
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                None,
+                &mut key,
+                None,
+            ))?;
+            let r = match command {
+                Some(cmd) => {
+                    let wide: Vec<u16> = cmd.encode_utf16().chain(std::iter::once(0)).collect();
+                    let bytes =
+                        std::slice::from_raw_parts(wide.as_ptr().cast::<u8>(), wide.len() * 2);
+                    ok(RegSetValueExW(
+                        key,
+                        &HSTRING::from(name),
+                        None,
+                        REG_SZ,
+                        Some(bytes),
+                    ))
+                }
+                None => {
+                    let e = RegDeleteValueW(key, &HSTRING::from(name));
+                    if e == ERROR_FILE_NOT_FOUND {
+                        Ok(())
+                    } else {
+                        ok(e)
+                    }
+                }
+            };
+            let _ = RegCloseKey(key);
+            r
+        }
+    }
+
+    /// O comando que o Windows roda ao entrar: este executável, só na bandeja se pedido.
+    pub fn command(minimized: bool) -> Result<String, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe = exe.to_string_lossy();
+        Ok(if minimized {
+            format!("\"{exe}\" --minimized")
+        } else {
+            format!("\"{exe}\"")
+        })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Usa uma chave de teste própria (não a `Run`), criada e apagada aqui.
+        #[test]
+        fn writes_and_removes_value() {
+            let sub = format!(r"Software\PonteMessengerTeste\{}", std::process::id());
+            set(&sub, NAME, Some(r#""C:\x\ponte.exe" --minimized"#)).unwrap();
+            set(&sub, NAME, None).unwrap();
+            set(&sub, NAME, None).unwrap(); // apagar o que não existe não é erro
+            // SAFETY: apaga a chave de teste criada acima.
+            unsafe {
+                let _ = windows::Win32::System::Registry::RegDeleteTreeW(
+                    HKEY_CURRENT_USER,
+                    &HSTRING::from(r"Software\PonteMessengerTeste"),
+                );
+            }
+            assert!(command(true).unwrap().ends_with("--minimized"));
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn get_preferences(core: State<'_, Core>) -> Result<Preferences, String> {
+    Ok(load(&core.dir))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_preferences(
+    app: AppHandle,
+    core: State<'_, Core>,
+    prefs: Preferences,
+) -> Result<(), String> {
+    let prefs = prefs.sanitized();
+    let old = load(&core.dir);
+    #[cfg(windows)]
+    if old.start_with_windows != prefs.start_with_windows
+        || old.start_minimized != prefs.start_minimized
+    {
+        let cmd = if prefs.start_with_windows {
+            Some(autostart::command(prefs.start_minimized)?)
+        } else {
+            None
+        };
+        autostart::set(autostart::RUN, autostart::NAME, cmd.as_deref())?;
+    }
+    save(&core.dir, &prefs).map_err(|e| e.to_string())?;
+    let _ = PreferencesEvent(prefs).emit(&app);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_loads_and_tolerates_garbage() {
+        let dir = std::env::temp_dir().join(format!("ponte-prefs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read(&dir), Preferences::default());
+        let p = Preferences {
+            notify_groups: false,
+            zoom: 125,
+            ..Default::default()
+        };
+        save(&dir, &p).unwrap();
+        assert_eq!(read(&dir), p);
+        // Campo que falta: o padrão; zoom fora da faixa: corrigido.
+        std::fs::write(dir.join(FILE), br#"{"zoom": 400, "enter_sends": false}"#).unwrap();
+        let r = read(&dir);
+        assert_eq!(
+            (r.zoom, r.enter_sends, r.notify_messages),
+            (ZOOM_MAX, false, true)
+        );
+        std::fs::write(dir.join(FILE), b"lixo").unwrap();
+        assert_eq!(read(&dir), Preferences::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn notification_rules() {
+        let mut p = Preferences::default();
+        assert!(notifies(&p, true) && notifies(&p, false));
+        p.notify_groups = false;
+        assert!(!notifies(&p, true) && notifies(&p, false));
+        assert_eq!(toast_body(&p, "oi".into()), "oi");
+        p.notify_preview = false;
+        assert_eq!(toast_body(&p, "segredo".into()), "Nova mensagem");
+    }
+}

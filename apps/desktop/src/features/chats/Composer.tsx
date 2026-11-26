@@ -10,6 +10,7 @@ import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
+import { sendsOnKey, usePreferences } from "../../lib/prefs";
 
 const MAX_CHARS = 65_536;
 const TYPING_REPEAT_MS = 8_000;
@@ -34,6 +35,7 @@ export function Composer({
   onSent?: () => void;
 }) {
   const [text, setText] = useState("");
+  const [prefs] = usePreferences();
   // Menções (C10): participantes carregados no primeiro "@", sugestão aberta e item destacado.
   const [candidates, setCandidates] = useState<MemberView[] | null>(null);
   const [caret, setCaret] = useState(0);
@@ -358,6 +360,7 @@ export function Composer({
           value={text}
           disabled={!loaded}
           placeholder="Escreva uma mensagem"
+          spellCheck={prefs.spellcheck}
           aria-label="Mensagem"
           className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:text-muted"
           onChange={(e) => {
@@ -406,7 +409,7 @@ export function Composer({
               e.preventDefault();
               onCancel?.();
             }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (sendsOnKey(prefs.enter_sends, { key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, composing: e.nativeEvent.isComposing })) {
               e.preventDefault();
               void send();
             }
@@ -426,7 +429,7 @@ export function Composer({
         <button
           type="button"
           aria-label={editing ? "Salvar edição" : "Enviar"}
-          title={editing ? "Salvar edição (Enter)" : "Enviar (Enter)"}
+          title={`${editing ? "Salvar edição" : "Enviar"} (${prefs.enter_sends ? "Enter" : "Ctrl+Enter"})`}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-strong disabled:bg-surface-2 disabled:text-muted"
           disabled={!text.trim() || sending || tooLong}
           onClick={() => void send()}

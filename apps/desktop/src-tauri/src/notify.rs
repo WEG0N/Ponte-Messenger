@@ -35,6 +35,8 @@ pub struct Toast {
     pub body: String,
     /// Mensagens novas nesta conversa desde a última leitura.
     pub count: u32,
+    /// Sem som (L02).
+    pub silent: bool,
 }
 
 /// Texto seguro dentro do XML do aviso (nada vindo de mensagens vira marcação).
@@ -71,6 +73,11 @@ pub fn toast_xml(t: &Toast) -> String {
     } else {
         String::new()
     };
+    let audio = if t.silent {
+        r#"<audio silent="true"/>"#
+    } else {
+        ""
+    };
     format!(
         r#"<toast launch="action=open&amp;chat={chat}" displayTimestamp="" >
   <visual><binding template="ToastGeneric">
@@ -83,6 +90,7 @@ pub fn toast_xml(t: &Toast) -> String {
     <action content="Enviar" arguments="action=reply&amp;chat={chat}" activationType="foreground" hint-inputId="reply"/>
     <action content="Marcar como lida" arguments="action=read&amp;chat={chat}" activationType="foreground"/>
   </actions>
+  {audio}
 </toast>"#,
         title = xml_escape(&clip(&t.title, 80)),
         body = xml_escape(&clip(&t.body, 200)),
@@ -328,9 +336,11 @@ mod tests {
             title: "Ana <b>&".into(),
             body: "oi\"</text><text>injetado".into(),
             count: 3,
+            silent: true,
         };
         let x = toast_xml(&t);
         assert!(x.contains("Ana &lt;b&gt;&amp;"));
+        assert!(x.contains(r#"<audio silent="true"/>"#), "sem som");
         assert!(
             !x.contains("</text><text>injetado"),
             "texto da mensagem não vira marcação"

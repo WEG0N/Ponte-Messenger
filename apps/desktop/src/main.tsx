@@ -5,6 +5,9 @@ import "./styles/app.css";
 import { commands, events, type AppStatus, type ChatSummary, type ConnectionState } from "./lib/ipc/bindings";
 import { connectionLabel, formatDuration } from "./lib/status";
 import { useAppearance } from "./lib/theme";
+import { usePreferences } from "./lib/prefs";
+import { useLock } from "./lib/lock";
+import { LockScreen } from "./features/lock/LockScreen";
 import { Pairing } from "./features/pairing/Pairing";
 import { ChatList } from "./features/chats/ChatList";
 import { Conversation } from "./features/chats/Conversation";
@@ -331,6 +334,7 @@ function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const appearance = useAppearance();
+  usePreferences(); // aplica o zoom desde a abertura
   const [chosen, setChosen] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -395,12 +399,21 @@ function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
 /** Janela inteira: barra de título própria em cima e o app embaixo. */
 function Root() {
   const [workspace, setWorkspace] = useState(false);
+  const lock = useLock();
+  // Bloqueio do app (K09): enquanto travado, nada do app é montado.
+  const locked = lock?.locked ?? false;
   return (
     <div className="flex h-full flex-col">
-      <TitleBar workspace={workspace} />
+      <TitleBar workspace={workspace && !locked} />
       <div className="min-h-0 flex-1">
-        <App onWorkspace={setWorkspace} />
-        {workspace && <CallOverlay />}
+        {lock == null ? null : locked ? (
+          <LockScreen state={lock} />
+        ) : (
+          <>
+            <App onWorkspace={setWorkspace} />
+            {workspace && <CallOverlay />}
+          </>
+        )}
       </div>
     </div>
   );

@@ -1149,6 +1149,17 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::privacy::list_blocked,
             crate::privacy::set_blocked,
             crate::profile::own_profile,
+            crate::prefs::get_preferences,
+            crate::applock::lock_state,
+            crate::applock::unlock_with_password,
+            crate::applock::unlock_with_hello,
+            crate::applock::lock_now,
+            crate::applock::forget_lock,
+            crate::applock::hello_ready,
+            crate::storage::storage_usage,
+            crate::storage::clear_storage,
+            crate::applock::set_lock,
+            crate::prefs::set_preferences,
             crate::profile::set_profile_name,
             crate::profile::set_about,
             crate::profile::set_profile_photo,
@@ -1186,6 +1197,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::transcribe::TranscriptionStateEvent,
             crate::calls::CallStateEvent,
             crate::privacy::AccountSettingsEvent,
+            crate::prefs::PreferencesEvent,
+            crate::applock::LockStateEvent,
             SessionWipedEvent
         ])
 }
