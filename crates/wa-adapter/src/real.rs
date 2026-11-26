@@ -2385,6 +2385,22 @@ fn media_message(
             x.context_info = ctx();
             out.video_message = MessageField::some(x);
         }
+        MessageKind::Sticker => {
+            // Figurinha (D10): WebP 512×512, sem legenda.
+            let mut x = wa::message::StickerMessage::default();
+            x.url = m.url.clone();
+            x.direct_path = Some(m.direct_path.clone());
+            x.media_key = Some(m.media_key.clone());
+            x.file_enc_sha256 = Some(m.file_enc_sha256.clone());
+            x.file_sha256 = Some(m.file_sha256.clone());
+            x.file_length = Some(m.file_length);
+            x.mimetype = m.mimetype.clone().or_else(|| Some("image/webp".to_owned()));
+            x.width = m.width.or(Some(512));
+            x.height = m.height.or(Some(512));
+            x.media_key_timestamp = m.key_timestamp;
+            x.context_info = ctx();
+            out.sticker_message = MessageField::some(x);
+        }
         MessageKind::Audio | MessageKind::VoiceNote => {
             let mut x = wa::message::AudioMessage::default();
             x.url = m.url.clone();

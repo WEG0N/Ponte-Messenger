@@ -11,6 +11,8 @@ import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 import { sendsOnKey, usePreferences } from "../../lib/prefs";
+import { insertAt, rememberEmoji } from "../../lib/emojis";
+import { EmojiPicker } from "./EmojiPicker";
 import { errorText, t } from "../../lib/i18n";
 
 const MAX_CHARS = 65_536;
@@ -40,6 +42,7 @@ export function Composer({
   // Menções (C10): participantes carregados no primeiro "@", sugestão aberta e item destacado.
   const [candidates, setCandidates] = useState<MemberView[] | null>(null);
   const [caret, setCaret] = useState(0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [pick, setPick] = useState(0);
   const [mentionClosed, setMentionClosed] = useState(false);
   const mq = group && !mentionClosed ? mentionQuery(text, caret) : null;
@@ -338,6 +341,31 @@ export function Composer({
             ))}
           </ul>
         )}
+        {emojiOpen && (
+          <EmojiPicker
+            onClose={() => setEmojiOpen(false)}
+            onPick={(e) => {
+              const r = insertAt(text, caret, e);
+              setText(r.text);
+              setCaret(r.caret);
+              rememberEmoji(e);
+              requestAnimationFrame(() => {
+                ref.current?.focus();
+                ref.current?.setSelectionRange(r.caret, r.caret);
+              });
+            }}
+          />
+        )}
+        <button
+          type="button"
+          aria-label={t("Emojis")}
+          title={t("Emojis")}
+          aria-expanded={emojiOpen}
+          className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+          onClick={() => setEmojiOpen((o) => !o)}
+        >
+          <Icon name="smile" size={20} />
+        </button>
         {!editing && (
           <button
             type="button"

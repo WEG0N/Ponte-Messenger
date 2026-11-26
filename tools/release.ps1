@@ -68,8 +68,9 @@ $latest = [ordered]@{
 }
 $latest | ConvertTo-Json -Depth 5 | Out-File -Encoding utf8 (Join-Path $out 'latest.json')
 $notes | Out-File -Encoding utf8 (Join-Path $out 'NOTAS.md')
-Get-ChildItem $out | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
-  Out-File -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')
+$sums = Get-ChildItem $out -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+  ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+$sums | Out-File -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')
 
 ""
 "Versão $version pronta em $out"

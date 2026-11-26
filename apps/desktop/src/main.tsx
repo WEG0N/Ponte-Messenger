@@ -9,6 +9,7 @@ import { usePreferences } from "./lib/prefs";
 import { useLock } from "./lib/lock";
 import { LockScreen } from "./features/lock/LockScreen";
 import { UpdateBanner } from "./features/update/Update";
+import { WhatsNew } from "./features/update/WhatsNew";
 import { ShortcutsDialog } from "./features/shortcuts/ShortcutsDialog";
 import { actionFor, chatOrder, listedChat, neighbor, nextZoom } from "./lib/shortcuts";
 import { ZOOM_OPTIONS } from "./lib/prefs";
@@ -481,6 +482,7 @@ function Root() {
     <div className="flex h-full flex-col">
       <TitleBar workspace={workspace && !locked} />
       {!locked && <UpdateBanner />}
+      {!locked && <WhatsNew />}
       <div className="min-h-0 flex-1">
         {lock == null ? null : locked ? (
           <LockScreen state={lock} />

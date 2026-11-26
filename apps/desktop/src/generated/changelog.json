@@ -1,0 +1,6 @@
+[
+ {
+  "version": "0.1.0",
+  "notes": "Primeira versão do Ponte Messenger, cliente independente para Windows (não é um produto oficial do WhatsApp nem da\nMeta).\n\n- **Conversas:** vinculação por QR ou código, conversas e contatos sincronizados, mensagens com respostas,\n  encaminhamento, edição, apagar, reações, menções, favoritas e busca.\n- **Mídia:** fotos, vídeos, documentos, figurinhas e mensagens de voz, com transcrição feita no próprio computador.\n- **Grupos, comunidades, canais e status.**\n- **Chamadas:** de voz e vídeo, 1:1 e em grupo, com compartilhar a tela, reações, mão levantada e links de chamada.\n- **Privacidade:** controles da conta, contatos bloqueados, bloqueio do app com Windows Hello ou senha, e banco e mídia\n  cifrados neste computador.\n- **Avisos do Windows:** com resposta direta, mais a bandeja, iniciar com o Windows, atalhos de teclado e a interface em\n  português e inglês.\n- **Atualização automática:** as versões são assinadas, e nada é instalado sem você pedir.\n\nO programa é distribuído nos termos da AGPL-3.0, e o código-fonte completo acompanha esta versão (veja o NOTICE)."
+ }
+]

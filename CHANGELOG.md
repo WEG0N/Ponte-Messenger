@@ -8,7 +8,7 @@ Primeira versão do Ponte Messenger, cliente independente para Windows (não é 
 Meta).
 
 - **Conversas:** vinculação por QR ou código, conversas e contatos sincronizados, mensagens com respostas,
-  encaminhamento, edição, apagar, reações, enquetes, menções, favoritas e busca.
+  encaminhamento, edição, apagar, reações, menções, favoritas e busca.
 - **Mídia:** fotos, vídeos, documentos, figurinhas e mensagens de voz, com transcrição feita no próprio computador.
 - **Grupos, comunidades, canais e status.**
 - **Chamadas:** de voz e vídeo, 1:1 e em grupo, com compartilhar a tela, reações, mão levantada e links de chamada.

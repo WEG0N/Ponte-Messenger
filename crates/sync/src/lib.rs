@@ -16,9 +16,11 @@ use serde::{Deserialize, Serialize};
 
 mod calls;
 mod settings;
+mod stickers;
 mod storage;
 pub use calls::{CallView, list_calls};
 pub use settings::{account_setting, set_account_setting};
+pub use stickers::{StickerItem, set_sticker_favorite, stickers};
 pub use storage::{LocalMedia, clear_media, local_media};
 mod channels;
 pub use channels::{

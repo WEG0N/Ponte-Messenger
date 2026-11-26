@@ -44,8 +44,13 @@ try {
   $t2 = Join-Path $stage 'whatsapp-rust.tar'
   git -C $root archive --format=tar -o $t1 $commit
   git -C $vendor archive --format=tar -o $t2 $rev
-  tar -xf $t1 -C $top
-  tar -xf $t2 -C (Join-Path $top 'vendor\whatsapp-rust')
+  # O tar do Windows (o do Git, se vier antes no PATH, não entende caminhos com letra de unidade).
+  $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+  & $tar -xf $t1 -C $top
+  if ($LASTEXITCODE) { throw "tar falhou ($LASTEXITCODE)" }
+  & $tar -xf $t2 -C (Join-Path $top 'vendor\whatsapp-rust')
+  if ($LASTEXITCODE) { throw "tar falhou ($LASTEXITCODE)" }
+  if (-not (Test-Path (Join-Path $top 'Cargo.toml')) -or -not (Test-Path (Join-Path $top 'vendor\whatsapp-rust\Cargo.toml'))) { throw 'pacote de fontes incompleto' }
   $h1 = (Get-FileHash -Algorithm SHA256 $t1).Hash.ToLower()
   $h2 = (Get-FileHash -Algorithm SHA256 $t2).Hash.ToLower()
   @"
