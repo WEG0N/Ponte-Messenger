@@ -158,6 +158,75 @@ fn emit_phase(
 }
 
 /// Sinalização vinda do servidor: chamada recebida, desistência, recusa, perdida, atendida em outro aparelho.
+/// Preferências da conta mudadas em outro aparelho (K07, K08).
+fn on_account_event(ev: &Event, client: &Client, tx: &broadcast::Sender<DomainEvent>) {
+    use ponte_core_domain::privacy::setting;
+    let (key, value) = match ev {
+        Event::DisableLinkPreviewsUpdate(u) => (
+            setting::LINK_PREVIEWS_OFF,
+            if u.previews_disabled { "1" } else { "0" }.to_owned(),
+        ),
+        Event::DisappearingModeChanged(d) => {
+            let own = [client.pn(), client.lid()]
+                .into_iter()
+                .flatten()
+                .any(|j| j.user == d.from.user);
+            if !own {
+                return;
+            }
+            (setting::DEFAULT_TIMER, d.duration.to_string())
+        }
+        _ => return,
+    };
+    let _ = tx.send(DomainEvent::AccountSetting {
+        key: key.to_owned(),
+        value,
+    });
+}
+
+fn privacy_category(k: crate::PrivacyKey) -> whatsapp_rust::wacore::iq::privacy::PrivacyCategory {
+    use crate::PrivacyKey as K;
+    use whatsapp_rust::wacore::iq::privacy::PrivacyCategory as C;
+    match k {
+        K::LastSeen => C::Last,
+        K::Online => C::Online,
+        K::Photo => C::Profile,
+        K::About => C::Status,
+        K::ReadReceipts => C::ReadReceipts,
+        K::GroupAdd => C::GroupAdd,
+        K::Calls => C::CallAdd,
+    }
+}
+
+fn privacy_value(c: crate::PrivacyChoice) -> whatsapp_rust::wacore::iq::privacy::PrivacyValue {
+    use crate::PrivacyChoice as P;
+    use whatsapp_rust::wacore::iq::privacy::PrivacyValue as V;
+    match c {
+        P::Everyone => V::All,
+        P::Contacts => V::Contacts,
+        P::ContactsExcept => V::ContactBlacklist,
+        P::Nobody => V::None,
+        P::MatchLastSeen => V::MatchLastSeen,
+        P::Known => V::Known,
+    }
+}
+
+fn privacy_choice(
+    v: &whatsapp_rust::wacore::iq::privacy::PrivacyValue,
+) -> Option<crate::PrivacyChoice> {
+    use crate::PrivacyChoice as P;
+    use whatsapp_rust::wacore::iq::privacy::PrivacyValue as V;
+    Some(match v {
+        V::All => P::Everyone,
+        V::Contacts => P::Contacts,
+        V::ContactBlacklist => P::ContactsExcept,
+        V::None => P::Nobody,
+        V::MatchLastSeen => P::MatchLastSeen,
+        V::Known => P::Known,
+        _ => return None,
+    })
+}
+
 fn on_call_event(
     ev: &Event,
     calls: &CallsState,
@@ -542,6 +611,7 @@ impl WaEngine for WhatsAppRustEngine {
                     let _ = tx.send(e);
                 }
                 on_call_event(&ev, &calls, &sink, &tx);
+                on_account_event(&ev, &client, &tx);
                 let (sink, tx, inflight) = (sink.clone(), tx.clone(), inflight.clone());
                 async move { on_sync_event(&ev, &client, sink, tx, &inflight).await }
             })
@@ -1987,6 +2057,144 @@ impl WaEngine for WhatsAppRustEngine {
             h.invite_participant(&j).await
         }
         .map_err(call_error)
+    }
+
+    async fn privacy(&self) -> Result<Vec<(crate::PrivacyKey, crate::PrivacyChoice)>, EngineError> {
+        let client = self.online().await?;
+        let r = client
+            .fetch_privacy_settings()
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        Ok(crate::PrivacyKey::ALL
+            .into_iter()
+            .filter_map(|k| {
+                let v = r.get_value(&privacy_category(k))?;
+                Some((k, privacy_choice(v).filter(|c| k.accepts(*c))?))
+            })
+            .collect())
+    }
+
+    async fn set_privacy(
+        &self,
+        key: crate::PrivacyKey,
+        choice: crate::PrivacyChoice,
+    ) -> Result<(), EngineError> {
+        if !key.choices().contains(&choice) {
+            return Err(EngineError::Rejected(
+                "opção de privacidade inválida".into(),
+            ));
+        }
+        let client = self.online().await?;
+        client
+            .set_privacy_setting(privacy_category(key), privacy_value(choice))
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        Ok(())
+    }
+
+    async fn blocked(&self) -> Result<Vec<String>, EngineError> {
+        let client = self.online().await?;
+        let list = client
+            .blocking()
+            .get_blocklist()
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        let mut out = vec![];
+        for e in list {
+            out.push(convert::strip_device(&pn_of(&client, &e.jid).await));
+        }
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
+    async fn set_blocked(&self, jid: &str, blocked: bool) -> Result<(), EngineError> {
+        if !jid.ends_with("@s.whatsapp.net") {
+            return Err(EngineError::InvalidChat);
+        }
+        let j: Jid = jid.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let b = client.blocking();
+        if blocked {
+            b.block(&j).await
+        } else {
+            b.unblock(&j).await
+        }
+        .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
+    async fn set_default_timer(&self, secs: u32) -> Result<(), EngineError> {
+        if !ponte_core_domain::privacy::valid_timer(secs) {
+            return Err(EngineError::Rejected("temporizador inválido".into()));
+        }
+        let client = self.online().await?;
+        client
+            .set_default_disappearing_mode(secs)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
+    async fn set_link_previews_off(&self, off: bool) -> Result<(), EngineError> {
+        let client = self.online().await?;
+        client
+            .app_state_settings()
+            .set_link_previews_disabled(off)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
+    async fn own_profile(&self) -> Result<crate::OwnProfile, EngineError> {
+        let client = self.online().await?;
+        let me = client.pn().ok_or(EngineError::Offline)?;
+        let info = client
+            .contacts()
+            .get_user_info(std::slice::from_ref(&me))
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        let mine = info.values().next();
+        Ok(crate::OwnProfile {
+            jid: convert::strip_device(&me.to_non_ad_string()),
+            name: client.push_name(),
+            about: mine
+                .and_then(|u| u.status.clone())
+                .filter(|s| !s.is_empty()),
+            devices: mine.map_or(0, |u| u32::try_from(u.devices.len()).unwrap_or(0)),
+        })
+    }
+
+    async fn set_profile_name(&self, name: &str) -> Result<(), EngineError> {
+        crate::check_profile_text(Some(name), None)?;
+        let client = self.online().await?;
+        match client.profile().set_push_name(name.trim()).await {
+            Ok(_) => Ok(()),
+            Err(e) => Err(EngineError::Engine(e.to_string())),
+        }
+    }
+
+    async fn set_about(&self, text: &str) -> Result<(), EngineError> {
+        crate::check_profile_text(None, Some(text))?;
+        let client = self.online().await?;
+        let p = client.profile();
+        if text.trim().is_empty() {
+            p.clear_text_status().await
+        } else {
+            p.set_text_status(text.trim(), None, whatsapp_rust::TextStatusExpiry::Never)
+                .await
+        }
+        .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
+    async fn set_profile_photo(&self, jpeg: Option<Vec<u8>>) -> Result<(), EngineError> {
+        if let Some(j) = &jpeg {
+            crate::check_profile_photo(j)?;
+        }
+        let client = self.online().await?;
+        let p = client.profile();
+        match jpeg {
+            Some(j) => p.set_profile_picture(j).await.map(|_| ()),
+            None => p.remove_profile_picture().await.map(|_| ()),
+        }
+        .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
     async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError> {

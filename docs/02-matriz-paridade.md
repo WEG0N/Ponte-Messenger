@@ -123,7 +123,7 @@ Interface existente não conta como concluído.
 | E02 | Pesquisa de contatos | Nome, número, recado | ✅ | 🧩 | FTS | E01 | < 50 ms | 🟨 nome e número (Fase 4); recado com E04 |
 | E03 | Fotos de perfil | Exibir e atualizar ao mudar | ✅ | ✅ `PictureUpdate` | Cache com expiração, lazy load | D | Não baixa foto fora da tela | 🟨 miniatura da foto de perfil sob demanda, cifrada, cache de 24 h, atualiza quando muda (Fase 6c) |
 | E04 | Dados do contato | Recado, número, mídia/grupos em comum, mensagens temporárias, bloquear, denunciar | ✅ | ✅ `UserAboutUpdate` | Painel lateral | E01 | — | ⬜ |
-| E05 | Bloquear/desbloquear | A partir da conversa e da lista de bloqueados | ✅ | ✅ (blocking) | — | K07 | Sincroniza | ⬜ |
+| E05 | Bloquear/desbloquear | A partir da conversa e da lista de bloqueados | ✅ | ✅ (blocking) | — | K07 | Sincroniza | 🟨 bloquear pelo menu da conversa e pela lista de bloqueados, que vem do servidor (Fase 11a); validação real na Fase 15 |
 | E06 | Adicionar/editar contato pelo desktop | Salvar contato no WhatsApp | 🔎 | ? | Depende do protocolo | E01 | Confirmar | ⬜ |
 | E07 | Código de segurança | Ver número de segurança/QR para verificar criptografia | ✅ | ◐ (chaves de identidade) | Cálculo do número de segurança | security | Igual ao exibido no celular | ⬜ |
 | E08 | Nomes de usuário | Exibir/buscar por @username (em lançamento em 2026) | 🔎 | ❌ não encontrado | Acompanhar lib / contribuir upstream | — | Bloqueado até suporte na lib | ⬜ |
@@ -199,35 +199,35 @@ Interface existente não conta como concluído.
 | J11 | Voz ↔ vídeo, adicionar participante | Durante a chamada | ✅ | ◐ | — | J04 | — | 🟨 ligar o vídeo numa chamada de voz e aceitar o pedido do outro lado (Fase 10b); chamar mais alguém e tocar de novo em chamadas em grupo (Fase 10c) |
 | J12 | Encerrar para todos / remover participante | — | 🔎 | ❌ (não existe API na lib) | Contribuir upstream | J04 | Documentar limitação | 🟨 limitação documentada: a biblioteca não tem encerrar para todos nem remover participante (conferido na Fase 10c); o app não mostra botão falso |
 | J13 | Qualidade e resiliência | Cancelamento de eco, supressão de ruído, reconexão de relay, silêncio detectado | ✅ | ◐ (`AudioSilent`, `RelayAllocateFailed`) | WebRTC APM (AEC3/NS/AGC) no Rust | J02 | Sem eco com alto-falante do notebook | 🟨 cancelamento de eco do Windows com atraso medido por correlação (até 400 ms) e falhas de relay encerrando a chamada (Fase 10a); NS/AGC desligados de propósito |
-| J14 | Silenciar chamadas desconhecidas | Privacidade | 📱 🔎 | ? | — | K | Confirmar | ⬜ |
+| J14 | Silenciar chamadas desconhecidas | Privacidade | 📱 🔎 | ? | — | K | Confirmar | 🟨 "Quem pode me ligar: só conhecidos" na privacidade (categoria `calladd`) (Fase 11a); conferir no celular na Fase 15 |
 
 ## K. Privacidade e segurança
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| K01 | Visto por último e online | Todos / contatos / exceto / ninguém | ✅ | ✅ (privacy) | — | — | Mudança aparece no celular | ⬜ |
-| K02 | Foto do perfil | Idem | ✅ | ✅ | — | — | — | ⬜ |
-| K03 | Recado | Idem | ✅ | ✅ | — | — | — | ⬜ |
-| K04 | Confirmação de leitura | Liga/desliga (afeta recibos e status) | ✅ | ✅ | — | C13 | — | ⬜ |
-| K05 | Quem pode me adicionar a grupos | — | ✅ | ✅ | — | — | — | ⬜ |
-| K06 | Contatos bloqueados | Lista, adicionar, remover | ✅ | ✅ | — | E05 | — | ⬜ |
-| K07 | Temporizador padrão | Mensagens temporárias padrão | ✅ | ✅ | — | C15 | — | ⬜ |
-| K08 | Privacidade avançada | Desativar prévias de link, proteger IP em chamadas | ✅ 🔎 | ✅ `DisableLinkPreviewsUpdate` · ? proteger IP | — | C19, J | — | ⬜ |
+| K01 | Visto por último e online | Todos / contatos / exceto / ninguém | ✅ | ✅ (privacy) | — | — | Mudança aparece no celular | 🟨 visto por último (todos/contatos/ninguém) e online (todos/igual ao visto por último), lidos e gravados no servidor (Fase 11a); validação real na Fase 15 |
+| K02 | Foto do perfil | Idem | ✅ | ✅ | — | — | — | 🟨 todos/contatos/ninguém (Fase 11a); "exceto…" mostrado quando vem do celular, editado lá |
+| K03 | Recado | Idem | ✅ | ✅ | — | — | — | 🟨 todos/contatos/ninguém (Fase 11a); "exceto…" mostrado quando vem do celular, editado lá |
+| K04 | Confirmação de leitura | Liga/desliga (afeta recibos e status) | ✅ | ✅ | — | C13 | — | 🟨 liga/desliga no servidor (Fase 11a); validação real na Fase 15 |
+| K05 | Quem pode me adicionar a grupos | — | ✅ | ✅ | — | — | — | 🟨 todos/contatos/ninguém (Fase 11a) |
+| K06 | Contatos bloqueados | Lista, adicionar, remover | ✅ | ✅ | — | E05 | — | 🟨 lista do servidor com nomes, bloquear (contatos ou menu da conversa) e desbloquear (Fase 11a) |
+| K07 | Temporizador padrão | Mensagens temporárias padrão | ✅ | ✅ | — | C15 | — | 🟨 desligado/24 h/7 d/90 d no servidor; mudança feita no celular chega e fica guardada (Fase 11a) |
+| K08 | Privacidade avançada | Desativar prévias de link, proteger IP em chamadas | ✅ 🔎 | ✅ `DisableLinkPreviewsUpdate` · ? proteger IP | — | C19, J | — | 🟨 desativar prévias de link sincronizado pelo app-state (Fase 11a); o app ainda não gera prévias (C19), então não há requisição a evitar; proteger IP em chamadas: a biblioteca não expõe |
 | K09 | Bloqueio do app | Senha / Windows Hello ao abrir | ✅ | 🧩 | Windows Hello (UserConsentVerifier) + senha local com Argon2 | security | Conteúdo não visível antes de desbloquear | ⬜ |
-| K10 | Verificação em duas etapas, mudar número, apagar conta | Só no celular | 📱 | — | Mostrar orientação, sem botão falso | — | Documentado | ⬜ |
-| K11 | Criptografia local | Banco e mídia cifrados em repouso | — (nosso requisito) | 🧩 | SQLCipher + chave DPAPI; mídia com XChaCha20 | security | Arquivos ilegíveis fora do app | ⬜ |
-| K12 | Logs sem dados privados | — | — | 🧩 | Redação obrigatória por tipo (JIDs, texto, chaves) | telemetry | Teste automatizado procura PII nos logs | ⬜ |
+| K10 | Verificação em duas etapas, mudar número, apagar conta | Só no celular | 📱 | — | Mostrar orientação, sem botão falso | — | Documentado | 🟨 aviso na privacidade de que esses ajustes são só no celular, sem botão falso (Fase 11a) |
+| K11 | Criptografia local | Banco e mídia cifrados em repouso | — (nosso requisito) | 🧩 | SQLCipher + chave DPAPI; mídia com XChaCha20 | security | Arquivos ilegíveis fora do app | 🟨 SQLCipher com chave protegida por DPAPI e mídia cifrada em disco (Fases 2–6); o smoke confere que o app.db não abre sem a chave |
+| K12 | Logs sem dados privados | — | — | 🧩 | Redação obrigatória por tipo (JIDs, texto, chaves) | telemetry | Teste automatizado procura PII nos logs | 🟨 redação obrigatória de números, JIDs e chaves em toda saída de log, com testes (Fase 2) |
 
 ## L. Configurações
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| L01 | Perfil | Nome, foto (recorte), recado | ✅ | ✅ | Editor de foto | D13 | — | ⬜ |
+| L01 | Perfil | Nome, foto (recorte), recado | ✅ | ✅ | Editor de foto | D13 | — | 🟨 nome (até 25), recado (até 139; vazio apaga) e foto recortada em quadrado 640 px, ou removida (Fase 11a); validação real na Fase 15 |
 | L02 | Notificações | Por tipo (mensagens, grupos, chamadas, reações, status), prévia, sons | ✅ | 🧩 | — | M01 | — | ⬜ |
 | L03 | Aparência | Tema claro/escuro/sistema, papel de parede, zoom/tamanho de fonte | ✅ | 🧩 | Tokens de design | UI | — | ⬜ |
 | L04 | Conversas | Enter envia, corretor ortográfico, substituição de emoji | ✅ | 🧩 | Corretor do WebView2 | C | — | ⬜ |
 | L05 | Armazenamento | Uso por conversa/tipo, limpar, download automático | ✅ | 🧩 | — | D16 | Valores conferem com o disco | ⬜ |
-| L06 | Dispositivos conectados | Informativo (gerenciar só no celular) | ⚠️ | ✅ `DeviceListUpdate` | — | — | Sem ação falsa | ⬜ |
+| L06 | Dispositivos conectados | Informativo (gerenciar só no celular) | ⚠️ | ✅ `DeviceListUpdate` | — | — | Sem ação falsa | 🟨 quantidade de aparelhos conectados (usync) e orientação para gerenciar no celular, sem ação falsa (Fase 11a) |
 | L07 | Idioma | Seguir sistema ou escolher | ✅ | 🧩 | i18n (pt-BR, en no início) | UI | Todas as strings externalizadas | ⬜ |
 | L08 | Atalhos de teclado | Mesmos atalhos do oficial + lista consultável | ✅ | 🧩 | Mapa de atalhos levantado do oficial | UI | Paridade com a lista oficial | ⬜ |
 | L09 | Áudio e vídeo | Dispositivos padrão, teste de microfone/câmera | ✅ | 🧩 | — | J05 | — | ⬜ |

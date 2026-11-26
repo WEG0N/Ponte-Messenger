@@ -468,6 +468,16 @@ pub struct SimulatedEngine {
     /// Comunidades criadas aqui (JID, nome).
     communities: Arc<Mutex<Vec<(String, String)>>>,
     calls: SimCalls,
+    /// Privacidade e bloqueados do simulado (começam com os padrões do app oficial).
+    privacy: Mutex<
+        Vec<(
+            ponte_wa_adapter::PrivacyKey,
+            ponte_wa_adapter::PrivacyChoice,
+        )>,
+    >,
+    blocked: Mutex<std::collections::BTreeSet<String>>,
+    /// Nome e recado desta conta no simulado.
+    profile: Mutex<(String, Option<String>)>,
 }
 
 impl SimulatedEngine {
@@ -491,6 +501,20 @@ impl SimulatedEngine {
             ])),
             communities: Arc::default(),
             calls: Arc::default(),
+            privacy: Mutex::new({
+                use ponte_wa_adapter::{PrivacyChoice as C, PrivacyKey as K};
+                vec![
+                    (K::LastSeen, C::Everyone),
+                    (K::Online, C::Everyone),
+                    (K::Photo, C::Everyone),
+                    (K::About, C::Everyone),
+                    (K::ReadReceipts, C::Everyone),
+                    (K::GroupAdd, C::Everyone),
+                    (K::Calls, C::Everyone),
+                ]
+            }),
+            blocked: Mutex::default(),
+            profile: Mutex::new(("Conta de teste".to_owned(), None)),
         }
     }
 
@@ -1915,6 +1939,127 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    /// Simulado: começa com os padrões do app oficial e guarda as mudanças.
+    async fn privacy(
+        &self,
+    ) -> Result<
+        Vec<(
+            ponte_wa_adapter::PrivacyKey,
+            ponte_wa_adapter::PrivacyChoice,
+        )>,
+        EngineError,
+    > {
+        self.connected()?;
+        Ok(self
+            .privacy
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone())
+    }
+
+    async fn set_privacy(
+        &self,
+        key: ponte_wa_adapter::PrivacyKey,
+        choice: ponte_wa_adapter::PrivacyChoice,
+    ) -> Result<(), EngineError> {
+        self.connected()?;
+        if !key.choices().contains(&choice) {
+            return Err(EngineError::Rejected(
+                "opção de privacidade inválida".into(),
+            ));
+        }
+        let mut p = self.privacy.lock().unwrap_or_else(|p| p.into_inner());
+        match p.iter_mut().find(|(k, _)| *k == key) {
+            Some(e) => e.1 = choice,
+            None => p.push((key, choice)),
+        }
+        Ok(())
+    }
+
+    async fn blocked(&self) -> Result<Vec<String>, EngineError> {
+        self.connected()?;
+        let mut v: Vec<String> = self
+            .blocked
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .cloned()
+            .collect();
+        v.sort();
+        Ok(v)
+    }
+
+    async fn set_blocked(&self, jid: &str, blocked: bool) -> Result<(), EngineError> {
+        self.connected()?;
+        if !jid.ends_with("@s.whatsapp.net") || ponte_core_domain::Jid::parse(jid).is_err() {
+            return Err(EngineError::InvalidChat);
+        }
+        let mut b = self.blocked.lock().unwrap_or_else(|p| p.into_inner());
+        if blocked {
+            b.insert(jid.to_owned());
+        } else {
+            b.remove(jid);
+        }
+        Ok(())
+    }
+
+    /// Simulado: o "celular" confirma a mudança como faria o servidor.
+    async fn set_default_timer(&self, secs: u32) -> Result<(), EngineError> {
+        self.connected()?;
+        if !ponte_core_domain::privacy::valid_timer(secs) {
+            return Err(EngineError::Rejected("temporizador inválido".into()));
+        }
+        let _ = self.tx.send(DomainEvent::AccountSetting {
+            key: ponte_core_domain::privacy::setting::DEFAULT_TIMER.to_owned(),
+            value: secs.to_string(),
+        });
+        Ok(())
+    }
+
+    async fn set_link_previews_off(&self, off: bool) -> Result<(), EngineError> {
+        self.connected()?;
+        let _ = self.tx.send(DomainEvent::AccountSetting {
+            key: ponte_core_domain::privacy::setting::LINK_PREVIEWS_OFF.to_owned(),
+            value: if off { "1" } else { "0" }.to_owned(),
+        });
+        Ok(())
+    }
+
+    async fn own_profile(&self) -> Result<ponte_wa_adapter::OwnProfile, EngineError> {
+        self.connected()?;
+        let p = self.profile.lock().unwrap_or_else(|p| p.into_inner());
+        Ok(ponte_wa_adapter::OwnProfile {
+            jid: synthetic::ME.to_owned(),
+            name: p.0.clone(),
+            about: p.1.clone(),
+            devices: 2,
+        })
+    }
+
+    async fn set_profile_name(&self, name: &str) -> Result<(), EngineError> {
+        self.connected()?;
+        ponte_wa_adapter::check_profile_text(Some(name), None)?;
+        self.profile.lock().unwrap_or_else(|p| p.into_inner()).0 = name.trim().to_owned();
+        Ok(())
+    }
+
+    async fn set_about(&self, text: &str) -> Result<(), EngineError> {
+        self.connected()?;
+        ponte_wa_adapter::check_profile_text(None, Some(text))?;
+        let t = text.trim();
+        self.profile.lock().unwrap_or_else(|p| p.into_inner()).1 =
+            (!t.is_empty()).then(|| t.to_owned());
+        Ok(())
+    }
+
+    async fn set_profile_photo(&self, jpeg: Option<Vec<u8>>) -> Result<(), EngineError> {
+        self.connected()?;
+        if let Some(j) = &jpeg {
+            ponte_wa_adapter::check_profile_photo(j)?;
+        }
+        Ok(())
+    }
+
     /// Simulado: quem é chamado aparece "tocando" e entra logo depois.
     async fn invite_to_call(
         &self,
@@ -2643,6 +2788,74 @@ mod tests {
         assert!(e.join_call_link(other, io(false)).await.is_err());
         let id = e.join_call_link(other, io(true)).await.unwrap();
         e.end_call(&id).await.unwrap();
+        e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn privacy_blocking_and_account_settings() {
+        use ponte_wa_adapter::{PrivacyChoice as C, PrivacyKey as K};
+        let e = SimulatedEngine::new(scripts::linked());
+        let mut rx = e.subscribe();
+        assert!(e.privacy().await.is_err(), "sem conexão");
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        })
+        .await
+        .expect("conectado");
+        assert_eq!(e.privacy().await.unwrap().len(), K::ALL.len());
+        e.set_privacy(K::LastSeen, C::Nobody).await.unwrap();
+        assert!(e.set_privacy(K::Online, C::Nobody).await.is_err());
+        assert!(
+            e.set_privacy(K::Photo, C::ContactsExcept).await.is_err(),
+            "exceções só no celular"
+        );
+        assert!(
+            e.privacy()
+                .await
+                .unwrap()
+                .contains(&(K::LastSeen, C::Nobody))
+        );
+
+        let j = "5500900000005@s.whatsapp.net";
+        e.set_blocked(j, true).await.unwrap();
+        assert!(e.set_blocked("1-2@g.us", true).await.is_err());
+        assert_eq!(e.blocked().await.unwrap(), vec![j.to_owned()]);
+        e.set_blocked(j, false).await.unwrap();
+        assert!(e.blocked().await.unwrap().is_empty());
+
+        assert!(e.set_default_timer(3600).await.is_err());
+        e.set_default_timer(604_800).await.unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::AccountSetting { .. })
+        })
+        .await;
+        assert!(
+            matches!(ev, Some(DomainEvent::AccountSetting { ref key, ref value }) if key == "default_timer" && value == "604800")
+        );
+        e.set_link_previews_off(true).await.unwrap();
+
+        // Perfil: limites do app oficial; recado vazio apaga.
+        assert!(e.set_profile_name("  ").await.is_err());
+        assert!(e.set_profile_name(&"n".repeat(26)).await.is_err());
+        e.set_profile_name(" Bia ").await.unwrap();
+        e.set_about("Disponível").await.unwrap();
+        assert!(e.set_about(&"a".repeat(140)).await.is_err());
+        let p = e.own_profile().await.unwrap();
+        assert_eq!(
+            (p.name.as_str(), p.about.as_deref()),
+            ("Bia", Some("Disponível"))
+        );
+        e.set_about("").await.unwrap();
+        assert_eq!(e.own_profile().await.unwrap().about, None);
+        assert!(
+            e.set_profile_photo(Some(vec![1, 2, 3, 4])).await.is_err(),
+            "não é JPEG"
+        );
+        e.set_profile_photo(Some(vec![0xFF, 0xD8, 0xFF, 0xE0, 0]))
+            .await
+            .unwrap();
+        e.set_profile_photo(None).await.unwrap();
         e.stop().await.unwrap();
     }
 

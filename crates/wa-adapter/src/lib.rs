@@ -271,7 +271,73 @@ pub trait WaEngine: Send + Sync + 'static {
         who: &str,
         ring_again: bool,
     ) -> Result<(), EngineError>;
+    /// Privacidade da conta como o servidor guarda (K01–K05, J14).
+    async fn privacy(&self) -> Result<Vec<(PrivacyKey, PrivacyChoice)>, EngineError>;
+    async fn set_privacy(&self, key: PrivacyKey, choice: PrivacyChoice) -> Result<(), EngineError>;
+    /// Contatos bloqueados (K06), pelo número.
+    async fn blocked(&self) -> Result<Vec<String>, EngineError>;
+    async fn set_blocked(&self, jid: &str, blocked: bool) -> Result<(), EngineError>;
+    /// Temporizador padrão das mensagens temporárias (K07), em segundos; 0 desliga.
+    async fn set_default_timer(&self, secs: u32) -> Result<(), EngineError>;
+    /// Desativar as prévias de link da conta (K08).
+    async fn set_link_previews_off(&self, off: bool) -> Result<(), EngineError>;
+    /// O perfil desta conta (L01) e quantos aparelhos estão conectados (L06).
+    async fn own_profile(&self) -> Result<OwnProfile, EngineError>;
+    /// Nome que os outros veem (até 25 caracteres).
+    async fn set_profile_name(&self, name: &str) -> Result<(), EngineError>;
+    /// Recado (até 139 caracteres); vazio apaga.
+    async fn set_about(&self, text: &str) -> Result<(), EngineError>;
+    /// Foto do perfil em JPEG (quadrada); `None` tira a foto.
+    async fn set_profile_photo(&self, jpeg: Option<Vec<u8>>) -> Result<(), EngineError>;
 }
+
+/// O perfil desta conta.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnProfile {
+    pub jid: String,
+    pub name: String,
+    pub about: Option<String>,
+    /// Aparelhos conectados à conta, contando o celular (0 quando o servidor não informa).
+    pub devices: u32,
+}
+
+/// Limites do perfil, os mesmos do app oficial.
+pub const PROFILE_NAME_MAX: usize = 25;
+pub const ABOUT_MAX: usize = 139;
+/// Foto de perfil: até 1 MB.
+pub const PROFILE_PHOTO_MAX: usize = 1024 * 1024;
+
+/// Confere nome e recado antes de mandar (contagem em caracteres, não bytes).
+pub fn check_profile_text(name: Option<&str>, about: Option<&str>) -> Result<(), EngineError> {
+    if let Some(n) = name {
+        let n = n.trim();
+        if n.is_empty() || n.chars().count() > PROFILE_NAME_MAX {
+            return Err(EngineError::Rejected(format!(
+                "o nome precisa ter de 1 a {PROFILE_NAME_MAX} caracteres"
+            )));
+        }
+    }
+    if let Some(a) = about
+        && a.chars().count() > ABOUT_MAX
+    {
+        return Err(EngineError::Rejected(format!(
+            "o recado pode ter até {ABOUT_MAX} caracteres"
+        )));
+    }
+    Ok(())
+}
+
+/// A foto é um JPEG de tamanho aceito.
+pub fn check_profile_photo(jpeg: &[u8]) -> Result<(), EngineError> {
+    if jpeg.len() < 4 || jpeg[..3] != [0xFF, 0xD8, 0xFF] || jpeg.len() > PROFILE_PHOTO_MAX {
+        return Err(EngineError::Rejected(
+            "a foto precisa ser um JPEG de até 1 MB".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub use ponte_core_domain::privacy::{PrivacyChoice, PrivacyKey};
 
 /// Prévia de um link de chamada (J07).
 #[derive(Clone, Debug, PartialEq, Eq)]

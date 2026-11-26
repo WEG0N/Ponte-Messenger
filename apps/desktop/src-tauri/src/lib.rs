@@ -14,6 +14,8 @@ mod limits;
 mod media;
 mod notify;
 mod outbox;
+mod privacy;
+mod profile;
 mod session;
 mod status;
 mod transcribe;
@@ -318,6 +320,10 @@ async fn start_engine_inner(
                         calls::Flag::Sharing(sharing),
                     )
                     .await;
+                }
+                DomainEvent::AccountSetting { key, value } => {
+                    let core = handle.state::<Core>();
+                    privacy::on_account_setting(&handle, &core, key, value).await;
                 }
                 DomainEvent::CallWaitingRoom {
                     call_id,

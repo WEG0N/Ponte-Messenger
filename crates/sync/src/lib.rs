@@ -15,7 +15,9 @@ use ponte_core_domain::chat::{
 use serde::{Deserialize, Serialize};
 
 mod calls;
+mod settings;
 pub use calls::{CallView, list_calls};
+pub use settings::{account_setting, set_account_setting};
 mod channels;
 pub use channels::{
     ChannelPostView, ChannelView, ReactionCount, channel_posts, channel_server_id, list_channels,

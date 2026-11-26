@@ -9,6 +9,7 @@ type Confirm = { action: ChatAction; title: string; text: string } | null;
 export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClose: () => void; onError: (e: string) => void }) {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [muteOpen, setMuteOpen] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -43,7 +44,31 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
   return (
     <div ref={ref} role="menu" className="absolute right-2 top-14 z-20 w-60 rounded-xl border border-border bg-surface p-1 shadow-xl"
       onClick={(e) => e.stopPropagation()}>
-      {confirm ? (
+      {blocking ? (
+        <div className="flex flex-col gap-2 px-4 py-2 text-sm">
+          <p className="m-0 font-medium">Bloquear {chat.title}?</p>
+          <p className="m-0 text-muted">Contatos bloqueados não podem ligar nem mandar mensagens. A conversa continua na lista.</p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void commands
+                  .setBlocked(chat.jid, true)
+                  .catch((e: unknown) => onError(String(e)))
+                  .finally(onClose);
+              }}
+            >
+              Bloquear
+            </button>
+            <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setBlocking(false)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : confirm ? (
         <div className="flex flex-col gap-2 px-4 py-2 text-sm">
           <p className="m-0 font-medium">{confirm.title}</p>
           <p className="m-0 text-muted">{confirm.text}</p>
@@ -114,6 +139,11 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
           >
             Apagar conversa
           </button>
+          {chat.jid.endsWith("@s.whatsapp.net") && (
+            <button type="button" role="menuitem" className={`${item} text-danger`} onClick={() => setBlocking(true)}>
+              Bloquear contato
+            </button>
+          )}
         </>
       )}
     </div>

@@ -5,6 +5,8 @@ import { formatSize } from "../../lib/format";
 import { connectionLabel } from "../../lib/status";
 import { PALETTES } from "../../lib/theme";
 import { Icon, type IconName } from "../../ui/Icon";
+import { PrivacySettings } from "./PrivacySettings";
+import { ProfileSettings } from "./ProfileSettings";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -198,9 +200,17 @@ export function Settings({
         <h1 className="m-0 text-xl font-semibold">Configurações</h1>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-5 pb-6">
+        <Section title="Perfil">
+          <ProfileSettings />
+        </Section>
+
         <Section title="Aparência">
           <AppearancePicker value={appearance} onChange={(a) => void set(a)} />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
+        </Section>
+
+        <Section title="Privacidade">
+          <PrivacySettings />
         </Section>
 
         <Section title="Chamadas">

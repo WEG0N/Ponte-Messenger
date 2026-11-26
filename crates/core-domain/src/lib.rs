@@ -7,6 +7,7 @@ pub mod call;
 pub mod channel;
 pub mod chat;
 pub mod group;
+pub mod privacy;
 pub mod status;
 
 use std::fmt;
@@ -152,6 +153,11 @@ pub enum DomainEvent {
         call_id: String,
         participant: Jid,
         sharing: bool,
+    },
+    /// Preferência da conta mudou em outro aparelho (K07, K08): chave de [`privacy::setting`] e valor.
+    AccountSetting {
+        key: String,
+        value: String,
     },
     /// Sala de espera de uma chamada por link (J07): quem pede para entrar; `admin` = este aparelho aprova.
     CallWaitingRoom {

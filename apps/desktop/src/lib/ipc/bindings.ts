@@ -181,6 +181,25 @@ export const commands = {
 	setCallApproval: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_approval", { on }, options),
 	/**  Chama mais alguém para a chamada em grupo (J11), ou toca de novo para quem não entrou. */
 	inviteToCall: (jid: string, ringAgain: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("invite_to_call", { jid, ringAgain }, options),
+	/**  Privacidade atual (vem do servidor; precisa de conexão). */
+	privacyState: (options?: InvokeOptions) => __TAURI_INVOKE<PrivacyView_Serialize>("privacy_state", undefined, options),
+	setPrivacy: (key: PrivacyKey, value: PrivacyChoice, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_privacy", { key, value }, options),
+	/**  Temporizador padrão das mensagens temporárias (K07): 0, 24 h, 7 dias ou 90 dias. */
+	setDefaultTimer: (secs: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_default_timer", { secs }, options),
+	/**  Desativar as prévias de link (K08). */
+	setLinkPreviewsOff: (off: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_link_previews_off", { off }, options),
+	/**  Contatos bloqueados (K06), com o nome. */
+	listBlocked: (options?: InvokeOptions) => __TAURI_INVOKE<BlockedView[]>("list_blocked", undefined, options),
+	/**  Bloquear ou desbloquear um contato (K06, E05). */
+	setBlocked: (jid: string, blocked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_blocked", { jid, blocked }, options),
+	ownProfile: (options?: InvokeOptions) => __TAURI_INVOKE<ProfileView_Serialize>("own_profile", undefined, options),
+	setProfileName: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_profile_name", { name }, options),
+	setAbout: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_about", { text }, options),
+	/**
+	 *  Troca a foto (JPEG quadrado, já recortado na interface) ou, com `None`, tira a foto. A foto guardada desta conta
+	 *  é esquecida, para buscar a nova.
+	 */
+	setProfilePhoto: (jpeg: number[] | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_profile_photo", { jpeg }, options),
 	callDevices: (options?: InvokeOptions) => __TAURI_INVOKE<CallDevices_Serialize>("call_devices", undefined, options),
 	/**  Vale a partir da próxima chamada (ou da próxima vez que a câmera for ligada). */
 	setCallDevices: (prefs: DevicePrefs_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_devices", { prefs }, options),
@@ -229,6 +248,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	accountSettingsEvent: makeEvent<AccountSettingsEvent, AccountSettingsEvent>("account-settings-event"),
 	activityEvent: makeEvent<ActivityEvent_Serialize, ActivityEvent_Deserialize>("activity-event"),
 	callStateEvent: makeEvent<CallStateEvent_Serialize, CallStateEvent_Deserialize>("call-state-event"),
 	chatsChangedEvent: makeEvent<ChatsChangedEvent, ChatsChangedEvent>("chats-changed-event"),
@@ -243,6 +263,9 @@ export const events = {
 };
 
 /* Types */
+/**  Uma preferência da conta mudou (aqui ou em outro aparelho). */
+export type AccountSettingsEvent = null;
+
 /**  Chamada em andamento (ou tocando), para a interface. */
 export type ActiveCall = ActiveCall_Serialize | ActiveCall_Deserialize;
 
@@ -371,6 +394,11 @@ export type AppStatus_Serialize = {
 export type Appearance = {
 	palette: Palette,
 	theme: ThemeMode,
+};
+
+export type BlockedView = {
+	jid: string,
+	name: string,
 };
 
 /**  O que há neste computador e o que está escolhido. */
@@ -1158,6 +1186,78 @@ export type PreparedMedia = {
 	mimetype: string,
 	name: string,
 	size: number | null,
+};
+
+/**  Quem pode. */
+export type PrivacyChoice = "everyone" | "contacts" | 
+/**  Meus contatos, exceto alguns (a lista fica no celular). */
+"contacts_except" | "nobody" | 
+/**  Online: igual ao visto por último. */
+"match_last_seen" | 
+/**  Chamadas: só quem está nos contatos ou já conversou (silencia desconhecidos). */
+"known";
+
+/**  Uma linha da tela de privacidade. */
+export type PrivacyEntry = {
+	key: PrivacyKey,
+	value: PrivacyChoice,
+	/**  O que se pode escolher aqui. */
+	choices: PrivacyChoice[],
+};
+
+/**  O que se controla. */
+export type PrivacyKey = 
+/**  Visto por último (K01). */
+"last_seen" | 
+/**  Online (K01): todos ou igual ao visto por último. */
+"online" | 
+/**  Foto do perfil (K02). */
+"photo" | 
+/**  Recado (K03). */
+"about" | 
+/**  Confirmação de leitura (K04). */
+"read_receipts" | 
+/**  Quem pode me adicionar a grupos (K05). */
+"group_add" | 
+/**  Quem pode me ligar (J14: silenciar desconhecidos = só conhecidos). */
+"calls";
+
+export type PrivacyView = PrivacyView_Serialize | PrivacyView_Deserialize;
+
+export type PrivacyView_Deserialize = {
+	entries: PrivacyEntry[],
+	/**  Temporizador padrão (segundos; 0 = desligado), se conhecido. */
+	default_timer?: number | null,
+	link_previews_off: boolean,
+};
+
+export type PrivacyView_Serialize = {
+	entries: PrivacyEntry[],
+	/**  Temporizador padrão (segundos; 0 = desligado), se conhecido. */
+	default_timer: number | null,
+	link_previews_off: boolean,
+};
+
+export type ProfileView = ProfileView_Serialize | ProfileView_Deserialize;
+
+export type ProfileView_Deserialize = {
+	jid: string,
+	name: string,
+	about?: string | null,
+	/**  Aparelhos conectados, contando o celular (0 = o servidor não informou). */
+	devices: number,
+	name_max: number,
+	about_max: number,
+};
+
+export type ProfileView_Serialize = {
+	jid: string,
+	name: string,
+	about: string | null,
+	/**  Aparelhos conectados, contando o celular (0 = o servidor não informou). */
+	devices: number,
+	name_max: number,
+	about_max: number,
 };
 
 export type QuotedView = QuotedView_Serialize | QuotedView_Deserialize;

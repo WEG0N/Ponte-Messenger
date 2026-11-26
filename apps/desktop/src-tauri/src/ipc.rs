@@ -1142,6 +1142,16 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::calls::answer_waiting,
             crate::calls::set_call_approval,
             crate::calls::invite_to_call,
+            crate::privacy::privacy_state,
+            crate::privacy::set_privacy,
+            crate::privacy::set_default_timer,
+            crate::privacy::set_link_previews_off,
+            crate::privacy::list_blocked,
+            crate::privacy::set_blocked,
+            crate::profile::own_profile,
+            crate::profile::set_profile_name,
+            crate::profile::set_about,
+            crate::profile::set_profile_photo,
             crate::devices::call_devices,
             crate::devices::set_call_devices,
             crate::calls::list_calls,
@@ -1175,6 +1185,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             OpenChatEvent,
             crate::transcribe::TranscriptionStateEvent,
             crate::calls::CallStateEvent,
+            crate::privacy::AccountSettingsEvent,
             SessionWipedEvent
         ])
 }
