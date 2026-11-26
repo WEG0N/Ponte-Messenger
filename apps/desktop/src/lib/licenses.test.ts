@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allComponents, copyleft, filterComponents, webUrl } from "./licenses";
+import { allComponents, copyleft, filterComponents, sourceUrl, webUrl } from "./licenses";
 
 describe("licenças", () => {
   const all = allComponents();
@@ -14,6 +14,12 @@ describe("licenças", () => {
     expect(copyleft(all)).toEqual([]);
     expect(copyleft([{ name: "x", version: "1", license: "AGPL-3.0-only", url: "" }])).toHaveLength(1);
     expect(copyleft([{ name: "x", version: "1", license: "MIT OR LGPL-2.1", url: "" }])).toHaveLength(0);
+  });
+
+  it("endereço do código-fonte só se for https", () => {
+    expect(sourceUrl({ VITE_SOURCE_URL: "https://example.org/ponte/releases/v0.1.0" })).toBe("https://example.org/ponte/releases/v0.1.0");
+    expect(sourceUrl({ VITE_SOURCE_URL: "javascript:alert(1)" })).toBeNull();
+    expect(sourceUrl({})).toBeNull();
   });
 
   it("filtra e monta endereços", () => {

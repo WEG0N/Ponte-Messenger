@@ -29,3 +29,4 @@ precisa cumprir a AGPL-3.0.
 - A distribuição também depende da avaliação dos termos de uso do WhatsApp, que não muda com a licença (ver o
   relatório de análise).
 - Na Fase 14, o instalador passa a incluir um arquivo com as licenças de todas as dependências.
+- **Escolhida a condição 1** no [ADR 0012](0012-distribuicao-agpl-com-codigo-fonte.md) (26/11/2026).

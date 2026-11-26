@@ -58,7 +58,9 @@ A interface indica sempre quando o motor é o simulado.
 
 ## Licença
 
-Código do Ponte Messenger: [MIT](LICENSE). As dependências mantêm as próprias licenças. Antes de distribuir
-publicamente, veja a ressalva sobre a cadeia criptográfica no [ADR 0010](docs/adr/0010-licenca-mit.md).
+Código do Ponte Messenger: [MIT](LICENSE). O programa distribuído, com todas as dependências, é oferecido nos termos
+da [AGPL-3.0](LICENSES/AGPL-3.0.txt), com o código-fonte completo de cada versão (`tools/source-bundle.ps1`). O
+motivo é a cadeia criptográfica do whatsapp-rust: veja o [NOTICE](NOTICE) e o
+[ADR 0012](docs/adr/0012-distribuicao-agpl-com-codigo-fonte.md).
 
 O Ponte Messenger é um cliente independente. Não é um produto oficial do WhatsApp nem da Meta.

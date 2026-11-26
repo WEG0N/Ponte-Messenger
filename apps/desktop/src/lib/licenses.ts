@@ -24,6 +24,14 @@ export function copyleft(list: Component[]): Component[] {
   return list.filter((c) => /\b(A?GPL|LGPL|SSPL|EUPL)\b/i.test(c.license) && !/\bOR\b/i.test(c.license));
 }
 
+/** Onde está o código-fonte desta versão (ADR 0012): definido na compilação da versão por `VITE_SOURCE_URL`. */
+export function sourceUrl(env: Record<string, unknown> | undefined = (import.meta as { env?: Record<string, unknown> }).env): string | null {
+  const u = env?.VITE_SOURCE_URL;
+  return typeof u === "string" ? webUrl(u) : null;
+}
+
+export const AGPL_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
+
 /** Endereço clicável (os repositórios do npm vêm como `git+https://…`). */
 export function webUrl(u: string): string | null {
   const s = u.replace(/^git\+/, "").replace(/\.git$/, "");

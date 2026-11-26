@@ -16,7 +16,7 @@
 | **S4** | Banco cifrado no store da biblioteca | ✅ Viável | SQLCipher 4.20 + DPAPI; reabertura em 12,6 ms; escrita +22 %; nenhum texto em claro no disco |
 | **S5** | Orçamento de RAM e bandeja | ✅ Viável | Janela ~73 MB (7 processos); **bandeja 5,1 MB**; abertura 0,8–1,05 s |
 | **S6** | Notificações acionáveis sem janela | ✅ Viável | Resposta inline e "Atender" recebidos por um processo sem janela |
-| **L1** | Licença da criptografia | ⚠️ Mitigada | Releases ≤ 0.7.0 contêm AGPL; o commit fixado não contém. Parecer jurídico obrigatório antes de distribuir publicamente |
+| **L1** | Licença da criptografia | ✅ Resolvida (ADR 0012) | Releases ≤ 0.7.0 contêm AGPL; o commit fixado não contém. A distribuição pública sai sob a AGPL-3.0, com o código-fonte completo, o que cumpre a licença mesmo que ela se aplique à reescrita |
 
 **Portão de decisão:** todos os protótipos que não dependem de conta real foram aprovados. Os que dependem
 (S2, S3c) passam a ser riscos aceitos, validados na campanha final, por decisão sua (ADR 0009).

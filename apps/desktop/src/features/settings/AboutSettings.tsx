@@ -1,12 +1,13 @@
 // Sobre (L11): versão, aviso de cliente não oficial e licenças de terceiros (com busca).
 import { useMemo, useState } from "react";
-import { allComponents, filterComponents, webUrl } from "../../lib/licenses";
+import { AGPL_URL, allComponents, filterComponents, sourceUrl, webUrl } from "../../lib/licenses";
 
 export function AboutSettings({ version }: { version: string }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const all = useMemo(allComponents, []);
   const list = useMemo(() => filterComponents(all, q), [all, q]);
+  const source = sourceUrl();
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
       <div>
@@ -15,6 +16,21 @@ export function AboutSettings({ version }: { version: string }) {
       <p className="m-0 text-xs text-muted">
         Cliente independente para Windows. Não é um produto oficial do WhatsApp nem da Meta, e não tem ligação com eles. As mensagens continuam cifradas de ponta a ponta pela
         mesma criptografia do protocolo; neste computador, o banco e a mídia ficam cifrados.
+      </p>
+      <p className="m-0 text-xs text-muted">
+        O código do Ponte é MIT. O programa, com todas as dependências, é distribuído nos termos da{" "}
+        <a href={AGPL_URL} target="_blank" rel="noreferrer" className="underline">
+          GNU AGPL-3.0
+        </a>
+        , e o código-fonte completo de cada versão fica disponível{" "}
+        {source ? (
+          <a href={source} target="_blank" rel="noreferrer" className="underline">
+            neste endereço
+          </a>
+        ) : (
+          "junto com o instalador"
+        )}
+        .
       </p>
       <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? "Esconder" : "Ver"} licenças de terceiros ({all.length})

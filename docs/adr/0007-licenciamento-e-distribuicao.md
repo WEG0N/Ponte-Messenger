@@ -24,4 +24,5 @@ O whatsapp-rust carregou código AGPL-3.0 da Signal até 05/11/2026. O código a
 
 - O aviso sobre as versões publicadas foi registrado upstream
   ([comentário na #1828](https://github.com/oxidezap/whatsapp-rust/issues/1828#issuecomment-7117442483)).
-- (−) A distribuição pública continua bloqueada pelo item 5.
+- Item 5 resolvido pelo [ADR 0012](0012-distribuicao-agpl-com-codigo-fonte.md) (26/11/2026): saída (b), com o programa
+  distribuído sob a AGPL-3.0 e o código-fonte completo de cada versão.

@@ -1,0 +1,25 @@
+Ponte Messenger
+Copyright (c) 2026 WEG0N
+
+Cliente independente para Windows. Não é um produto oficial do WhatsApp nem da Meta, e não tem ligação com eles.
+
+LICENÇAS
+
+1. O código do Ponte Messenger (este repositório, fora de vendor/) é licenciado sob a licença MIT. Veja LICENSE.
+
+2. O programa distribuído (o executável com todas as dependências) é oferecido nos termos da GNU Affero General
+   Public License, versão 3 (AGPL-3.0). Veja LICENSES/AGPL-3.0.txt.
+
+   Motivo: a cadeia criptográfica da biblioteca whatsapp-rust (wacore-libsignal) foi reescrita a partir do
+   libsignal da Signal, que é AGPL-3.0. Distribuir sob a AGPL-3.0, com o código-fonte completo, cumpre a licença
+   mesmo que ela se aplique a essa parte. Detalhes: docs/adr/0012-distribuicao-agpl-com-codigo-fonte.md.
+
+3. Cada dependência mantém a própria licença. A lista completa, com versão e licença de cada componente, está em
+   Configurações → Sobre e em apps/desktop/src/generated/licenses.json.
+
+CÓDIGO-FONTE
+
+Cada versão publicada vem acompanhada do código-fonte correspondente completo: este repositório na versão, mais a
+biblioteca whatsapp-rust no commit indicado em vendor/WHATSAPP_RUST_REV, gerados por tools/source-bundle.ps1.
+
+Este programa é distribuído na esperança de ser útil, mas SEM NENHUMA GARANTIA, nos termos das licenças acima.
