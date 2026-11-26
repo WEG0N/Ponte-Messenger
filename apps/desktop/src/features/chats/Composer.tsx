@@ -6,6 +6,7 @@ import { commands, type MemberView, type MessageView, type PreparedMedia } from 
 import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions";
 import { Avatar } from "./Avatar";
 import { AttachmentDialog } from "./AttachmentDialog";
+import { PollDialog } from "./PollDialog";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -75,6 +76,7 @@ export function Composer({
   const idleTimer = useRef<number | undefined>(undefined);
   const latest = useRef("");
   const [attachments, setAttachments] = useState<PreparedMedia[] | null>(null);
+  const [pollOpen, setPollOpen] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
   const [recording, setRecording] = useState<{ since: number } | null>(null);
@@ -282,6 +284,7 @@ export function Composer({
           </button>
         </div>
       )}
+      {pollOpen && <PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} />}
       {attachments && (
         <AttachmentDialog
           chat={chat}
@@ -388,6 +391,17 @@ export function Composer({
             }
           >
             {preparing ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="attach" size={20} />}
+          </button>
+        )}
+        {!editing && (
+          <button
+            type="button"
+            aria-label={t("Criar enquete")}
+            title={t("Criar enquete")}
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => setPollOpen(true)}
+          >
+            <Icon name="poll" size={20} />
           </button>
         )}
         <textarea

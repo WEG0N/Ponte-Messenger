@@ -293,6 +293,26 @@ pub enum SyncFact {
         chat: String,
         id: String,
     },
+    /// Enquete (C17): pergunta, opções e o segredo que decifra os votos. `creator` = quem criou ("me" para esta conta).
+    Poll {
+        chat: String,
+        id: String,
+        creator: String,
+        question: String,
+        options: Vec<String>,
+        /// Quantas opções cada pessoa pode marcar (0 ou 1 = uma só).
+        selectable: u32,
+        secret: Vec<u8>,
+    },
+    /// Voto numa enquete (C17): as opções escolhidas por `voter` ("me" para esta conta); o mais recente vence, e lista
+    /// vazia tira o voto.
+    PollVote {
+        chat: String,
+        poll_id: String,
+        voter: String,
+        options: Vec<String>,
+        at_ms: i64,
+    },
     /// A foto de perfil de `jid` mudou: a guardada deixa de valer (E03).
     AvatarChanged {
         jid: String,
@@ -474,6 +494,9 @@ impl std::fmt::Debug for SyncFact {
             Self::StatusStyle { .. } => "StatusStyle",
             Self::GroupReceipt { status, .. } => return write!(f, "GroupReceipt({status:?})"),
             Self::Mentions { mentions, .. } => return write!(f, "Mentions({})", mentions.len()),
+            // O segredo e o texto da enquete nunca vão para log.
+            Self::Poll { options, .. } => return write!(f, "Poll({} opções)", options.len()),
+            Self::PollVote { options, .. } => return write!(f, "PollVote({})", options.len()),
         };
         f.write_str(k)
     }

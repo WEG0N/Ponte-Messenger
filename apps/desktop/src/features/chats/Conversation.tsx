@@ -4,6 +4,7 @@ import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatSummary, type GroupView, type MessageView } from "../../lib/ipc/bindings";
 import { memberSummary, sendBlockedReason } from "../../lib/group";
 import { GroupPanel } from "../groups/GroupPanel";
+import { ContactPanel } from "./ContactPanel";
 import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { activityLabel, useActivity } from "../../lib/activity";
 import { Icon } from "../../ui/Icon";
@@ -118,7 +119,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
         <button
           type="button"
           className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-left ${isGroup ? "hover:bg-surface-2" : "cursor-default"}`}
-          onClick={() => isGroup && setPanel((p) => !p)}
+          onClick={() => (isGroup || chat.jid.endsWith("@s.whatsapp.net")) && setPanel((p) => !p)}
           title={isGroup ? t("Dados do grupo") : undefined}
           disabled={!isGroup}
         >
@@ -248,6 +249,9 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
       />
       )}
     </div>
+    {!isGroup && panel && chat.jid.endsWith("@s.whatsapp.net") && (
+      <ContactPanel jid={chat.jid} onClose={() => setPanel(false)} onOpenChat={(j) => onOpenChat?.(j)} />
+    )}
     {isGroup && panel && (
       <GroupPanel jid={chat.jid} group={group} title={chat.title} onClose={() => setPanel(false)} onOpenChat={(j) => onOpenChat?.(j)} />
     )}

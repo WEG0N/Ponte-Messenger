@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, type ChatSummary, type InviteView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 
 export function JoinGroupDialog({ onClose, onJoined }: { onClose: () => void; onJoined: (c: ChatSummary) => void }) {
   const [link, setLink] = useState("");
@@ -81,7 +81,7 @@ export function JoinGroupDialog({ onClose, onJoined }: { onClose: () => void; on
             <Avatar id={preview.jid} name={preview.subject ?? "Grupo"} size={72} group />
             <div className="text-base font-medium">{preview.subject ?? t("Grupo sem nome")}</div>
             <div className="text-xs text-muted">
-              {t("Grupo ·")} {preview.size} {preview.size === 1 ? "participante" : "participantes"}
+              {t("Grupo ·")} {plural(preview.size ?? 0, "{n} participante", "{n} participantes")}
             </div>
             {preview.description && <p className="m-0 line-clamp-4 whitespace-pre-wrap text-muted">{preview.description}</p>}
             {pending ? (

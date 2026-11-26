@@ -1,0 +1,167 @@
+//! Dados do contato e galeria da conversa (Fase 14b, E04 e D15): recado (do servidor), número, grupos em comum e a
+//! mídia, os documentos e os links trocados.
+
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::Core;
+use crate::ipc::{engine, with_db};
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct CommonGroupView {
+    pub jid: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct ContactInfo {
+    pub jid: String,
+    pub name: String,
+    /// Número para mostrar: "+55 11 99999-0000".
+    pub phone: String,
+    /// Recado; `None` se a pessoa não tem ou não deixa ver, ou sem conexão.
+    pub about: Option<String>,
+    pub groups: Vec<CommonGroupView>,
+}
+
+/// Formata o número do JID para leitura ("+55 11 99999-0000" no Brasil; senão, "+" e os dígitos).
+pub fn display_phone(jid: &str) -> String {
+    let d: String = jid
+        .split('@')
+        .next()
+        .unwrap_or("")
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    if d.len() == 13 && d.starts_with("55") {
+        return format!("+55 {} {}-{}", &d[2..4], &d[4..9], &d[9..]);
+    }
+    if d.len() == 12 && d.starts_with("55") {
+        return format!("+55 {} {}-{}", &d[2..4], &d[4..8], &d[8..]);
+    }
+    format!("+{d}")
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn contact_info(
+    core: State<'_, Core>,
+    jid: String,
+) -> Result<ContactInfo, String> {
+    if !jid.ends_with("@s.whatsapp.net") || ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err("contato inválido".into());
+    }
+    // Recado: melhor esforço (sem conexão ou privado, fica vazio).
+    let about = match engine(&core).await {
+        Ok(e) => e.contact_about(&jid).await.ok().flatten(),
+        Err(_) => None,
+    };
+    let j = jid.clone();
+    let (name, groups) = with_db(&core, move |c| {
+        Ok((
+            ponte_sync::person_name(c, &j),
+            ponte_sync::common_groups(c, &j)?,
+        ))
+    })
+    .await?;
+    Ok(ContactInfo {
+        phone: display_phone(&jid),
+        jid,
+        name,
+        about,
+        groups: groups
+            .into_iter()
+            .map(|g| CommonGroupView {
+                jid: g.jid,
+                title: g.title,
+            })
+            .collect(),
+    })
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum GalleryTab {
+    Media,
+    Docs,
+    Links,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct GalleryEntry {
+    pub id: String,
+    pub ts_ms: f64,
+    pub kind: String,
+    /// Endereço `media://` se já baixado.
+    pub url: Option<String>,
+    /// Miniatura em data URL (JPEG), se veio com a mídia.
+    pub thumb: Option<String>,
+    pub name: Option<String>,
+    pub size: f64,
+    pub body: Option<String>,
+}
+
+/// Galeria da conversa (contato ou grupo): 60 por página, mais novos primeiro.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chat_gallery(
+    core: State<'_, Core>,
+    chat: String,
+    tab: GalleryTab,
+    before_ms: Option<f64>,
+) -> Result<Vec<GalleryEntry>, String> {
+    use base64::Engine as _;
+    let kind = match tab {
+        GalleryTab::Media => ponte_sync::GalleryKind::Media,
+        GalleryTab::Docs => ponte_sync::GalleryKind::Docs,
+        GalleryTab::Links => ponte_sync::GalleryKind::Links,
+    };
+    let before = before_ms.map(|b| b as i64);
+    let list = with_db(&core, move |c| {
+        ponte_sync::gallery(c, &chat, kind, before, 60)
+    })
+    .await?;
+    Ok(list
+        .into_iter()
+        .map(|g| GalleryEntry {
+            url: g
+                .file
+                .as_deref()
+                .filter(|f| crate::media::valid_file_name(f))
+                .map(crate::media::url_for),
+            thumb: g
+                .thumb
+                .filter(|t| !t.is_empty() && t.len() <= 64 * 1024)
+                .map(|t| {
+                    format!(
+                        "data:image/jpeg;base64,{}",
+                        base64::engine::general_purpose::STANDARD.encode(t)
+                    )
+                }),
+            id: g.id,
+            ts_ms: g.ts_ms as f64,
+            kind: g.kind,
+            name: g.name,
+            size: g.size as f64,
+            body: g.body,
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_phone;
+
+    #[test]
+    fn formats_phone_numbers() {
+        assert_eq!(
+            display_phone("5511999990000@s.whatsapp.net"),
+            "+55 11 99999-0000"
+        );
+        assert_eq!(
+            display_phone("551133334444@s.whatsapp.net"),
+            "+55 11 3333-4444"
+        );
+        assert_eq!(display_phone("14155550172@s.whatsapp.net"), "+14155550172");
+    }
+}

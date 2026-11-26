@@ -623,6 +623,20 @@ impl SimulatedEngine {
     }
 
     /// Liga o motor ao banco local (para roteiros com `Step::Sync` e para ações de conversa).
+    /// Aplica fatos de uma ação desta conta no banco local e avisa a interface.
+    async fn apply_local(&self, facts: Vec<SyncFact>) -> Result<(), EngineError> {
+        let sink = self
+            .sink
+            .clone()
+            .ok_or_else(|| EngineError::Sink("sem banco local".into()))?;
+        tokio::task::spawn_blocking(move || sink.apply(facts))
+            .await
+            .map_err(|e| EngineError::Sink(e.to_string()))?
+            .map_err(EngineError::Sink)?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
+    }
+
     pub fn with_sink(mut self, sink: Arc<dyn SyncSink>) -> Self {
         self.sink = Some(sink);
         self
@@ -2094,6 +2108,63 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    /// Simulado: grava a enquete localmente, sem segredo (não há votos cifrados no motor simulado).
+    async fn create_poll(
+        &self,
+        chat: &str,
+        question: &str,
+        options: &[String],
+        selectable: u32,
+    ) -> Result<String, EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        let options = ponte_wa_adapter::validate_poll(question, options)?;
+        self.connected()?;
+        let id = self.new_message_id().await?;
+        let facts = ponte_wa_adapter::facts_for_new_poll(
+            chat,
+            &id,
+            "me",
+            question,
+            &options,
+            u32::from(selectable == 1),
+            vec![],
+            now_ms(),
+        );
+        self.apply_local(facts).await?;
+        Ok(id)
+    }
+
+    async fn vote_poll(
+        &self,
+        chat: &str,
+        poll_id: &str,
+        options: &[String],
+    ) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        self.apply_local(vec![SyncFact::PollVote {
+            chat: chat.to_owned(),
+            poll_id: poll_id.to_owned(),
+            voter: "me".to_owned(),
+            options: options.to_vec(),
+            at_ms: now_ms(),
+        }])
+        .await
+    }
+
+    /// Simulado: um recado fictício para qualquer contato.
+    async fn contact_about(&self, jid: &str) -> Result<Option<String>, EngineError> {
+        self.connected()?;
+        if !jid.ends_with("@s.whatsapp.net") {
+            return Err(EngineError::InvalidChat);
+        }
+        Ok(Some("Disponível (motor simulado)".to_owned()))
+    }
+
     async fn own_profile(&self) -> Result<ponte_wa_adapter::OwnProfile, EngineError> {
         self.connected()?;
         let p = self.profile.lock().unwrap_or_else(|p| p.into_inner());
@@ -2250,6 +2321,29 @@ mod tests {
             self.0.lock().unwrap().extend(facts);
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn poll_is_created_and_voted_locally() {
+        let sink = Arc::new(MemSink(Mutex::new(vec![])));
+        let e = SimulatedEngine::new(scripts::linked_with_chats()).with_sink(sink.clone());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ChatsChanged
+        })
+        .await
+        .expect("sync inicial");
+        let chat = "5500900000001@s.whatsapp.net";
+        let opts = vec!["Sim".to_owned(), "Não".to_owned()];
+        assert!(e.create_poll(chat, "Pizza?", &opts[..1], 1).await.is_err());
+        let id = e.create_poll(chat, "Pizza?", &opts, 1).await.unwrap();
+        e.vote_poll(chat, &id, &opts[..1]).await.unwrap();
+        let facts = sink.0.lock().unwrap();
+        assert!(facts.iter().any(|f| matches!(f,
+            SyncFact::Poll { id: i, selectable: 1, options, .. } if *i == id && options.len() == 2)));
+        assert!(facts.iter().any(|f| matches!(f,
+            SyncFact::PollVote { poll_id, voter, options, .. } if *poll_id == id && voter == "me" && options == &["Sim"])));
     }
 
     #[tokio::test]

@@ -14,6 +14,7 @@ specta = ["dep:specta", "ponte-core-domain/specta"]
 ponte-core-domain.workspace = true
 diesel.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 base64 = "0.22"
 specta = { workspace = true, optional = true }

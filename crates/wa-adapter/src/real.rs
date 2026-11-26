@@ -2143,6 +2143,100 @@ impl WaEngine for WhatsAppRustEngine {
             .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn contact_about(&self, jid: &str) -> Result<Option<String>, EngineError> {
+        if !jid.ends_with("@s.whatsapp.net") {
+            return Err(EngineError::InvalidChat);
+        }
+        let j: Jid = jid.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let info = client
+            .contacts()
+            .get_user_info(std::slice::from_ref(&j))
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        Ok(info
+            .values()
+            .next()
+            .and_then(|u| u.status.clone())
+            .filter(|s| !s.is_empty()))
+    }
+
+    async fn create_poll(
+        &self,
+        chat: &str,
+        question: &str,
+        options: &[String],
+        selectable: u32,
+    ) -> Result<String, EngineError> {
+        let options = crate::validate_poll(question, options)?;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let selectable = if selectable == 1 {
+            1
+        } else {
+            0 // quantas quiser
+        };
+        let created = client
+            .polls()
+            .create(&jid, question.trim(), &options, selectable)
+            .await
+            .map_err(poll_error)?;
+        let id = created.send_result().message_id.as_str().to_owned();
+        let creator = created.creator().to_non_ad_string();
+        let secret = created.secret().as_bytes().to_vec();
+        apply_blocking(
+            self.sink.clone(),
+            crate::facts_for_new_poll(
+                chat,
+                &id,
+                &creator,
+                question,
+                &options,
+                selectable,
+                secret,
+                now_ms(),
+            ),
+        )
+        .await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(id)
+    }
+
+    async fn vote_poll(
+        &self,
+        chat: &str,
+        poll_id: &str,
+        options: &[String],
+    ) -> Result<(), EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let p = poll_secret_of(&self.sink, chat, poll_id)
+            .await
+            .ok_or_else(|| EngineError::Rejected("enquete não encontrada".into()))?;
+        if options.iter().any(|o| !p.options.contains(o)) {
+            return Err(EngineError::Rejected("opção da enquete inválida".into()));
+        }
+        let creator = poll_creator_jid(&client, &p.creator)?;
+        client
+            .polls()
+            .vote_raw(&jid, poll_id, &creator, &p.secret, options)
+            .await
+            .map_err(poll_error)?;
+        apply_blocking(
+            self.sink.clone(),
+            vec![SyncFact::PollVote {
+                chat: chat.to_owned(),
+                poll_id: poll_id.to_owned(),
+                voter: "me".to_owned(),
+                options: options.to_vec(),
+                at_ms: now_ms(),
+            }],
+        )
+        .await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
+    }
+
     async fn own_profile(&self) -> Result<crate::OwnProfile, EngineError> {
         let client = self.online().await?;
         let me = client.pn().ok_or(EngineError::Offline)?;
@@ -2701,6 +2795,92 @@ fn group_error(e: whatsapp_rust::features::GroupError) -> EngineError {
 }
 
 /// Erro de envio → erro do motor: o que adianta repetir e o que não adianta.
+fn poll_error(e: whatsapp_rust::PollError) -> EngineError {
+    use whatsapp_rust::PollError as E;
+    match e {
+        E::Send(s) => send_error(s),
+        E::NotLoggedIn => EngineError::Offline,
+        E::InvalidPoll(m) => EngineError::Rejected(m),
+        other => EngineError::Engine(other.to_string()),
+    }
+}
+
+/// O segredo da enquete guardada (fora do runtime assíncrono, como toda leitura do banco).
+async fn poll_secret_of(
+    sink: &Arc<dyn SyncSink>,
+    chat: &str,
+    id: &str,
+) -> Option<crate::PollSecret> {
+    let (sink, chat, id) = (sink.clone(), chat.to_owned(), id.to_owned());
+    tokio::task::spawn_blocking(move || sink.poll_secret(&chat, &id))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// JID do criador da enquete para a cifra dos votos ("me" = esta conta).
+fn poll_creator_jid(client: &Client, creator: &str) -> Result<Jid, EngineError> {
+    if creator == "me" {
+        return client
+            .pn()
+            .map(|j| j.to_non_ad())
+            .ok_or(EngineError::Offline);
+    }
+    creator
+        .parse()
+        .map_err(|_| EngineError::Rejected("enquete sem criador".into()))
+}
+
+/// Voto recebido (C17): decifra com o segredo da enquete guardada e vira um fato. Sem a enquete (ainda não
+/// chegou, ou é de antes de vincular), o voto é ignorado — como no WhatsApp Web.
+async fn poll_vote_fact(
+    client: &Client,
+    sink: &Arc<dyn SyncSink>,
+    m: &InboundMessage,
+) -> Option<SyncFact> {
+    use wacore::proto_helpers::MessageExt;
+    let u = m
+        .message
+        .get_base_message()
+        .poll_update_message
+        .as_option()?;
+    let poll_id = u.poll_creation_message_key.as_option()?.id.clone()?;
+    let vote = u.vote.as_option()?;
+    let ct = wacore::poll::PollVoteCiphertext {
+        enc_payload: vote.enc_payload.as_deref()?,
+        enc_iv: vote.enc_iv.as_deref()?,
+    };
+    let info = &m.info;
+    let chat = pn_of(client, &info.source.chat).await;
+    let p = poll_secret_of(sink, &chat, &poll_id).await?;
+    let creator = poll_creator_jid(client, &p.creator).ok()?;
+    let voter = info.source.sender.to_non_ad();
+    let hashes = match client
+        .polls()
+        .decrypt_vote_raw(ct, &p.secret, &poll_id, &creator, &voter)
+        .await
+    {
+        Ok(h) => h,
+        Err(e) => {
+            tracing::warn!(erro = %e, "voto de enquete não decifrado");
+            return None;
+        }
+    };
+    Some(SyncFact::PollVote {
+        chat,
+        poll_id,
+        voter: if info.source.is_from_me {
+            "me".to_owned()
+        } else {
+            convert::strip_device(&info.source.sender.to_string())
+        },
+        options: convert::chosen_options(&p.options, &hashes),
+        at_ms: u
+            .sender_timestamp_ms
+            .unwrap_or_else(|| info.timestamp.as_millis()),
+    })
+}
+
 fn send_error(e: whatsapp_rust::SendError) -> EngineError {
     use whatsapp_rust::SendError as E;
     match e {
@@ -2883,6 +3063,11 @@ impl InboundDurabilityHook for Durability {
             .iter()
             .flat_map(|m| convert::from_inbound(m, &own))
             .collect();
+        for m in batch {
+            if let Some(f) = poll_vote_fact(&client, &self.sink, m).await {
+                facts.push(f);
+            }
+        }
         canonicalize(&client, &mut facts, HashMap::new()).await;
         let new: Vec<ponte_core_domain::NewMessage> = facts
             .iter()

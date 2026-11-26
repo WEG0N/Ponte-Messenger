@@ -14,8 +14,9 @@ import { filterMembers, roleLabel } from "../../lib/group";
 import { formatDayLabel } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
+import { Gallery } from "../chats/ContactPanel";
 import { AddMembersDialog } from "./AddMembersDialog";
-import { errorText, t } from "../../lib/i18n";
+import { errorText, plural, t } from "../../lib/i18n";
 
 type Confirm = {
   title: string;
@@ -399,8 +400,7 @@ export function GroupPanel({
                 />
               </div>
               <p className="m-0 text-sm text-muted">
-                {t("Grupo ·")} {group.members.length}{" "}
-                {group.members.length === 1 ? "participante" : "participantes"}
+                {t("Grupo ·")} {plural(group.members.length, "{n} participante", "{n} participantes")}
               </p>
             </div>
 
@@ -469,6 +469,11 @@ export function GroupPanel({
               </div>
             )}
 
+            <div className={`${section} px-5`}>
+              <div className="mb-2 text-xs font-medium text-muted">{t("Mídia, links e documentos")}</div>
+              <Gallery chat={jid} />
+            </div>
+
             {group.i_am_admin && group.approval && <Requests jid={jid} busy={busy} act={act} />}
 
             {group.i_am_admin && (
@@ -526,10 +531,7 @@ export function GroupPanel({
             <div className={section}>
               <div className="flex items-center justify-between px-5 pb-2">
                 <span className="text-xs font-medium text-muted">
-                  {group.members.length}{" "}
-                  {group.members.length === 1
-                    ? "participante"
-                    : "participantes"}
+                  {plural(group.members.length, "{n} participante", "{n} participantes")}
                 </span>
               </div>
               {group.members.length > 8 && (
@@ -633,9 +635,7 @@ export function GroupPanel({
             const ok = jids.length - refused.length;
             if (ok > 0 && refused.length === 0)
               setNotice(
-                ok === 1
-                  ? "Participante adicionado."
-                  : `${ok} participantes adicionados.`,
+                plural(ok, "Participante adicionado.", "{n} participantes adicionados."),
               );
             setAdding(false);
           }}

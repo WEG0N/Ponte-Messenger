@@ -77,7 +77,7 @@ Interface existente não conta como concluído.
 | C14 | Digitando / gravando | Indicadores enviados e recebidos | ✅ | ✅ `ChatPresence` | Debounce de envio | C01 | Some após inatividade | 🟨 digitando/gravando enviado e recebido (Fase 5) |
 | C15 | Mensagens temporárias | 24 h / 7 d / 90 d por conversa; padrão global | ✅ | ✅ `DisappearingModeChanged` | Expiração local agendada | K08 | Mensagem some no prazo; mídia apagada | ⬜ |
 | C16 | Visualização única | Oficial: no desktop **não abre** (mostra aviso para abrir no celular) | ⚠️ 🔎 | ✅ (recebe) | Placeholder fiel ao oficial; nunca persistir o conteúdo | D | Conteúdo nunca gravado em disco | ⬜ |
-| C17 | Enquetes | Criar, votar, ver resultados e votantes | ✅ | ✅ (criar, votar, decifrar; quiz) | UI de enquete | C01 | Voto sincroniza com celular | ⬜ |
+| C17 | Enquetes | Criar, votar, ver resultados e votantes | ✅ | ✅ (criar, votar, decifrar; quiz) | UI de enquete | C01 | Voto sincroniza com celular | 🟨 criar (escolha única ou várias), votar e mudar o voto, receber enquetes e votos decifrados, resultado com barras e quem votou (Fase 14b); quiz e enquetes de canal pendentes; voto com celular a validar na Fase 15 |
 | C18 | Eventos | Criar evento em grupo, confirmar presença | 🔎 | ? | Depende de suporte na lib | F | Confirmar oficial e lib | ⬜ |
 | C19 | Prévia de links | Gerar ao enviar; exibir ao receber; respeitar "desativar prévias" | ✅ | ◐ (envio de metadados) | Fetch HTTP no Rust com limites (tamanho, timeout, sem cookies) | K09 | Não faz requisição quando desativado | ⬜ |
 | C20 | Mensagens indecifráveis | "Aguardando esta mensagem" + recuperação automática | ✅ | ✅ `UndecryptableMessage` + retry | Substituir placeholder quando chegar | S | Placeholder resolvido após retry | ⬜ |
@@ -112,7 +112,7 @@ Interface existente não conta como concluído.
 | D12 | Visualizador de mídia | Tela cheia, zoom, navegação, salvar, encaminhar, ir para mensagem | ✅ | 🧩 | — | D01–D03 | Navegação por teclado | 🟨 tela cheia para fotos, salvar (Fase 6a); zoom e navegação pendentes |
 | D13 | Editor antes de enviar | Cortar, girar, desenhar, texto, emoji | ✅ | 🧩 | Editor em canvas | D01 | Resultado idêntico ao preview | ⬜ |
 | D14 | Câmera do PC | Tirar foto/vídeo pela webcam | ✅ | 🧩 | Captura de câmera | J05 | — | ⬜ |
-| D15 | Mídia, links e documentos | Galeria por conversa | ✅ | 🧩 | Índices por tipo | C30 | Carrega sob demanda | ⬜ |
+| D15 | Mídia, links e documentos | Galeria por conversa | ✅ | 🧩 | Índices por tipo | C30 | Carrega sob demanda | 🟨 galeria por conversa (contato e grupo): mídia, documentos e links, com paginação (Fase 14b) |
 | D16 | Download automático e armazenamento | Regras por tipo; mídia expirada pedida de novo ao celular | ✅ | ✅ (media reupload) | Gerenciador de armazenamento | L05 | Reupload funciona para mídia > 30 dias | ⬜ |
 
 ## E. Contatos e perfis
@@ -122,7 +122,7 @@ Interface existente não conta como concluído.
 | E01 | Lista de contatos | Contatos sincronizados do celular | ✅ | ✅ `ContactUpdated`, `ContactUpdate` | Agenda local indexada | store | Bate com o celular | 🟨 implementado (Fase 4); validação real na Fase 15 |
 | E02 | Pesquisa de contatos | Nome, número, recado | ✅ | 🧩 | FTS | E01 | < 50 ms | 🟨 nome e número (Fase 4); recado com E04 |
 | E03 | Fotos de perfil | Exibir e atualizar ao mudar | ✅ | ✅ `PictureUpdate` | Cache com expiração, lazy load | D | Não baixa foto fora da tela | 🟨 miniatura da foto de perfil sob demanda, cifrada, cache de 24 h, atualiza quando muda (Fase 6c) |
-| E04 | Dados do contato | Recado, número, mídia/grupos em comum, mensagens temporárias, bloquear, denunciar | ✅ | ✅ `UserAboutUpdate` | Painel lateral | E01 | — | ⬜ |
+| E04 | Dados do contato | Recado, número, mídia/grupos em comum, mensagens temporárias, bloquear, denunciar | ✅ | ✅ `UserAboutUpdate` | Painel lateral | E01 | — | 🟨 painel do contato: foto, nome, número, recado do servidor, mídia/links/documentos, grupos em comum e bloquear (Fase 14b); temporárias e denunciar pendentes |
 | E05 | Bloquear/desbloquear | A partir da conversa e da lista de bloqueados | ✅ | ✅ (blocking) | — | K07 | Sincroniza | 🟨 bloquear pelo menu da conversa e pela lista de bloqueados, que vem do servidor (Fase 11a); validação real na Fase 15 |
 | E06 | Adicionar/editar contato pelo desktop | Salvar contato no WhatsApp | 🔎 | ? | Depende do protocolo | E01 | Confirmar | ⬜ |
 | E07 | Código de segurança | Ver número de segurança/QR para verificar criptografia | ✅ | ◐ (chaves de identidade) | Cálculo do número de segurança | security | Igual ao exibido no celular | ⬜ |
@@ -164,7 +164,7 @@ Interface existente não conta como concluído.
 | H01 | Atualizações de canais | Lista de canais seguidos e publicações | ✅ | ✅ (newsletters, `NewsletterLiveUpdate`) | Aba "Atualizações" | store | — | 🟨 seção Canais na aba Status: seguidos, não lidas, publicações com reações e as anteriores sob demanda; fora da lista de conversas (Fase 8b); mídia das publicações só como legenda/prévia |
 | H02 | Seguir / deixar de seguir | — | ✅ | ✅ | — | H01 | Sincroniza | 🟨 seguir pelo link com prévia, deixar de seguir com confirmação (Fase 8b) |
 | H03 | Descobrir/pesquisar | Diretório por categoria/país | ✅ | ? | — | H01 | — | ⬜ a biblioteca não tem o diretório/busca de canais; seguir funciona pelo link |
-| H04 | Reagir e votar | Reações e enquetes em canais | ✅ | ✅ | — | C09, C17 | — | 🟨 reações rápidas e contagem (Fase 8b); votar em enquete depende de C17 |
+| H04 | Reagir e votar | Reações e enquetes em canais | ✅ | ✅ | — | C09, C17 | — | 🟨 reações rápidas e contagem (Fase 8b); enquetes de canal pendentes (C17 cobre conversas e grupos) |
 | H05 | Criar e administrar canal | Criar, publicar, admins, configurações | ✅ 🔎 | ? | — | H01 | — | ⬜ criar e administrar canal: pendente |
 | H06 | Silenciar / encaminhar / compartilhar link | — | ✅ | ? | — | H01 | — | 🟨 silenciar e copiar link (Fase 8b); encaminhar publicação pendente |
 

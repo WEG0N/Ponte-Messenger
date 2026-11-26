@@ -60,6 +60,16 @@ impl SyncSink for DbSink {
         let mut conn = self.0.conn().map_err(|e| e.to_string())?;
         ponte_sync::apply(&mut conn, &facts).map_err(|e| e.to_string())
     }
+
+    fn poll_secret(&self, chat: &str, id: &str) -> Option<ponte_wa_adapter::PollSecret> {
+        let mut conn = self.0.conn().ok()?;
+        let (creator, options, secret) = ponte_sync::poll_secret(&mut conn, chat, id).ok()??;
+        Some(ponte_wa_adapter::PollSecret {
+            creator,
+            options,
+            secret,
+        })
+    }
 }
 
 /// Abre (ou cria) a sessão em `dir`.

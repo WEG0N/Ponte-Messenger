@@ -214,6 +214,15 @@ export const commands = {
 	favoriteSticker: (sha: string, chat: string, id: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("favorite_sticker", { sha, chat, id, on }, options),
 	/**  Envia a figurinha da mensagem `chat`/`id` para a conversa `jid`. */
 	sendSticker: (jid: string, chat: string, id: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_sticker", { jid, chat, id, replyTo }, options),
+	contactInfo: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<ContactInfo_Serialize>("contact_info", { jid }, options),
+	/**  Galeria da conversa (contato ou grupo): 60 por página, mais novos primeiro. */
+	chatGallery: (chat: string, tab: GalleryTab, beforeMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GalleryEntry_Serialize[]>("chat_gallery", { chat, tab, beforeMs }, options),
+	/**  Cria e envia uma enquete; devolve o id da mensagem. */
+	sendPoll: (chat: string, question: string, options: string[], multiple: boolean, _options?: InvokeOptions) => __TAURI_INVOKE<string>("send_poll", { chat, question, options, multiple }, _options),
+	/**  Vota (ou muda o voto); lista vazia tira o voto. */
+	votePoll: (chat: string, id: string, options: string[], _options?: InvokeOptions) => __TAURI_INVOKE<null>("vote_poll", { chat, id, options }, _options),
+	/**  A enquete com o resultado; `None` se ainda não chegou. */
+	pollView: (chat: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<PollInfo | null>("poll_view", { chat, id }, options),
 	/**  A interface informa o idioma escolhido ("pt-BR" ou "en"). */
 	setUiLanguage: (lang: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_ui_language", { lang }, options),
 	/**  Abre o link no navegador padrão do Windows. */
@@ -717,6 +726,11 @@ export type ChatSummary_Serialize = {
 /**  Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo). */
 export type ChatsChangedEvent = null;
 
+export type CommonGroupView = {
+	jid: string,
+	title: string,
+};
+
 export type CommunityDetail = CommunityDetail_Serialize | CommunityDetail_Deserialize;
 
 export type CommunityDetail_Deserialize = {
@@ -823,6 +837,28 @@ export type ConnectionState_Serialize =
 /**  Restrição temporária da conta imposta pelo WhatsApp (A07). */
 { kind: "temporarily_banned"; retry_in_secs: number | null };
 
+export type ContactInfo = ContactInfo_Serialize | ContactInfo_Deserialize;
+
+export type ContactInfo_Deserialize = {
+	jid: string,
+	name: string,
+	/**  Número para mostrar: "+55 11 99999-0000". */
+	phone: string,
+	/**  Recado; `None` se a pessoa não tem ou não deixa ver, ou sem conexão. */
+	about?: string | null,
+	groups: CommonGroupView[],
+};
+
+export type ContactInfo_Serialize = {
+	jid: string,
+	name: string,
+	/**  Número para mostrar: "+55 11 99999-0000". */
+	phone: string,
+	/**  Recado; `None` se a pessoa não tem ou não deixa ver, ou sem conexão. */
+	about: string | null,
+	groups: CommonGroupView[],
+};
+
 export type ContactView = ContactView_Serialize | ContactView_Deserialize;
 
 export type ContactView_Deserialize = {
@@ -885,6 +921,36 @@ export type EngineKind =
 "simulated" | 
 /**  Motor real (whatsapp-rust). */
 "real";
+
+export type GalleryEntry = GalleryEntry_Serialize | GalleryEntry_Deserialize;
+
+export type GalleryEntry_Deserialize = {
+	id: string,
+	ts_ms: number | null,
+	kind: string,
+	/**  Endereço `media://` se já baixado. */
+	url?: string | null,
+	/**  Miniatura em data URL (JPEG), se veio com a mídia. */
+	thumb?: string | null,
+	name?: string | null,
+	size: number | null,
+	body?: string | null,
+};
+
+export type GalleryEntry_Serialize = {
+	id: string,
+	ts_ms: number | null,
+	kind: string,
+	/**  Endereço `media://` se já baixado. */
+	url: string | null,
+	/**  Miniatura em data URL (JPEG), se veio com a mídia. */
+	thumb: string | null,
+	name: string | null,
+	size: number | null,
+	body: string | null,
+};
+
+export type GalleryTab = "media" | "docs" | "links";
 
 /**  Ações sobre um grupo (F02–F05, F08). */
 export type GroupAction = GroupAction_Serialize | GroupAction_Deserialize;
@@ -1232,6 +1298,27 @@ export type PairingQrExhaustedEvent = null;
 export type Palette = 
 /**  Padrão. */
 "salvia" | "floresta" | "esmeralda";
+
+export type PollInfo = {
+	question: string,
+	/**  Pode marcar mais de uma opção. */
+	multiple: boolean,
+	options: PollOption[],
+	/**  Quantas pessoas votaram. */
+	voters: number,
+};
+
+export type PollOption = {
+	name: string,
+	voters: PollVoter[],
+	/**  Esta conta escolheu esta opção. */
+	mine: boolean,
+};
+
+export type PollVoter = {
+	jid: string,
+	name: string,
+};
 
 export type Preferences = Preferences_Serialize | Preferences_Deserialize;
 

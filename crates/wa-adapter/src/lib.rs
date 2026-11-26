@@ -283,6 +283,24 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn set_link_previews_off(&self, off: bool) -> Result<(), EngineError>;
     /// O perfil desta conta (L01) e quantos aparelhos estão conectados (L06).
     async fn own_profile(&self) -> Result<OwnProfile, EngineError>;
+    /// Recado de um contato (E04), se a privacidade dele deixar ver.
+    async fn contact_about(&self, jid: &str) -> Result<Option<String>, EngineError>;
+    /// Cria uma enquete (C17) e a grava no banco local; devolve o id da mensagem. `selectable` = quantas opções cada
+    /// pessoa pode marcar (1 = uma só; 0 = quantas quiser). Valide antes com [`validate_poll`].
+    async fn create_poll(
+        &self,
+        chat: &str,
+        question: &str,
+        options: &[String],
+        selectable: u32,
+    ) -> Result<String, EngineError>;
+    /// Vota numa enquete (C17) com as opções dadas (lista vazia tira o voto) e grava o voto localmente.
+    async fn vote_poll(
+        &self,
+        chat: &str,
+        poll_id: &str,
+        options: &[String],
+    ) -> Result<(), EngineError>;
     /// Nome que os outros veem (até 25 caracteres).
     async fn set_profile_name(&self, name: &str) -> Result<(), EngineError>;
     /// Recado (até 139 caracteres); vazio apaga.
@@ -556,6 +574,98 @@ impl std::fmt::Debug for ReadMark {
 /// recebimento ao servidor depois que `apply` retorna `Ok` — nenhuma mensagem se perde se o app cair.
 pub trait SyncSink: Send + Sync + 'static {
     fn apply(&self, facts: Vec<SyncFact>) -> Result<(), String>;
+    /// O que decifra os votos de uma enquete guardada (C17); `None` se não há enquete ou segredo.
+    fn poll_secret(&self, _chat: &str, _id: &str) -> Option<PollSecret> {
+        None
+    }
+}
+
+/// Dados de uma enquete para votar e decifrar votos. `Debug` não mostra o segredo.
+#[derive(Clone)]
+pub struct PollSecret {
+    /// Quem criou ("me" para esta conta), como veio do WhatsApp.
+    pub creator: String,
+    pub options: Vec<String>,
+    pub secret: Vec<u8>,
+}
+
+impl std::fmt::Debug for PollSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PollSecret({} opções, <oculto>)", self.options.len())
+    }
+}
+
+/// Máximo de opções numa enquete, como no WhatsApp.
+pub const POLL_MAX_OPTIONS: usize = 12;
+
+/// Valida uma enquete nova (C17): pergunta de 1 a 255 caracteres e de 2 a 12 opções distintas, de até 100
+/// caracteres cada. Devolve as opções sem espaços nas pontas.
+pub fn validate_poll(question: &str, options: &[String]) -> Result<Vec<String>, EngineError> {
+    let q = question.trim();
+    if q.is_empty() || q.chars().count() > 255 {
+        return Err(EngineError::Rejected("pergunta da enquete inválida".into()));
+    }
+    let opts: Vec<String> = options
+        .iter()
+        .map(|o| o.trim().to_owned())
+        .filter(|o| !o.is_empty())
+        .collect();
+    if opts.len() < 2 || opts.len() > POLL_MAX_OPTIONS {
+        return Err(EngineError::Rejected(
+            "a enquete precisa de 2 a 12 opções".into(),
+        ));
+    }
+    if opts.iter().any(|o| o.chars().count() > 100) {
+        return Err(EngineError::Rejected(
+            "opção da enquete longa demais".into(),
+        ));
+    }
+    let mut seen = std::collections::HashSet::new();
+    if !opts.iter().all(|o| seen.insert(o.to_lowercase())) {
+        return Err(EngineError::Rejected("opções da enquete repetidas".into()));
+    }
+    Ok(opts)
+}
+
+/// Fatos locais de uma enquete criada por esta conta: a mensagem (já enviada) e a enquete.
+#[allow(clippy::too_many_arguments)]
+pub fn facts_for_new_poll(
+    chat: &str,
+    id: &str,
+    creator: &str,
+    question: &str,
+    options: &[String],
+    selectable: u32,
+    secret: Vec<u8>,
+    at_ms: i64,
+) -> Vec<SyncFact> {
+    use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus};
+    vec![
+        SyncFact::Message(MessageRecord {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            sender: None,
+            from_me: true,
+            ts_ms: at_ms,
+            kind: MessageKind::Poll,
+            text: Some(question.trim().to_owned()),
+            quoted: None,
+        }),
+        SyncFact::Status {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            status: MessageStatus::Sent,
+        },
+        SyncFact::Poll {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            creator: creator.to_owned(),
+            question: question.trim().to_owned(),
+            options: options.to_vec(),
+            selectable,
+            secret,
+        },
+    ]
 }
 
 /// Fatos locais correspondentes a uma ação do usuário, com carimbo `at_ms` (agora).
@@ -629,6 +739,29 @@ mod tests {
             mention_tokens("email@5511900000001 @123 @1234567890123456 @55119000000a").is_empty()
         );
         assert_eq!(mention_tokens("(@5511900000003)"), ["5511900000003"]);
+    }
+
+    #[test]
+    fn poll_validation() {
+        let o = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            validate_poll(" Pizza? ", &o(&[" Sim ", "Não", "  "])).unwrap(),
+            ["Sim", "Não"]
+        );
+        assert!(validate_poll("", &o(&["a", "b"])).is_err());
+        assert!(validate_poll("q", &o(&["a"])).is_err());
+        assert!(validate_poll("q", &o(&["a", "A"])).is_err());
+        assert!(validate_poll("q", &o(&["a"; 13])).is_err());
+        let many: Vec<String> = (0..13).map(|i| i.to_string()).collect();
+        assert!(validate_poll("q", &many).is_err());
+        assert!(validate_poll("q", &many[..12]).is_ok());
+        assert!(validate_poll("q", &[String::from("x").repeat(101), "b".into()]).is_err());
+        let p = PollSecret {
+            creator: "me".into(),
+            options: o(&["a"]),
+            secret: vec![9; 32],
+        };
+        assert!(!format!("{p:?}").contains('9'));
     }
 
     #[test]

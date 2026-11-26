@@ -8,6 +8,7 @@ import { Icon, type IconName } from "../../ui/Icon";
 import { ForwardDialog } from "./ForwardDialog";
 import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { MediaBlock } from "./MediaBlock";
+import { PollBlock } from "./PollBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
 import { errorText, t } from "../../lib/i18n";
@@ -146,7 +147,9 @@ export function Bubble({
             </div>
           )}
           {m.media && !m.revoked && <MediaBlock chat={chat} m={m} onError={onError} />}
-          {m.revoked ? (
+          {m.kind === "poll" && !m.revoked ? (
+            <PollBlock chat={chat} id={m.id} fallback={m.body ?? null} onError={onError} />
+          ) : m.revoked ? (
             <i className="inline-flex items-center gap-1.5 opacity-75">
               <Icon name="ban" size={15} />
               {m.placeholder}

@@ -164,6 +164,25 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         }),
         1 => (chat(), prop::sample::select(vec!["ana", "Ana!", "bia"]), at())
             .prop_map(|(jid, n, at_ms)| SyncFact::PushName { jid, name: n.to_owned(), at_ms }),
+        // Enquetes (C17): o voto pode chegar antes da enquete; o mais recente de cada pessoa vence.
+        1 => (0u8..3, any::<bool>()).prop_map(|(id, secret)| SyncFact::Poll {
+            chat: GROUP.into(),
+            id: format!("M{id}"),
+            creator: "me".into(),
+            question: format!("Pergunta {id}"),
+            options: vec!["Sim".into(), "Não".into(), "Talvez".into()],
+            selectable: 0,
+            secret: if secret { vec![7; 32] } else { vec![] },
+        }),
+        2 => (0u8..3, prop::sample::select(vec!["me", PEOPLE[0], PEOPLE[1]]),
+              prop::sample::subsequence(vec!["Sim", "Não", "Talvez"], 0..=2), at())
+            .prop_map(|(id, voter, opts, at_ms)| SyncFact::PollVote {
+                chat: GROUP.into(),
+                poll_id: format!("M{id}"),
+                voter: voter.into(),
+                options: opts.into_iter().map(str::to_owned).collect(),
+                at_ms,
+            }),
     ]
 }
 
@@ -202,6 +221,11 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
     for id in 0..6 {
         let r = group_receipts(&mut c, GROUP, &format!("M{id}")).unwrap();
         out += &format!("recibos M{id}: {r:?}\n");
+    }
+    for id in 0..3 {
+        let p = ponte_sync::poll_view(&mut c, GROUP, &format!("M{id}")).unwrap();
+        let s = ponte_sync::poll_secret(&mut c, GROUP, &format!("M{id}")).unwrap();
+        out += &format!("enquete M{id}: {p:?} segredo={}\n", s.is_some());
     }
     out
 }

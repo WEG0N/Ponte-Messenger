@@ -1,0 +1,162 @@
+// Dados do contato (E04) e galeria da conversa (D15): foto, nome, número e recado; mídia, documentos e links
+// trocados; grupos em comum; bloquear. Abre clicando no nome no topo da conversa 1:1.
+import { useEffect, useState } from "react";
+import { commands, type ContactInfo, type GalleryEntry, type GalleryTab } from "../../lib/ipc/bindings";
+import { errorText, t } from "../../lib/i18n";
+import { formatChatTime, formatSize } from "../../lib/format";
+import { firstLink } from "../../lib/gallery";
+import { Icon } from "../../ui/Icon";
+import { Avatar } from "./Avatar";
+
+/** Galeria da conversa: abas Mídia, Documentos e Links, com "carregar mais". */
+export function Gallery({ chat }: { chat: string }) {
+  const [tab, setTab] = useState<GalleryTab>("media");
+  const [items, setItems] = useState<GalleryEntry[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = (before: number | null, add: boolean) =>
+    void commands
+      .chatGallery(chat, tab, before)
+      .then((l) => {
+        setItems((old) => (add && old ? [...old, ...l] : l));
+        setMore(l.length >= 60);
+      })
+      .catch((e: unknown) => setError(errorText(e)));
+  useEffect(() => {
+    setItems(null);
+    load(null, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat, tab]);
+  const tabs: { id: GalleryTab; label: string }[] = [
+    { id: "media", label: t("Mídia") },
+    { id: "docs", label: t("Documentos") },
+    { id: "links", label: t("Links") },
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-1" role="tablist" aria-label={t("Mídia, links e documentos")}>
+        {tabs.map((x) => (
+          <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} className={`flex-1 rounded-lg px-2 py-1 text-xs ${tab === x.id ? "bg-accent-soft font-medium" : "hover:bg-surface-2"}`} onClick={() => setTab(x.id)}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      {items?.length === 0 && <p className="m-0 py-3 text-center text-xs text-muted">{t("Nada por aqui ainda.")}</p>}
+      {tab === "media" && items && (
+        <div className="grid grid-cols-3 gap-1">
+          {items.map((m) => (
+            <button key={m.id} type="button" aria-label={m.kind === "video" ? t("Vídeo") : t("Foto")} title={formatChatTime(m.ts_ms)} className="relative aspect-square overflow-hidden rounded-md bg-surface-2" onClick={() => m.url && setOpen(m.url)}>
+              {(m.kind === "image" ? (m.url ?? m.thumb) : m.thumb) && <img src={(m.kind === "image" ? (m.url ?? m.thumb) : m.thumb) ?? ""} alt="" className="h-full w-full object-cover" />}
+              {m.kind === "video" && <span className="absolute inset-0 flex items-center justify-center text-white drop-shadow">▶</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === "docs" &&
+        items?.map((d) => (
+          <div key={d.id} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5 text-sm">
+            <Icon name="attach" size={16} />
+            <span className="min-w-0 flex-1 truncate">{d.name ?? t("Documento")}</span>
+            <span className="shrink-0 text-xs text-muted">{formatSize(d.size)}</span>
+          </div>
+        ))}
+      {tab === "links" &&
+        items?.map((l) => {
+          const url = firstLink(l.body ?? "");
+          return (
+            <div key={l.id} className="flex flex-col gap-0.5 rounded-lg bg-surface-2 px-2 py-1.5 text-sm">
+              {url && (
+                <a href={url} className="truncate text-accent underline" onClick={(e) => (e.preventDefault(), void commands.openExternal(url).catch(() => {}))}>
+                  {url}
+                </a>
+              )}
+              <span className="line-clamp-2 text-xs text-muted">{l.body}</span>
+            </div>
+          );
+        })}
+      {more && items && (
+        <button type="button" className="self-center rounded-lg px-2 py-1 text-xs hover:bg-surface-2" onClick={() => load(items[items.length - 1]?.ts_ms ?? null, true)}>
+          {t("Carregar mais")}
+        </button>
+      )}
+      {error && <p className="m-0 text-xs text-danger">{error}</p>}
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6" onClick={() => setOpen(null)} role="dialog" aria-label={t("Foto")}>
+          <img src={open} alt="" className="max-h-full max-w-full object-contain" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClose: () => void; onOpenChat: (jid: string) => void }) {
+  const [info, setInfo] = useState<ContactInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [blocking, setBlocking] = useState(false);
+  useEffect(() => {
+    setInfo(null);
+    void commands.contactInfo(jid).then(setInfo).catch((e: unknown) => setError(errorText(e)));
+  }, [jid]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <aside aria-label={t("Dados do contato")} className="flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-border bg-surface">
+      <header className="flex items-center gap-2 px-4 py-3">
+        <button type="button" aria-label={t("Fechar")} className="rounded-full p-1 hover:bg-surface-2" onClick={onClose}>
+          <Icon name="close" size={18} />
+        </button>
+        <span className="font-medium">{t("Dados do contato")}</span>
+      </header>
+      {!info ? (
+        <p className="px-4 text-sm text-muted">{error ?? t("Carregando…")}</p>
+      ) : (
+        <div className="flex flex-col gap-4 px-4 pb-6">
+          <div className="flex flex-col items-center gap-1 text-center">
+            <Avatar id={info.jid} name={info.name} size={96} />
+            <div className="mt-2 text-lg font-semibold">{info.name}</div>
+            <div className="text-sm text-muted">{info.phone}</div>
+          </div>
+          <section className="rounded-xl bg-surface-2 p-3 text-sm">
+            <div className="text-xs text-muted">{t("Recado")}</div>
+            <div>{info.about ?? t("Sem recado ou não visível")}</div>
+          </section>
+          <section className="flex flex-col gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-muted">{t("Mídia, links e documentos")}</div>
+            <Gallery chat={info.jid} />
+          </section>
+          {info.groups.length > 0 && (
+            <section className="flex flex-col gap-1">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">{t("{0} grupos em comum", { 0: info.groups.length })}</div>
+              {info.groups.map((g) => (
+                <button key={g.jid} type="button" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2" onClick={() => onOpenChat(g.jid)}>
+                  <Avatar id={g.jid} name={g.title} size={28} />
+                  <span className="truncate">{g.title}</span>
+                </button>
+              ))}
+            </section>
+          )}
+          <button
+            type="button"
+            disabled={blocking}
+            className="flex items-center gap-2 self-start rounded-lg px-2 py-1.5 text-sm text-danger hover:bg-surface-2 disabled:opacity-50"
+            onClick={() => {
+              setBlocking(true);
+              void commands
+                .setBlocked(info.jid, true)
+                .then(onClose)
+                .catch((e: unknown) => setError(errorText(e)))
+                .finally(() => setBlocking(false));
+            }}
+          >
+            <Icon name="ban" size={16} /> {t("Bloquear {0}", { 0: info.name })}
+          </button>
+          {error && <p className="m-0 text-xs text-danger">{error}</p>}
+        </div>
+      )}
+    </aside>
+  );
+}

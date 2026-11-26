@@ -19,10 +19,22 @@
 - [x] **C28 Emojis:** seletor de emojis no compositor (categorias, busca, recentes).
 - [x] **D10 Enviar figurinhas:** seletor com recentes e favoritas, figurinhas recebidas reaproveitadas e envio de WebP.
   Lottie (animadas) é só exibição.
-- [ ] **E04 Dados do contato:** painel lateral da conversa 1:1 (foto, nome, recado, número, mídia, links e documentos
+- [~] **E04 Dados do contato:** (feito: foto, nome, número, recado, galeria, grupos em comum, bloquear; faltam mensagens temporárias (vem com C15) e denunciar (E10)) painel lateral da conversa 1:1 (foto, nome, recado, número, mídia, links e documentos
   (D15), grupos em comum, mensagens temporárias, bloquear, denunciar (E10)).
-- [ ] **D15 Mídia, links e documentos:** galeria por conversa (também no painel do grupo).
-- [ ] **C17 Enquetes:** criar, votar, ver resultados, receber.
+- [x] **D15 Mídia, links e documentos:** galeria por conversa (também no painel do grupo).
+- [x] **C17 Enquetes:** criar, votar, ver resultados, receber. Quiz e enquetes de canal ficam para depois; o voto
+  com o celular se confere na Fase 15.
+  - **Desenho:** a biblioteca tem `client.polls()` (`create`, `vote`, `decrypt_vote`, `aggregate_votes`).
+    - **Criação:** o segredo de 32 bytes vem em `message_context_info.message_secret`.
+    - **Banco:** duas tabelas novas.
+      - `polls (chat, id, creator, question, options JSON, selectable, secret)`, gravada ao receber ou criar.
+      - `poll_votes (chat, poll_id, voter, options JSON, at)`, com o último voto de cada pessoa valendo.
+    - **Votos recebidos:** chegam cifrados (`poll_update_message`). Para decifrar, o motor precisa do segredo e das
+      opções: acrescentar ao `SyncSink` uma leitura `poll_secret(chat, id)`. O app implementa; o motor simulado guarda
+      em memória.
+    - **Fatos:** `SyncFact::Poll` e `SyncFact::PollVote`, com o último voto vencendo, entram no gerador do proptest.
+    - **Interface:** criar (pergunta, até 12 opções, uma ou várias escolhas) pelo botão de anexo; a bolha mostra as
+      opções, a contagem e quem votou, e votar manda `vote`.
 - [ ] **C15 Mensagens temporárias:** por conversa (24 h, 7 d, 90 d), expiração local e aviso no topo.
 - [ ] **C16 Visualização única:** receber (abrir uma vez) e enviar.
 - [ ] **C11 Fixar mensagem:** fixar e desafixar (24 h, 7 d, 30 d), com faixa no topo da conversa.

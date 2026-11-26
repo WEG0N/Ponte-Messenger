@@ -181,6 +181,7 @@ const PATHS = {
       <circle cx="12" cy="12" r="3.6" />
     </>
   ),
+  poll: <path d="M5 20V12M10 20V5M15 20v-6M20 20V9M3 20h18" />,
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />

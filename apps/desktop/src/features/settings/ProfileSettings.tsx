@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { commands, type ProfileView } from "../../lib/ipc/bindings";
 import { remaining, squareJpeg } from "../../lib/profile";
 import { Avatar } from "../chats/Avatar";
-import { errorText, t } from "../../lib/i18n";
+import { errorText, plural, t } from "../../lib/i18n";
 
 export function ProfileSettings() {
   const [p, setP] = useState<ProfileView | null>(null);
@@ -114,7 +114,7 @@ export function ProfileSettings() {
         </button>
       </form>
       <p className="m-0 text-xs text-muted">
-        {p.devices > 0 ? t("{0} {1} a esta conta (contando o celular). ", { 0: p.devices, 1: p.devices === 1 ? "aparelho conectado" : "aparelhos conectados" }) : ""}
+        {p.devices > 0 ? plural(p.devices, "{n} aparelho conectado a esta conta (contando o celular). ", "{n} aparelhos conectados a esta conta (contando o celular). ") : ""}
         {t("Para ver ou desconectar aparelhos, use o celular: Configurações → Aparelhos conectados.")}
       </p>
       {note && <p className="m-0 text-xs text-ok">{note}</p>}

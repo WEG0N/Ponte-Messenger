@@ -8,6 +8,7 @@ mod applock;
 mod calls;
 mod channels;
 mod communities;
+mod contact;
 mod devices;
 mod external;
 #[cfg(test)]
@@ -18,6 +19,7 @@ mod limits;
 mod media;
 mod notify;
 mod outbox;
+mod polls;
 mod prefs;
 mod privacy;
 mod profile;

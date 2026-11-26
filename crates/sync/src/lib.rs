@@ -15,8 +15,12 @@ use ponte_core_domain::chat::{
 use serde::{Deserialize, Serialize};
 
 mod calls;
+mod gallery;
+mod polls;
+pub use polls::{PollKey, PollOptionView, PollView, PollVoterView, poll_secret, poll_view};
 mod settings;
 mod stickers;
+pub use gallery::{CommonGroup, GalleryItem, GalleryKind, common_groups, gallery};
 mod storage;
 pub use calls::{CallView, list_calls};
 pub use settings::{account_setting, set_account_setting};
@@ -85,6 +89,22 @@ fn mute_value(m: Mute) -> i64 {
 pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
     match f {
         SyncFact::Call(r) => calls::apply_call(c, r)?,
+        SyncFact::Poll {
+            chat,
+            id,
+            creator,
+            question,
+            options,
+            selectable,
+            secret,
+        } => polls::apply_poll(c, chat, id, creator, question, options, *selectable, secret)?,
+        SyncFact::PollVote {
+            chat,
+            poll_id,
+            voter,
+            options,
+            at_ms,
+        } => polls::apply_vote(c, chat, poll_id, voter, options, *at_ms)?,
         SyncFact::Channel(ch) => channels::apply_channel(c, ch)?,
         SyncFact::ChannelLeft { chat, at_ms } => channels::apply_left(c, chat, *at_ms)?,
         SyncFact::ChannelPost {

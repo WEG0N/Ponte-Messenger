@@ -149,5 +149,13 @@
  "Windows Hello indisponível": "Windows Hello unavailable",
  "áudio em formato inesperado: {0}": "audio in an unexpected format: {0}",
  "áudio grande demais para transcrever": "audio too large to transcribe",
- "áudio longo demais para transcrever (máximo de 15 minutos)": "audio too long to transcribe (maximum 15 minutes)"
+ "áudio longo demais para transcrever (máximo de 15 minutos)": "audio too long to transcribe (maximum 15 minutes)",
+ "a enquete precisa de 2 a 12 opções": "a poll needs 2 to 12 options",
+ "conversa inválida": "invalid chat",
+ "enquete não encontrada": "poll not found",
+ "enquete sem criador": "poll has no creator",
+ "opção da enquete inválida": "invalid poll option",
+ "opção da enquete longa demais": "poll option is too long",
+ "opções da enquete repetidas": "poll options are repeated",
+ "pergunta da enquete inválida": "invalid poll question"
 }

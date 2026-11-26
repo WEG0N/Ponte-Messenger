@@ -72,6 +72,61 @@ pub(crate) fn classify(msg: &wa::Message) -> Option<(MessageKind, Option<String>
     Some(r)
 }
 
+/// Enquete (C17): pergunta, opções, quantas se pode marcar e o segredo que decifra os votos (vem em
+/// `message_context_info`). `creator` = quem criou ("me" para esta conta).
+pub(crate) fn poll_fact(
+    msg: &wa::Message,
+    chat: &str,
+    id: &str,
+    creator: &str,
+) -> Option<SyncFact> {
+    let b = msg.get_base_message();
+    let p = b
+        .poll_creation_message
+        .as_option()
+        .or(b.poll_creation_message_v3.as_option())?;
+    let options: Vec<String> = p
+        .options
+        .iter()
+        .filter_map(|o| o.option_name.clone())
+        .filter(|o| !o.trim().is_empty())
+        .collect();
+    if options.is_empty() {
+        return None;
+    }
+    let secret = msg
+        .message_context_info
+        .as_option()
+        .and_then(|c| c.message_secret.clone())
+        .or_else(|| {
+            b.message_context_info
+                .as_option()
+                .and_then(|c| c.message_secret.clone())
+        })
+        .unwrap_or_default();
+    Some(SyncFact::Poll {
+        chat: chat.to_owned(),
+        id: id.to_owned(),
+        creator: creator.to_owned(),
+        question: p.name.clone().unwrap_or_default(),
+        options,
+        selectable: p.selectable_options_count.unwrap_or(1),
+        secret,
+    })
+}
+
+/// Opções escolhidas num voto decifrado: os hashes (SHA-256 do nome) que batem com as opções da enquete.
+pub(crate) fn chosen_options(options: &[String], hashes: &[Vec<u8>]) -> Vec<String> {
+    options
+        .iter()
+        .filter(|o| {
+            let h = wacore::poll::compute_option_hash(o);
+            hashes.iter().any(|x| x.as_slice() == h.as_slice())
+        })
+        .cloned()
+        .collect()
+}
+
 /// Mensagem ao vivo (via gancho de durabilidade) → fatos: a mensagem e o nome do autor.
 pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> {
     let info = &m.info;
@@ -118,6 +173,14 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         });
     }
     if is_status && let Some(f) = status_style(&m.message, &info.id) {
+        out.push(f);
+    }
+    let creator = if info.source.is_from_me {
+        "me".to_owned()
+    } else {
+        sender.clone()
+    };
+    if let Some(f) = poll_fact(&m.message, &chat, &info.id, &creator) {
         out.push(f);
     }
     if let Some(media) = media {
@@ -649,6 +712,16 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                         status: st,
                     });
                 }
+                if let Some(f) = hm.message.as_option().and_then(|w| {
+                    let creator = if m.from_me {
+                        "me".to_owned()
+                    } else {
+                        m.sender.clone().unwrap_or_else(|| m.chat.clone())
+                    };
+                    poll_fact(w.message.as_option()?, &m.chat, &m.id, &creator)
+                }) {
+                    out.push(f);
+                }
                 if let Some(media) = hm
                     .message
                     .as_option()
@@ -945,6 +1018,12 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
             SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
             SyncFact::Call(r) => sub(&mut r.peer),
+            // O criador fica como veio: é a identidade que entra na cifra dos votos.
+            SyncFact::Poll { chat, .. } => sub(chat),
+            SyncFact::PollVote { chat, voter, .. } => {
+                sub(chat);
+                sub(voter);
+            }
             SyncFact::Group(g) => {
                 if let Some(cr) = g.creator.as_mut() {
                     sub(cr);
@@ -1012,6 +1091,11 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
         SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
         SyncFact::Call(r) => visit(&r.peer),
+        SyncFact::Poll { chat, .. } => visit(chat),
+        SyncFact::PollVote { chat, voter, .. } => {
+            visit(chat);
+            visit(voter);
+        }
         SyncFact::Group(g) => {
             if let Some(cr) = &g.creator {
                 visit(cr);
