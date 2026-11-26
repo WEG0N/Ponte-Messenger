@@ -353,8 +353,35 @@ pub mod synthetic {
     }
 }
 
+/// Vídeo da chamada simulada: o "outro lado" devolve o vídeo da câmera (espelho), até a chamada acabar.
+fn sim_video(v: ponte_wa_adapter::VideoIo, calls: SimCalls, id: String) {
+    tokio::spawn(async move {
+        loop {
+            if !calls
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .contains_key(&id)
+            {
+                break;
+            }
+            match tokio::time::timeout(Duration::from_millis(200), v.source.recv()).await {
+                Ok(Ok(au)) => {
+                    let _ = v.sink.try_send(au);
+                }
+                Ok(Err(_)) => break,
+                Err(_) => {}
+            }
+        }
+    });
+}
+
 /// Áudio da chamada simulada: consome o microfone e manda silêncio para o alto-falante até a chamada acabar.
-fn sim_audio(io: ponte_wa_adapter::CallIo, calls: SimCalls, id: String) {
+fn sim_audio(
+    mic: async_channel::Receiver<Vec<i16>>,
+    speaker: async_channel::Sender<Vec<i16>>,
+    calls: SimCalls,
+    id: String,
+) {
     tokio::spawn(async move {
         loop {
             let live = calls
@@ -364,9 +391,9 @@ fn sim_audio(io: ponte_wa_adapter::CallIo, calls: SimCalls, id: String) {
             if !live {
                 break;
             }
-            match tokio::time::timeout(Duration::from_millis(120), io.mic.recv()).await {
+            match tokio::time::timeout(Duration::from_millis(120), mic.recv()).await {
                 Ok(Ok(_frame)) => {
-                    let _ = io.speaker.try_send(vec![0i16; 960]);
+                    let _ = speaker.try_send(vec![0i16; 960]);
                 }
                 Ok(Err(_)) => break,
                 Err(_) => {}
@@ -605,7 +632,7 @@ impl WaEngine for SimulatedEngine {
                                 call_id: id,
                                 from: j,
                                 video: false,
-                                group: false,
+                                group: None,
                             });
                         }
                     }
@@ -1507,7 +1534,57 @@ impl WaEngine for SimulatedEngine {
                 }
             }
         });
-        sim_audio(io, self.calls.clone(), id.clone());
+        if let Some(v) = io.video {
+            sim_video(v, self.calls.clone(), id.clone());
+        }
+        sim_audio(io.mic, io.speaker, self.calls.clone(), id.clone());
+        Ok(id)
+    }
+
+    /// Simulado: três participantes fictícios entram na chamada em grupo.
+    async fn place_group_call(
+        &self,
+        group: &str,
+        io: ponte_wa_adapter::CallIo,
+    ) -> Result<String, EngineError> {
+        use ponte_core_domain::call::{CallOutcome, CallPhase};
+        if !group.ends_with("@g.us") {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()?;
+        let id = format!("SIMGRP{}", self.ids.fetch_add(1, Ordering::Relaxed));
+        let c = SimCall {
+            peer: group.to_owned(),
+            from_me: true,
+            started_ms: now_ms(),
+            answered_ms: Some(now_ms()),
+            ringing: false,
+        };
+        self.calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.clone(), c.clone());
+        self.apply_now(vec![call_record(&id, &c, CallOutcome::Answered)])
+            .await?;
+        let _ = self.tx.send(DomainEvent::CallState {
+            call_id: id.clone(),
+            phase: CallPhase::Live,
+        });
+        let people: Vec<(ponte_core_domain::Jid, String)> = self
+            .others(group)
+            .into_iter()
+            .take(3)
+            .filter_map(|j| {
+                ponte_core_domain::Jid::parse(&j)
+                    .ok()
+                    .map(|j| (j, "connected".to_owned()))
+            })
+            .collect();
+        let _ = self.tx.send(DomainEvent::CallParticipants {
+            call_id: id.clone(),
+            participants: people,
+        });
+        sim_audio(io.mic, io.speaker, self.calls.clone(), id.clone());
         Ok(id)
     }
 
@@ -1533,7 +1610,10 @@ impl WaEngine for SimulatedEngine {
         });
         self.apply_now(vec![call_record(call_id, &c, CallOutcome::Answered)])
             .await?;
-        sim_audio(io, self.calls.clone(), call_id.to_owned());
+        if let Some(v) = io.video {
+            sim_video(v, self.calls.clone(), call_id.to_owned());
+        }
+        sim_audio(io.mic, io.speaker, self.calls.clone(), call_id.to_owned());
         Ok(())
     }
 
@@ -1583,6 +1663,45 @@ impl WaEngine for SimulatedEngine {
         };
         self.apply_now(vec![call_record(call_id, &c, outcome)])
             .await
+    }
+
+    /// Simulado: o vídeo da câmera é consumido e o "outro lado" devolve o mesmo vídeo (como um espelho).
+    async fn set_call_video(
+        &self,
+        call_id: &str,
+        video: Option<ponte_wa_adapter::VideoIo>,
+    ) -> Result<(), EngineError> {
+        if !self
+            .calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(call_id)
+        {
+            return Err(EngineError::Rejected("nenhuma chamada em andamento".into()));
+        }
+        let on = video.is_some();
+        if let Some(v) = video {
+            sim_video(v, self.calls.clone(), call_id.to_owned());
+        }
+        let _ = self.tx.send(DomainEvent::CallVideo {
+            call_id: call_id.to_owned(),
+            peer_video: on,
+            upgrade_request: false,
+        });
+        Ok(())
+    }
+
+    async fn request_peer_keyframe(&self, call_id: &str) -> Result<(), EngineError> {
+        if self
+            .calls
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(call_id)
+        {
+            Ok(())
+        } else {
+            Err(EngineError::Rejected("nenhuma chamada em andamento".into()))
+        }
     }
 
     async fn mute_call(&self, call_id: &str, _muted: bool) -> Result<(), EngineError> {
@@ -1922,7 +2041,11 @@ mod tests {
         let io = || {
             let (_mtx, mic) = async_channel::bounded::<Vec<i16>>(4);
             let (speaker, _srx) = async_channel::bounded::<Vec<i16>>(4);
-            ponte_wa_adapter::CallIo { mic, speaker }
+            ponte_wa_adapter::CallIo {
+                mic,
+                speaker,
+                video: None,
+            }
         };
         // Atender e desligar: histórico com "atendida".
         e.accept_call(&call_id, io()).await.unwrap();
@@ -1975,6 +2098,135 @@ mod tests {
         };
         assert_eq!(last(&call_id), Some(CallOutcome::Answered));
         assert_eq!(last(&out), Some(CallOutcome::Answered));
+        e.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn video_and_group_calls() {
+        use ponte_core_domain::call::CallPhase;
+        let sink = Arc::new(MemSink(Mutex::new(vec![])));
+        let e = SimulatedEngine::new(scripts::linked()).with_sink(sink);
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        })
+        .await
+        .expect("conectado");
+        let audio = || {
+            let (_mtx, mic) = async_channel::bounded::<Vec<i16>>(4);
+            let (speaker, _srx) = async_channel::bounded::<Vec<i16>>(4);
+            (mic, speaker)
+        };
+        let (mic, speaker) = audio();
+        let id = e
+            .place_call(
+                "5500900000003@s.whatsapp.net",
+                ponte_wa_adapter::CallIo {
+                    mic,
+                    speaker,
+                    video: None,
+                },
+            )
+            .await
+            .unwrap();
+        let (src_tx, source) = async_channel::bounded::<Vec<u8>>(4);
+        let (sink, sink_rx) = async_channel::bounded::<Vec<u8>>(4);
+        let vio = |source, sink| ponte_wa_adapter::VideoIo {
+            source,
+            sink,
+            keyframe_needed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        // Câmera ligada no meio da chamada: o outro lado passa a ter vídeo e o simulado devolve os quadros.
+        assert!(
+            e.set_call_video("nao-existe", Some(vio(source.clone(), sink.clone())))
+                .await
+                .is_err()
+        );
+        e.set_call_video(&id, Some(vio(source, sink)))
+            .await
+            .unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallVideo { .. })
+        })
+        .await;
+        assert!(matches!(
+            ev,
+            Some(DomainEvent::CallVideo {
+                peer_video: true,
+                ..
+            })
+        ));
+        let au = vec![0, 0, 0, 1, 0x65, 1, 2, 3];
+        src_tx.send(au.clone()).await.unwrap();
+        let back = tokio::time::timeout(Duration::from_secs(2), sink_rx.recv()).await;
+        assert_eq!(back.unwrap().unwrap(), au);
+        e.request_peer_keyframe(&id).await.unwrap();
+        e.set_call_video(&id, None).await.unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallVideo { .. })
+        })
+        .await;
+        assert!(matches!(
+            ev,
+            Some(DomainEvent::CallVideo {
+                peer_video: false,
+                ..
+            })
+        ));
+        e.end_call(&id).await.unwrap();
+        assert!(e.request_peer_keyframe(&id).await.is_err(), "acabou");
+
+        // Em grupo: só para grupos; entra direto e lista quem está na chamada.
+        let (mic, speaker) = audio();
+        let bad = ponte_wa_adapter::CallIo {
+            mic,
+            speaker,
+            video: None,
+        };
+        assert!(
+            e.place_group_call("5500900000003@s.whatsapp.net", bad)
+                .await
+                .is_err()
+        );
+        let (mic, speaker) = audio();
+        let g = e
+            .place_group_call(
+                "120363000000000024@g.us",
+                ponte_wa_adapter::CallIo {
+                    mic,
+                    speaker,
+                    video: None,
+                },
+            )
+            .await
+            .unwrap();
+        let ev = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(ev, DomainEvent::CallParticipants { .. })
+        })
+        .await;
+        let Some(DomainEvent::CallParticipants {
+            call_id,
+            participants,
+        }) = ev
+        else {
+            panic!("participantes");
+        };
+        assert_eq!(call_id, g);
+        assert!(!participants.is_empty() && participants.len() <= 3);
+        assert!(participants.iter().all(|(_, s)| s == "connected"));
+        e.end_call(&g).await.unwrap();
+        let ended = wait_for(&e, &mut rx, Duration::from_secs(2), |ev| {
+            matches!(
+                ev,
+                DomainEvent::CallState {
+                    phase: CallPhase::Ended { .. },
+                    ..
+                }
+            )
+        })
+        .await;
+        assert!(ended.is_some());
         e.stop().await.unwrap();
     }
 

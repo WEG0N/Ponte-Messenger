@@ -143,16 +143,23 @@ export const commands = {
 	listChannels: (refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ChannelView_Serialize[]>("list_channels", { refresh }, options),
 	/**  Chamada atual (para a interface ao abrir). */
 	currentCall: (options?: InvokeOptions) => __TAURI_INVOKE<ActiveCall_Serialize | null>("current_call", undefined, options),
-	/**  Ligar para uma pessoa (J02). */
-	startCall: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_call", { jid }, options),
-	/**  Atender a chamada que está tocando (J01). */
-	acceptCall: (callId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("accept_call", { callId }, options),
+	/**  Ligar para uma pessoa (J02); `video` liga com a câmera (J03). */
+	startCall: (jid: string, video: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_call", { jid, video }, options),
+	/**  Atender a chamada que está tocando (J01); `video`: atender uma chamada de vídeo com a câmera ligada. */
+	acceptCall: (callId: string, video: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("accept_call", { callId, video }, options),
 	/**  Recusar a chamada que está tocando (J01). */
 	rejectCall: (callId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reject_call", { callId }, options),
 	/**  Desligar (ou cancelar a chamada feita que ainda toca). */
 	endCall: (callId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("end_call", { callId }, options),
 	/**  Mudo (J05). */
 	muteCall: (muted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mute_call", { muted }, options),
+	/**  Liga ou desliga a câmera durante a chamada (J03). Ligar também aceita o pedido de vídeo do outro lado. */
+	setCamera: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_camera", { on }, options),
+	/**  Chamada de voz em grupo (J04): toca para os participantes atuais do grupo. */
+	startGroupCall: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("start_group_call", { jid }, options),
+	callDevices: (options?: InvokeOptions) => __TAURI_INVOKE<CallDevices_Serialize>("call_devices", undefined, options),
+	/**  Vale a partir da próxima chamada (ou da próxima vez que a câmera for ligada). */
+	setCallDevices: (prefs: DevicePrefs_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_devices", { prefs }, options),
 	/**  Histórico de chamadas (J08). */
 	listCalls: (options?: InvokeOptions) => __TAURI_INVOKE<CallView_Serialize[]>("list_calls", undefined, options),
 	/**  Comunidades de que esta conta participa (G01). */
@@ -228,6 +235,16 @@ export type ActiveCall_Deserialize = {
 	live_since?: number | null,
 	/**  Atraso de eco medido (ms), para diagnóstico. */
 	echo_delay_ms: number,
+	/**  A câmera desta conta está ligada. */
+	camera_on: boolean,
+	/**  O outro lado está mandando vídeo. */
+	peer_video: boolean,
+	/**  O outro lado pediu para ligar o vídeo (numa chamada de voz). */
+	peer_wants_video: boolean,
+	/**  Chamada em grupo: o grupo (J04). */
+	group?: string | null,
+	/**  Quem está na chamada em grupo. */
+	participants: CallParticipant[],
 };
 
 /**  Chamada em andamento (ou tocando), para a interface. */
@@ -243,6 +260,16 @@ export type ActiveCall_Serialize = {
 	live_since: number | null,
 	/**  Atraso de eco medido (ms), para diagnóstico. */
 	echo_delay_ms: number,
+	/**  A câmera desta conta está ligada. */
+	camera_on: boolean,
+	/**  O outro lado está mandando vídeo. */
+	peer_video: boolean,
+	/**  O outro lado pediu para ligar o vídeo (numa chamada de voz). */
+	peer_wants_video: boolean,
+	/**  Chamada em grupo: o grupo (J04). */
+	group: string | null,
+	/**  Quem está na chamada em grupo. */
+	participants: CallParticipant[],
 };
 
 /**  O que alguém está fazendo numa conversa agora (C14). Não é gravado: só avisa a interface. */
@@ -290,6 +317,25 @@ export type Appearance = {
 	theme: ThemeMode,
 };
 
+/**  O que há neste computador e o que está escolhido. */
+export type CallDevices = CallDevices_Serialize | CallDevices_Deserialize;
+
+/**  O que há neste computador e o que está escolhido. */
+export type CallDevices_Deserialize = {
+	mics: DeviceOption[],
+	speakers: DeviceOption[],
+	cameras: DeviceOption[],
+	chosen: DevicePrefs_Deserialize,
+};
+
+/**  O que há neste computador e o que está escolhido. */
+export type CallDevices_Serialize = {
+	mics: DeviceOption[],
+	speakers: DeviceOption[],
+	cameras: DeviceOption[],
+	chosen: DevicePrefs_Serialize,
+};
+
 /**  Por que a chamada terminou. */
 export type CallEndReason = 
 /**  Alguém desligou depois de atender. */
@@ -315,6 +361,14 @@ export type CallOutcome =
 "no_answer" | 
 /**  Não completou (rede, áudio). */
 "failed";
+
+/**  Participante de uma chamada em grupo. */
+export type CallParticipant = {
+	jid: string,
+	name: string,
+	/**  "connected", "ringing"… (como o servidor informa). */
+	state: string,
+};
 
 /**  Em que pé está uma chamada. */
 export type CallPhase = 
@@ -647,6 +701,28 @@ export type CreatedGroup_Deserialize = {
 export type CreatedGroup_Serialize = {
 	chat: ChatSummary_Serialize,
 	refused: RefusedMember[],
+};
+
+export type DeviceOption = {
+	id: string,
+	name: string,
+};
+
+/**  Os dispositivos escolhidos; `None` = o padrão do Windows (ou a primeira câmera). */
+export type DevicePrefs = DevicePrefs_Serialize | DevicePrefs_Deserialize;
+
+/**  Os dispositivos escolhidos; `None` = o padrão do Windows (ou a primeira câmera). */
+export type DevicePrefs_Deserialize = {
+	mic?: string | null,
+	speaker?: string | null,
+	camera?: string | null,
+};
+
+/**  Os dispositivos escolhidos; `None` = o padrão do Windows (ou a primeira câmera). */
+export type DevicePrefs_Serialize = {
+	mic: string | null,
+	speaker: string | null,
+	camera: string | null,
 };
 
 export type EngineKind = 

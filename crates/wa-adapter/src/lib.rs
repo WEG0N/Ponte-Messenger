@@ -223,6 +223,8 @@ pub trait WaEngine: Send + Sync + 'static {
     /// Ligar (J02, voz 1:1): começa a tocar do outro lado. Devolve o id da chamada; o andamento chega por
     /// `DomainEvent::CallState`.
     async fn place_call(&self, peer: &str, io: CallIo) -> Result<String, EngineError>;
+    /// Chamada de voz em grupo (J04) para os participantes atuais do grupo. Devolve o id da chamada.
+    async fn place_group_call(&self, group: &str, io: CallIo) -> Result<String, EngineError>;
     /// Atender uma chamada recebida (J01).
     async fn accept_call(&self, call_id: &str, io: CallIo) -> Result<(), EngineError>;
     /// Recusar uma chamada recebida (J01).
@@ -231,12 +233,31 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn end_call(&self, call_id: &str) -> Result<(), EngineError>;
     /// Mudo (J05): o outro lado é avisado.
     async fn mute_call(&self, call_id: &str, muted: bool) -> Result<(), EngineError>;
+    /// Liga (com a câmera dada) ou desliga o vídeo durante a chamada (J03). Se o outro lado pediu vídeo, ligar
+    /// aceita o pedido.
+    async fn set_call_video(
+        &self,
+        call_id: &str,
+        video: Option<VideoIo>,
+    ) -> Result<(), EngineError>;
+    /// O vídeo recebido quebrou (perda de pacotes): pede um quadro-chave ao outro lado.
+    async fn request_peer_keyframe(&self, call_id: &str) -> Result<(), EngineError>;
+}
+
+/// Vídeo de uma chamada: unidades H.264 Annex-B da câmera e para a tela; `keyframe_needed` vira verdadeiro quando
+/// o outro lado precisa de um quadro-chave.
+pub struct VideoIo {
+    pub source: whatsapp_rust::async_channel::Receiver<Vec<u8>>,
+    pub sink: whatsapp_rust::async_channel::Sender<Vec<u8>>,
+    pub keyframe_needed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Áudio de uma chamada: quadros de 60 ms (960 amostras PCM mono a 16 kHz) do microfone e para o alto-falante.
 pub struct CallIo {
     pub mic: whatsapp_rust::async_channel::Receiver<Vec<i16>>,
     pub speaker: whatsapp_rust::async_channel::Sender<Vec<i16>>,
+    /// Chamada de vídeo (J03).
+    pub video: Option<VideoIo>,
 }
 
 /// Comunidade de que esta conta participa.

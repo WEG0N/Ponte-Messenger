@@ -29,6 +29,7 @@ ponte-telemetry.workspace = true
 ponte-security.workspace = true
 ponte-transcribe.workspace = true
 ponte-audio.workspace = true
+ponte-video.workspace = true
 ponte-store.workspace = true
 ponte-wa-adapter.workspace = true
 ponte-wa-engine-sim.workspace = true

@@ -58,6 +58,43 @@ struct Queues {
     played: VecDeque<f32>,
 }
 
+/// Um microfone ou alto-falante do Windows (J05).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioDevice {
+    /// Identificador estável do dispositivo (o que se guarda na preferência).
+    pub id: String,
+    /// Nome para mostrar.
+    pub name: String,
+}
+
+/// Microfones e alto-falantes disponíveis, nesta ordem.
+pub fn devices() -> (Vec<AudioDevice>, Vec<AudioDevice>) {
+    let host = cpal::default_host();
+    (
+        describe(host.input_devices()),
+        describe(host.output_devices()),
+    )
+}
+
+fn describe(it: Result<impl Iterator<Item = cpal::Device>, cpal::Error>) -> Vec<AudioDevice> {
+    it.into_iter()
+        .flatten()
+        .filter_map(|d| {
+            Some(AudioDevice {
+                id: d.id().ok()?.to_string(),
+                name: d.description().ok()?.name().to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Dispositivos preferidos para a chamada; `None` (ou um que não existe mais) usa o padrão do Windows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeviceChoice {
+    pub input: Option<String>,
+    pub output: Option<String>,
+}
+
 /// Áudio de uma chamada em andamento.
 pub struct CallAudio {
     /// Quadros do microfone (960 amostras, 16 kHz) para a biblioteca.
@@ -74,6 +111,12 @@ pub struct CallAudio {
 impl CallAudio {
     /// Abre o microfone e o alto-falante padrão do Windows e começa a processar.
     pub fn start() -> Result<Self, AudioError> {
+        Self::start_with(&DeviceChoice::default())
+    }
+
+    /// Como [`CallAudio::start`], com os dispositivos escolhidos (J05).
+    pub fn start_with(choice: &DeviceChoice) -> Result<Self, AudioError> {
+        let choice = choice.clone();
         let (mic_tx, mic_rx) = async_channel::bounded::<Vec<i16>>(4);
         let (spk_tx, spk_rx) = async_channel::bounded::<Vec<i16>>(8);
         let muted = Arc::new(AtomicBool::new(false));
@@ -83,7 +126,7 @@ impl CallAudio {
         let (m2, s2, d2) = (muted.clone(), stop.clone(), delay_ms.clone());
         let thread = std::thread::Builder::new()
             .name("ponte-audio".into())
-            .spawn(move || run(mic_tx, spk_rx, m2, s2, d2, ready_tx))
+            .spawn(move || run(mic_tx, spk_rx, m2, s2, d2, ready_tx, choice))
             .map_err(|e| AudioError::Device(e.to_string()))?;
         match ready_rx.recv_timeout(Duration::from_secs(5)) {
             Ok(Ok(())) => Ok(Self {
@@ -140,9 +183,10 @@ fn run(
     stop: Arc<AtomicBool>,
     delay_ms: Arc<std::sync::atomic::AtomicU32>,
     ready: std::sync::mpsc::Sender<Result<(), AudioError>>,
+    choice: DeviceChoice,
 ) {
     let q = Arc::new(Mutex::new(Queues::default()));
-    let streams = match open_streams(&q) {
+    let streams = match open_streams(&q, &choice) {
         Ok(s) => s,
         Err(e) => {
             let _ = ready.send(Err(e));
@@ -228,11 +272,27 @@ fn run(
     drop(streams);
 }
 
-/// Abre os fluxos do microfone e do alto-falante padrão.
-fn open_streams(q: &Arc<Mutex<Queues>>) -> Result<(cpal::Stream, cpal::Stream), AudioError> {
+/// O dispositivo com este id, se ainda existe.
+fn find(
+    it: Result<impl Iterator<Item = cpal::Device>, cpal::Error>,
+    id: Option<&str>,
+) -> Option<cpal::Device> {
+    let id = id?;
+    it.ok()?.find(|d| d.id().is_ok_and(|i| i.to_string() == id))
+}
+
+/// Abre os fluxos do microfone e do alto-falante escolhidos (ou os padrão).
+fn open_streams(
+    q: &Arc<Mutex<Queues>>,
+    choice: &DeviceChoice,
+) -> Result<(cpal::Stream, cpal::Stream), AudioError> {
     let host = cpal::default_host();
-    let input = host.default_input_device().ok_or(AudioError::NoInput)?;
-    let output = host.default_output_device().ok_or(AudioError::NoOutput)?;
+    let input = find(host.input_devices(), choice.input.as_deref())
+        .or_else(|| host.default_input_device())
+        .ok_or(AudioError::NoInput)?;
+    let output = find(host.output_devices(), choice.output.as_deref())
+        .or_else(|| host.default_output_device())
+        .ok_or(AudioError::NoOutput)?;
     let dev = |e: &dyn std::fmt::Display| AudioError::Device(e.to_string());
 
     let in_cfg = input.default_input_config().map_err(|e| dev(&e))?;
@@ -316,4 +376,32 @@ fn raise_priority() {
     let mut task = 0u32;
     // SAFETY: chamada documentada; o identificador devolvido é liberado quando a thread termina.
     let _ = unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task) };
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+
+    /// Lista os dispositivos sem abrir nenhum; ids únicos e nomes não vazios. Uma escolha que não existe
+    /// mais cai no padrão (aqui, sem abrir: só a busca).
+    #[test]
+    fn lists_devices_and_ignores_unknown_choice() {
+        let (inputs, outputs) = devices();
+        for list in [&inputs, &outputs] {
+            let mut ids: Vec<_> = list.iter().map(|d| &d.id).collect();
+            ids.sort();
+            ids.dedup();
+            assert_eq!(ids.len(), list.len());
+            assert!(
+                list.iter()
+                    .all(|d| !d.name.trim().is_empty() && !d.id.is_empty())
+            );
+        }
+        let host = cpal::default_host();
+        assert!(find(host.input_devices(), Some("nao-existe")).is_none());
+        assert!(find(host.input_devices(), None).is_none());
+        if let Some(d) = inputs.first() {
+            assert!(find(host.input_devices(), Some(&d.id)).is_some());
+        }
+    }
 }

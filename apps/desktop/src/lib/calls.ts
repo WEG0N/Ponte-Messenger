@@ -1,5 +1,5 @@
 // Chamadas (Fase 10): textos de estado, resultado e duração. Sem IO (testado em calls.test.ts).
-import type { ActiveCall, CallEndReason, CallView } from "./ipc/bindings";
+import type { ActiveCall, CallEndReason, CallParticipant, CallView } from "./ipc/bindings";
 
 const END: Record<CallEndReason, string> = {
   hangup: "Chamada encerrada",
@@ -22,13 +22,28 @@ export function formatDuration(secs: number): string {
 export function phaseLabel(c: ActiveCall, now: number): string {
   switch (c.phase.kind) {
     case "ringing":
-      return c.from_me ? "Chamando…" : c.video ? "Chamada de vídeo recebida" : "Chamada de voz recebida";
+      if (c.from_me) return "Chamando…";
+      if (c.group) return "Chamada de voz em grupo recebida";
+      return c.video ? "Chamada de vídeo recebida" : "Chamada de voz recebida";
     case "connecting":
       return "Conectando…";
     case "live":
       return c.live_since != null ? formatDuration((now - c.live_since) / 1000) : "Em chamada";
     case "ended":
       return END[c.phase.reason];
+  }
+}
+
+/** Estado de um participante da chamada em grupo (como o servidor informa). */
+export function participantLabel(p: CallParticipant): string {
+  switch (p.state) {
+    case "connected":
+      return "na chamada";
+    case "ringing":
+    case "":
+      return "tocando";
+    default:
+      return "saiu";
   }
 }
 

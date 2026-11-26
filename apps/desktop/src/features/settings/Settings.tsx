@@ -1,6 +1,6 @@
 // Configurações: aparência (paleta e tema) e conta (conexão, banco local, desconectar).
 import { useEffect, useState } from "react";
-import { commands, events, type AppStatus, type Appearance, type TranscriptionState } from "../../lib/ipc/bindings";
+import { commands, events, type AppStatus, type Appearance, type CallDevices, type DevicePrefs, type TranscriptionState } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { connectionLabel } from "../../lib/status";
 import { PALETTES } from "../../lib/theme";
@@ -68,6 +68,58 @@ function TranscriptionSettings() {
       {!st.supported && <p className="m-0 text-xs text-muted">Este processador não tem as instruções (AVX2) necessárias para transcrever.</p>}
       {(error ?? st.error) && <p className="m-0 text-xs text-danger">{error ?? st.error}</p>}
       {st.installed && <p className="m-0 text-xs text-muted">Pronto: use "Transcrever" nas mensagens de voz.</p>}
+    </div>
+  );
+}
+
+/** Dispositivos das chamadas (J05): valem a partir da próxima chamada. */
+function DeviceSettings() {
+  const [d, setD] = useState<CallDevices | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => void commands.callDevices().then(setD).catch((e: unknown) => setError(String(e)));
+  useEffect(load, []);
+  if (!d) return error ? <p className="m-0 text-xs text-danger">{error}</p> : null;
+  const save = (prefs: DevicePrefs) => {
+    setD({ ...d, chosen: prefs });
+    void commands.setCallDevices(prefs).catch((e: unknown) => setError(String(e)));
+  };
+  const rows: { key: keyof DevicePrefs; label: string; list: CallDevices["mics"]; none: string }[] = [
+    { key: "mic", label: "Microfone", list: d.mics, none: "Nenhum microfone encontrado" },
+    { key: "speaker", label: "Alto-falante", list: d.speakers, none: "Nenhum alto-falante encontrado" },
+    { key: "camera", label: "Câmera", list: d.cameras, none: "Nenhuma câmera encontrada" },
+  ];
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
+      {rows.map((r) => {
+        const value = d.chosen[r.key] ?? "";
+        const missing = value !== "" && !r.list.some((o) => o.id === value);
+        return (
+          <label key={r.key} className="flex items-center justify-between gap-3">
+            <span className="shrink-0 font-medium">{r.label}</span>
+            <select
+              className="min-w-0 max-w-[60%] flex-1 truncate rounded-lg bg-surface px-2 py-1.5 text-text"
+              value={value}
+              disabled={r.list.length === 0}
+              onChange={(e) => save({ ...d.chosen, [r.key]: e.target.value || null })}
+            >
+              <option value="">{r.list.length === 0 ? r.none : r.key === "camera" ? "Primeira disponível" : "Padrão do Windows"}</option>
+              {missing && <option value={value}>Desconectado (usa o padrão)</option>}
+              {r.list.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        );
+      })}
+      <div className="flex items-center justify-between gap-2">
+        <p className="m-0 text-xs text-muted">Vale a partir da próxima chamada.</p>
+        <button type="button" className="text-xs text-muted hover:text-text" onClick={load}>
+          Atualizar lista
+        </button>
+      </div>
+      {error && <p className="m-0 text-xs text-danger">{error}</p>}
     </div>
   );
 }
@@ -149,6 +201,10 @@ export function Settings({
         <Section title="Aparência">
           <AppearancePicker value={appearance} onChange={(a) => void set(a)} />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
+        </Section>
+
+        <Section title="Chamadas">
+          <DeviceSettings />
         </Section>
 
         <Section title="Mensagens de voz">

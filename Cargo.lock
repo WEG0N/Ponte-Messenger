@@ -3968,6 +3968,7 @@ dependencies = [
  "ponte-sync",
  "ponte-telemetry",
  "ponte-transcribe",
+ "ponte-video",
  "ponte-wa-adapter",
  "ponte-wa-engine-sim",
  "qrcode",
@@ -4053,6 +4054,16 @@ dependencies = [
  "thiserror 2.0.21",
  "ureq",
  "whisper-rs",
+]
+
+[[package]]
+name = "ponte-video"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows",
 ]
 
 [[package]]

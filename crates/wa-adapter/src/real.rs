@@ -56,6 +56,30 @@ struct Calls {
     offers: HashMap<String, Box<whatsapp_rust::wacore::types::call::IncomingCall>>,
     live: HashMap<String, Arc<whatsapp_rust::voip::CallHandle>>,
     meta: HashMap<String, CallMeta>,
+    /// Sinal de "precisa de quadro-chave" da câmera de cada chamada com vídeo.
+    keyframe: HashMap<String, Arc<std::sync::atomic::AtomicBool>>,
+    /// Pedido do outro lado para ligar o vídeo (aceitar usa este token).
+    upgrade: HashMap<String, whatsapp_rust::voip::VideoUpgradeToken>,
+}
+
+/// Ponte do vídeo: a biblioteca usa `Sender<VideoFrame>`; o app recebe só os bytes H.264.
+fn video_ports(
+    v: crate::VideoIo,
+) -> (
+    whatsapp_rust::async_channel::Receiver<Vec<u8>>,
+    whatsapp_rust::async_channel::Sender<whatsapp_rust::voip_control::VideoFrame>,
+    Arc<std::sync::atomic::AtomicBool>,
+) {
+    let (tx, rx) =
+        whatsapp_rust::async_channel::bounded::<whatsapp_rust::voip_control::VideoFrame>(4);
+    let sink = v.sink;
+    tokio::spawn(async move {
+        while let Ok(f) = rx.recv().await {
+            // Tela atrasada: descarta (vídeo velho é pior que um quadro a menos).
+            let _ = sink.try_send(f.data);
+        }
+    });
+    (v.source, tx, v.keyframe_needed)
 }
 
 #[derive(Clone)]
@@ -167,7 +191,9 @@ fn on_call_event(
                         call_id: call_id.clone(),
                         from,
                         video: *is_video,
-                        group: group_jid.is_some(),
+                        group: group_jid
+                            .as_ref()
+                            .and_then(|g| DomainJid::parse(&g.to_non_ad_string()).ok()),
                     });
                 }
             }
@@ -246,6 +272,7 @@ fn watch_call(
     calls: CallsState,
     sink: Arc<dyn SyncSink>,
     tx: broadcast::Sender<DomainEvent>,
+    client: Arc<Client>,
 ) {
     use ponte_core_domain::call::{CallEndReason, CallOutcome, CallPhase, outcome_for};
     use whatsapp_rust::voip::CallEvent as E;
@@ -270,6 +297,36 @@ fn watch_call(
                                 record_call(&sink, &tx, &id, &m, CallOutcome::Answered);
                             }
                         }
+                        Ok(E::GroupUpdated(u)) => {
+                            let mut list = vec![];
+                            for p in &u.participants {
+                                let jid = pn_of(&client, &p.jid).await;
+                                if let Ok(j) = DomainJid::parse(&jid) {
+                                    list.push((j, p.state.clone().unwrap_or_default()));
+                                }
+                            }
+                            let _ = tx.send(DomainEvent::CallParticipants {
+                                call_id: id.clone(),
+                                participants: list,
+                            });
+                        }
+                        Ok(E::VideoKeyframeNeeded) => {
+                            if let Some(k) = lock_calls(&calls).keyframe.get(&id) {
+                                k.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+                        }
+                        Ok(E::PeerVideoStateChanged { state, upgrade_token, .. }) => {
+                            use whatsapp_rust::wacore::types::call::VideoState as V;
+                            let upgrade = matches!(state, V::UpgradeRequest | V::UpgradeRequestV2);
+                            if upgrade && let Some(t) = upgrade_token {
+                                lock_calls(&calls).upgrade.insert(id.clone(), t);
+                            }
+                            let _ = tx.send(DomainEvent::CallVideo {
+                                call_id: id.clone(),
+                                peer_video: matches!(state, V::Enabled | V::UpgradeAccept),
+                                upgrade_request: upgrade,
+                            });
+                        }
                         Ok(E::RelayAllocateFailed(_) | E::RelayAllocateTimedOut | E::MediaSetupFailed(_) | E::RelayReconnectTimedOut) => {
                             if let Some(m) = lock_calls(&calls).meta.get_mut(&id) {
                                 m.failed = true;
@@ -290,6 +347,8 @@ fn watch_call(
         let m = {
             let mut c = lock_calls(&calls);
             c.live.remove(&id);
+            c.keyframe.remove(&id);
+            c.upgrade.remove(&id);
             c.meta.remove(&id)
         };
         let Some(m) = m else { return };
@@ -1480,19 +1539,25 @@ impl WaEngine for WhatsAppRustEngine {
             ));
         }
         let client = self.online().await?;
-        let handle = client
-            .voip()
-            .call(&jid)
-            .audio_opus(io.mic, io.speaker)
-            .start()
-            .await
-            .map_err(call_error)?;
+        let video = io.video.is_some();
+        let voip = client.voip();
+        let mut builder = voip.call(&jid).audio_opus(io.mic, io.speaker);
+        let mut keyframe = None;
+        if let Some(v) = io.video {
+            let (src, sink, k) = video_ports(v);
+            builder = builder.video(src, sink);
+            keyframe = Some(k);
+        }
+        let handle = builder.start().await.map_err(call_error)?;
         let id = handle.call_id().to_owned();
         let handle = Arc::new(handle);
+        if let Some(k) = keyframe {
+            lock_calls(&self.calls).keyframe.insert(id.clone(), k);
+        }
         let meta = CallMeta {
             peer: peer.to_owned(),
             from_me: true,
-            video: false,
+            video,
             group: None,
             started_ms: now_ms(),
             answered_ms: None,
@@ -1511,6 +1576,7 @@ impl WaEngine for WhatsAppRustEngine {
             self.calls.clone(),
             self.sink.clone(),
             self.tx.clone(),
+            client.clone(),
         );
         // Ninguém atende em 60 s: desiste, como o app oficial.
         let (calls, h) = (self.calls.clone(), handle);
@@ -1527,6 +1593,50 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(id)
     }
 
+    async fn place_group_call(
+        &self,
+        group: &str,
+        io: crate::CallIo,
+    ) -> Result<String, EngineError> {
+        use ponte_core_domain::call::{CallOutcome, CallPhase};
+        let g = group_jid(group)?;
+        let client = self.online().await?;
+        let voip = client.voip();
+        let handle = voip
+            .group_call_by_id(&g)
+            .audio(io.mic, io.speaker)
+            .start()
+            .await
+            .map_err(call_error)?;
+        let id = handle.call_id().to_owned();
+        let handle = Arc::new(handle);
+        let meta = CallMeta {
+            peer: group.to_owned(),
+            from_me: true,
+            video: false,
+            group: Some(group.to_owned()),
+            started_ms: now_ms(),
+            answered_ms: None,
+            declined: false,
+            failed: false,
+        };
+        {
+            let mut c = lock_calls(&self.calls);
+            c.live.insert(id.clone(), handle.clone());
+            c.meta.insert(id.clone(), meta.clone());
+        }
+        record_call(&self.sink, &self.tx, &id, &meta, CallOutcome::NoAnswer);
+        emit_phase(&self.tx, &id, CallPhase::Ringing);
+        watch_call(
+            handle,
+            self.calls.clone(),
+            self.sink.clone(),
+            self.tx.clone(),
+            client.clone(),
+        );
+        Ok(id)
+    }
+
     async fn accept_call(&self, call_id: &str, io: crate::CallIo) -> Result<(), EngineError> {
         use ponte_core_domain::call::CallPhase;
         let offer = lock_calls(&self.calls)
@@ -1534,14 +1644,37 @@ impl WaEngine for WhatsAppRustEngine {
             .remove(call_id)
             .ok_or_else(|| EngineError::Rejected("essa chamada não está mais tocando".into()))?;
         let client = self.online().await?;
-        let handle = client
-            .voip()
-            .accept(&offer)
-            .audio_opus(io.mic, io.speaker)
-            .start()
-            .await
-            .map_err(call_error)?;
+        let offered_video = matches!(
+            &offer.action,
+            whatsapp_rust::wacore::types::call::CallAction::Offer { is_video: true, .. }
+        );
+        let voip = client.voip();
+        let group = matches!(
+            &offer.action,
+            whatsapp_rust::wacore::types::call::CallAction::Offer {
+                group_jid: Some(_),
+                ..
+            }
+        );
+        // Em grupo a biblioteca só fala MLow; em 1:1, Opus (ADR 0006).
+        let mut builder = if group {
+            voip.accept(&offer).audio(io.mic, io.speaker)
+        } else {
+            voip.accept(&offer).audio_opus(io.mic, io.speaker)
+        };
+        let mut keyframe = None;
+        if let Some(v) = io.video.filter(|_| offered_video) {
+            let (src, sink, k) = video_ports(v);
+            builder = builder.video(src, sink);
+            keyframe = Some(k);
+        }
+        let handle = builder.start().await.map_err(call_error)?;
         let handle = Arc::new(handle);
+        if let Some(k) = keyframe {
+            lock_calls(&self.calls)
+                .keyframe
+                .insert(call_id.to_owned(), k);
+        }
         lock_calls(&self.calls)
             .live
             .insert(call_id.to_owned(), handle.clone());
@@ -1551,6 +1684,7 @@ impl WaEngine for WhatsAppRustEngine {
             self.calls.clone(),
             self.sink.clone(),
             self.tx.clone(),
+            client.clone(),
         );
         Ok(())
     }
@@ -1591,6 +1725,45 @@ impl WaEngine for WhatsAppRustEngine {
             None if ringing => self.reject_call(call_id).await,
             None => Ok(()),
         }
+    }
+
+    async fn set_call_video(
+        &self,
+        call_id: &str,
+        video: Option<crate::VideoIo>,
+    ) -> Result<(), EngineError> {
+        let (h, token) = {
+            let mut c = lock_calls(&self.calls);
+            (c.live.get(call_id).cloned(), c.upgrade.remove(call_id))
+        };
+        let h = h.ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))?;
+        match video {
+            Some(v) => {
+                let (src, sink, k) = video_ports(v);
+                lock_calls(&self.calls)
+                    .keyframe
+                    .insert(call_id.to_owned(), k);
+                match token {
+                    Some(t) => h.accept_video(t, src, sink).await,
+                    None => h.start_video(src, sink).await,
+                }
+                .map_err(call_error)
+            }
+            None => {
+                lock_calls(&self.calls).keyframe.remove(call_id);
+                h.stop_video().await.map_err(call_error)
+            }
+        }
+    }
+
+    async fn request_peer_keyframe(&self, call_id: &str) -> Result<(), EngineError> {
+        let h = lock_calls(&self.calls)
+            .live
+            .get(call_id)
+            .cloned()
+            .ok_or_else(|| EngineError::Rejected("nenhuma chamada em andamento".into()))?;
+        h.request_peer_keyframe(whatsapp_rust::voip::KeyframeUrgency::Coalesced);
+        Ok(())
     }
 
     async fn mute_call(&self, call_id: &str, muted: bool) -> Result<(), EngineError> {

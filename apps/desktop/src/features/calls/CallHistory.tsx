@@ -56,7 +56,7 @@ export function CallHistory({ onOpenChat }: { onOpenChat: (jid: string) => void 
                   aria-label={`Ligar para ${c.name}`}
                   title="Ligar"
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-accent hover:bg-surface"
-                  onClick={() => void commands.startCall(c.peer).catch((e: unknown) => setError(String(e)))}
+                  onClick={() => void commands.startCall(c.peer, c.video).catch((e: unknown) => setError(String(e)))}
                 >
                   <Icon name="phone" size={18} />
                 </button>

@@ -13,9 +13,9 @@ ponte-wa-adapter.workspace = true
 ponte-security.workspace = true
 async-trait.workspace = true
 tokio.workspace = true
+async-channel = "2"
 
 [dev-dependencies]
-async-channel = "2"
 ponte-wa-adapter = { workspace = true, features = ["testing"] }
 
 [lints]

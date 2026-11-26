@@ -135,9 +135,31 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
             aria-label={`Ligar para ${chat.title}`}
             title="Chamada de voz"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
-            onClick={() => void commands.startCall(chat.jid).catch((e: unknown) => setError(String(e)))}
+            onClick={() => void commands.startCall(chat.jid, false).catch((e: unknown) => setError(String(e)))}
           >
             <Icon name="phone" size={20} />
+          </button>
+        )}
+        {isGroup && group?.my_role != null && (
+          <button
+            type="button"
+            aria-label={`Chamada de voz em grupo com ${chat.title}`}
+            title="Chamada de voz em grupo"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => void commands.startGroupCall(chat.jid).catch((e: unknown) => setError(String(e)))}
+          >
+            <Icon name="phone" size={20} />
+          </button>
+        )}
+        {chat.kind === "direct" && chat.jid.endsWith("@s.whatsapp.net") && (
+          <button
+            type="button"
+            aria-label={`Chamada de vídeo com ${chat.title}`}
+            title="Chamada de vídeo"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => void commands.startCall(chat.jid, true).catch((e: unknown) => setError(String(e)))}
+          >
+            <Icon name="video" size={20} />
           </button>
         )}
       </header>

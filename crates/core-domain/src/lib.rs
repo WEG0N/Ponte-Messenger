@@ -127,13 +127,24 @@ pub enum DomainEvent {
         call_id: String,
         from: Jid,
         video: bool,
-        /// Chamada em grupo (atender em grupo vem numa etapa seguinte).
-        group: bool,
+        /// Chamada em grupo: o grupo (J04).
+        group: Option<Jid>,
     },
     /// O estado de uma chamada mudou.
     CallState {
         call_id: String,
         phase: call::CallPhase,
+    },
+    /// Quem está na chamada em grupo (J04): participante e estado ("connected", "ringing"…).
+    CallParticipants {
+        call_id: String,
+        participants: Vec<(Jid, String)>,
+    },
+    /// O vídeo do outro lado mudou (J03): ligado/desligado, ou pedindo para ligar o vídeo numa chamada de voz.
+    CallVideo {
+        call_id: String,
+        peer_video: bool,
+        upgrade_request: bool,
     },
 }
 

@@ -76,6 +76,24 @@ async fn serve(
     req: &Request<Vec<u8>>,
 ) -> Result<Response<Vec<u8>>, (StatusCode, String)> {
     let file = req.uri().path().trim_start_matches('/').to_owned();
+    // Vídeo da chamada (J03): o quadro mais recente, só na memória.
+    if let Some(which) = file.strip_prefix("video/") {
+        let frame = match which {
+            "remote" => crate::calls::latest_frame(false),
+            "local" => crate::calls::latest_frame(true),
+            _ => None,
+        };
+        let (seq, jpg) = frame.ok_or((StatusCode::NOT_FOUND, "sem vídeo".to_owned()))?;
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header("Content-Type", "image/jpeg")
+            .header("Cache-Control", "no-store")
+            .header("X-Frame-Seq", seq.to_string())
+            .header("Access-Control-Allow-Origin", "http://tauri.localhost")
+            .header("Access-Control-Expose-Headers", "X-Frame-Seq")
+            .body(jpg)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+    }
     if !valid_file_name(&file) {
         return Err((StatusCode::BAD_REQUEST, "arquivo inválido".into()));
     }

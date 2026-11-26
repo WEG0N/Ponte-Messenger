@@ -7,6 +7,7 @@ mod appearance;
 mod calls;
 mod channels;
 mod communities;
+mod devices;
 mod groups;
 mod ipc;
 mod limits;
@@ -247,13 +248,29 @@ async fn start_engine_inner(
                         call_id,
                         from.expose().to_owned(),
                         video,
-                        group,
+                        group.map(|g| g.expose().to_owned()),
                     )
                     .await;
                 }
                 DomainEvent::CallState { call_id, phase } => {
                     calls::on_state(&handle, &call_id, phase)
                 }
+                DomainEvent::CallParticipants {
+                    call_id,
+                    participants,
+                } => {
+                    let core = handle.state::<Core>();
+                    let list = participants
+                        .into_iter()
+                        .map(|(j, s)| (j.expose().to_owned(), s))
+                        .collect();
+                    calls::on_participants(&handle, &core, &call_id, list).await;
+                }
+                DomainEvent::CallVideo {
+                    call_id,
+                    peer_video,
+                    upgrade_request,
+                } => calls::on_video(&handle, &call_id, peer_video, upgrade_request),
                 DomainEvent::PairingCode { .. } | DomainEvent::PairingSucceeded => {}
             }
         }
@@ -404,7 +421,7 @@ async fn on_toast(app: AppHandle, act: notify::ToastAction) {
         }
         A::AcceptCall { call } => {
             open_window(&app);
-            if let Err(e) = calls::accept_call(app.clone(), app.state::<Core>(), call).await {
+            if let Err(e) = calls::accept_call(app.clone(), app.state::<Core>(), call, true).await {
                 tracing::warn!(erro = %e, "atender pelo aviso falhou");
             }
         }
