@@ -1,7 +1,7 @@
 // Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { commands, events, type ChatSummary, type GroupView, type MessageView } from "../../lib/ipc/bindings";
+import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView } from "../../lib/ipc/bindings";
 import { memberSummary, sendBlockedReason } from "../../lib/group";
 import { GroupPanel } from "../groups/GroupPanel";
 import { ContactPanel } from "./ContactPanel";
@@ -60,6 +60,54 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
     return () => void commands.setActiveChat(null).catch(() => {});
   }, [chat.jid]);
   const [editing, setEditing] = useState<MessageView | null>(null);
+
+  // Mensagens fixadas (C11): a faixa no topo mostra uma por vez; clicar pula até ela e passa para a próxima.
+  const [pinned, setPinned] = useState<PinnedView[]>([]);
+  const [pinIdx, setPinIdx] = useState(0);
+  useEffect(() => {
+    setPinned([]);
+    setPinIdx(0);
+    const load = () =>
+      void commands
+        .pinnedMessages(chat.jid)
+        .then(setPinned)
+        .catch(() => {});
+    load();
+    const un = events.chatsChangedEvent.listen(() => load());
+    return () => {
+      void un.then((f) => f());
+    };
+  }, [chat.jid]);
+  const pinnedIds = new Set(pinned.map((p) => p.id));
+  const shownPin = pinned.length > 0 ? pinned[pinIdx % pinned.length] : undefined;
+
+  // Pular até uma mensagem (C03, C11): carrega páginas mais antigas até achar (no máximo 20), rola e destaca.
+  const [flash, setFlash] = useState<string | null>(null);
+  async function jumpTo(id: string) {
+    let all = msgs;
+    let more = hasMore;
+    let added = 0;
+    for (let i = 0; i < 20 && more && !all.some((x) => x.id === id) && all.length > 0; i++) {
+      const older = (await commands.chatMessages(chat.jid, all[0]!.ts_ms, PAGE)) as MessageView[];
+      more = older.length === PAGE;
+      added += older.length;
+      all = [...older, ...all];
+    }
+    if (added > 0) {
+      setHasMore(more);
+      setFirstIndex((f) => f - added);
+      setMsgs(all);
+    }
+    const idx = all.findIndex((x) => x.id === id);
+    if (idx < 0) {
+      setError(t("A mensagem não está mais nesta conversa."));
+      return;
+    }
+    // Depois de a lista receber as páginas novas.
+    requestAnimationFrame(() => list.current?.scrollToIndex({ index: idx, align: "center", behavior: "smooth" }));
+    setFlash(id);
+    window.setTimeout(() => setFlash((f) => (f === id ? null : f)), 2000);
+  }
 
   const loadLatest = useCallback(() => {
     commands
@@ -179,6 +227,27 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
           </button>
         )}
       </header>
+      {shownPin && (
+        <button
+          type="button"
+          className="flex shrink-0 items-center gap-3 border-b border-border bg-surface px-5 py-2 text-left text-sm hover:bg-surface-2"
+          title={t("Ir para a mensagem fixada")}
+          onClick={() => {
+            void jumpTo(shownPin.id);
+            setPinIdx((i) => i + 1);
+          }}
+        >
+          <Icon name="pin" size={16} className="shrink-0 text-muted" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-medium text-accent">
+              {pinned.length > 1 ? t("Mensagem fixada {0} de {1}", { 0: (pinIdx % pinned.length) + 1, 1: pinned.length }) : t("Mensagem fixada")}
+              {" · "}
+              {shownPin.from_me ? t("Você") : (shownPin.sender_name ?? chat.title)}
+            </span>
+            <span className="block truncate">{shownPin.preview ?? t("Mensagem")}</span>
+          </span>
+        </button>
+      )}
       {error && (
         <p className="m-0 px-4 py-1 text-sm text-danger" role="alert">
           {error}
@@ -214,6 +283,9 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
                 <Bubble
                   m={m}
                   chat={chat.jid}
+                  pinned={pinnedIds.has(m.id)}
+                  highlight={flash === m.id}
+                  onJump={(id) => void jumpTo(id)}
                   group={isGroup}
                   groupAdmin={group?.i_am_admin ?? false}
                   onError={setError}

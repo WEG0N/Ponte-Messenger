@@ -19,6 +19,7 @@ mod limits;
 mod media;
 mod notify;
 mod outbox;
+mod pins;
 mod polls;
 mod prefs;
 mod privacy;

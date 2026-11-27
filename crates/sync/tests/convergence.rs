@@ -169,6 +169,9 @@ fn fact() -> impl Strategy<Value = SyncFact> {
             .prop_map(|(chat, secs, at_ms)| SyncFact::ChatTimer { chat, secs, at_ms }),
         1 => (chat(), 0u8..6, prop::sample::select(vec![86_400u32, 604_800]))
             .prop_map(|(chat, id, secs)| SyncFact::Expiring { chat, id: format!("M{id}"), secs }),
+        // Fixar (C11): a fixação pode chegar antes da mensagem; o mais recente vence.
+        1 => (chat(), 0u8..6, prop::sample::select(vec![0i64, 40, 90]), at())
+            .prop_map(|(chat, id, until_ms, at_ms)| SyncFact::MessagePin { chat, id: format!("M{id}"), until_ms, at_ms }),
         // Visualização única (C16): a marca pode chegar antes ou depois da mensagem.
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
         // Enquetes (C17): o voto pode chegar antes da enquete; o mais recente de cada pessoa vence.
@@ -230,6 +233,10 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
         out += &format!("recibos M{id}: {r:?}\n");
     }
     for ch in CHATS {
+        out += &format!(
+            "fixadas {ch}: {:?}\n",
+            ponte_sync::pinned_messages(&mut c, ch, 30).unwrap()
+        );
         out += &format!(
             "temporizador {ch}: {}\n",
             ponte_sync::chat_timer(&mut c, ch).unwrap()

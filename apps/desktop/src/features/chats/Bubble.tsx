@@ -33,6 +33,13 @@ export function availableActions(m: MessageView, now = Date.now(), opts: { group
   };
 }
 
+/** Prazos para fixar (C11), os mesmos do núcleo. */
+const PIN_OPTIONS = [
+  { secs: 86_400, label: t("24 horas") },
+  { secs: 604_800, label: t("7 dias") },
+  { secs: 2_592_000, label: t("30 dias") },
+];
+
 function MenuItem({ icon, label, danger, onClick }: { icon: IconName; label: string; danger?: boolean; onClick: () => void }) {
   return (
     <button
@@ -55,17 +62,26 @@ export function Bubble({
   onEdit,
   group = false,
   groupAdmin = false,
+  pinned = false,
+  highlight = false,
+  onJump,
 }: {
   m: MessageView;
   chat: string;
   group?: boolean;
   groupAdmin?: boolean;
+  /** A mensagem está fixada na conversa (C11). */
+  pinned?: boolean;
+  /** Destaque breve depois de pular até ela (C03, C11). */
+  highlight?: boolean;
+  /** Pular até outra mensagem da conversa (a respondida, C03). */
+  onJump?: (id: string) => void;
   onError: (e: string) => void;
   onReply: (m: MessageView) => void;
   onEdit: (m: MessageView) => void;
 }) {
   const [retrying, setRetrying] = useState(false);
-  const [menu, setMenu] = useState<null | "actions" | "react" | "delete">(null);
+  const [menu, setMenu] = useState<null | "actions" | "react" | "delete" | "pin">(null);
   const [forwarding, setForwarding] = useState(false);
   const [info, setInfo] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -124,7 +140,7 @@ export function Bubble({
     <div className={`group flex flex-col ${m.from_me ? "items-end" : "items-start"}`}>
       <div ref={ref} className="relative max-w-[min(68%,560px)]">
         <div
-          className={`px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] ${
+          className={`px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] transition-shadow ${highlight ? "ring-2 ring-accent" : ""} ${
             m.from_me
               ? "rounded-bubble rounded-br-md bg-bubble-out text-bubble-out-text"
               : "rounded-bubble rounded-bl-md bg-bubble-in text-bubble-in-text"
@@ -138,7 +154,14 @@ export function Bubble({
             </div>
           )}
           {m.quoted && (
-            <div className="mb-1.5 rounded-lg border-l-4 border-accent bg-black/5 px-2 py-1 text-[13px]">
+            <div
+              role={onJump ? "button" : undefined}
+              tabIndex={onJump ? 0 : undefined}
+              title={onJump ? t("Ir para a mensagem respondida") : undefined}
+              className={`mb-1.5 rounded-lg border-l-4 border-accent bg-black/5 px-2 py-1 text-[13px] ${onJump ? "cursor-pointer hover:bg-black/10" : ""}`}
+              onClick={() => m.quoted && onJump?.(m.quoted.id)}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && m.quoted && onJump?.(m.quoted.id)}
+            >
               <div className="font-semibold text-accent">
                 {m.quoted.from_me ? t("Você") : (m.quoted.sender_name ?? t("Contato"))}
                 {m.quoted.status && <span className="font-normal opacity-80"> {t("· Status")}</span>}
@@ -172,6 +195,7 @@ export function Bubble({
               m.from_me ? "text-bubble-out-meta" : "text-muted"
             }`}
           >
+            {pinned && <Icon name="pin" size={12} aria-label={t("Fixada")} role="img" />}
             {m.starred && <Icon name="star" size={12} aria-label={t("Favorita")} role="img" />}
             {m.edited && <span>{t("Editada")}</span>}
             {formatMessageTime(m.ts_ms)}
@@ -236,7 +260,24 @@ export function Bubble({
             {can.star && (
               <MenuItem icon="star" label={m.starred ? t("Desfavoritar") : t("Favoritar")} onClick={() => void act({ kind: "star", starred: !m.starred })} />
             )}
+            {can.star && (
+              <MenuItem
+                icon="pin"
+                label={pinned ? t("Desafixar") : t("Fixar…")}
+                onClick={() => (pinned ? void act({ kind: "pin", secs: 0 }) : setMenu("pin"))}
+              />
+            )}
             <MenuItem icon="trash" label={t("Apagar…")} danger onClick={() => setMenu("delete")} />
+          </div>
+        )}
+
+        {menu === "pin" && (
+          <div role="menu" className={`absolute top-8 z-30 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
+            <p className="m-0 px-3 py-2 text-sm font-medium">{t("Fixar por quanto tempo?")}</p>
+            {PIN_OPTIONS.map((o) => (
+              <MenuItem key={o.secs} icon="pin" label={o.label} onClick={() => void act({ kind: "pin", secs: o.secs })} />
+            ))}
+            <MenuItem icon="close" label={t("Cancelar")} onClick={() => setMenu(null)} />
           </div>
         )}
 

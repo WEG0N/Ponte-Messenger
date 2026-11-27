@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 
 mod calls;
 mod gallery;
+mod pins;
 mod polls;
+pub use pins::{PinnedView, pinned_messages};
 mod timers;
 pub use polls::{PollKey, PollOptionView, PollView, PollVoterView, poll_secret, poll_view};
 pub use timers::{chat_timer, expire_due};
@@ -108,6 +110,12 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             at_ms,
         } => polls::apply_vote(c, chat, poll_id, voter, options, *at_ms)?,
         SyncFact::ChatTimer { chat, secs, at_ms } => timers::apply_timer(c, chat, *secs, *at_ms)?,
+        SyncFact::MessagePin {
+            chat,
+            id,
+            until_ms,
+            at_ms,
+        } => pins::apply_pin(c, chat, id, *until_ms, *at_ms)?,
         SyncFact::ViewOnce { chat, id } => {
             if !gone(c, chat, id)? {
                 diesel::sql_query(
@@ -662,6 +670,7 @@ fn drop_interactions(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
         "DELETE FROM media WHERE chat = ? AND id = ?",
         "DELETE FROM message_forwarded WHERE chat = ? AND id = ?",
         "DELETE FROM message_view_once WHERE chat = ? AND id = ?",
+        "DELETE FROM message_pins WHERE chat = ? AND id = ?",
         "DELETE FROM reactions WHERE chat = ? AND target_id = ?",
         "DELETE FROM message_edits WHERE chat = ? AND id = ?",
         "DELETE FROM message_stars WHERE chat = ? AND id = ?",
@@ -1500,7 +1509,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_pins; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

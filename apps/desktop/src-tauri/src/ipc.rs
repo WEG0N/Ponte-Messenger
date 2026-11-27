@@ -892,6 +892,14 @@ pub fn check_message_action(
         MessageAction::React { emoji } if emoji.chars().count() > 16 => {
             return Err("reação inválida".into());
         }
+        MessageAction::Pin { secs }
+            if *secs != 0 && !ponte_core_domain::chat::PIN_DURATIONS.contains(secs) =>
+        {
+            return Err("prazo para fixar inválido".into());
+        }
+        MessageAction::Pin { .. } if t.kind == MessageKind::System => {
+            return Err("esta mensagem não pode ser fixada".into());
+        }
         _ => {}
     }
     Ok(())
@@ -1201,6 +1209,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::polls::vote_poll,
             crate::polls::poll_view,
             crate::timers::chat_timer,
+            crate::pins::pinned_messages,
             crate::timers::set_chat_timer,
             crate::ui_lang::set_ui_language,
             crate::external::open_external,

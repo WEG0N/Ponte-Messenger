@@ -39,7 +39,7 @@
   conversa" fica para depois.
 - [x] **C16 Visualização única:** receber (como no app oficial do computador: aviso para abrir no celular) e
   enviar foto ou vídeo.
-- [ ] **C11 Fixar mensagem:** fixar e desafixar (24 h, 7 d, 30 d), com faixa no topo da conversa.
+- [x] **C11 Fixar mensagem:** fixar e desafixar (24 h, 7 d, 30 d), com faixa no topo da conversa.
 - [ ] **C22 Seleção múltipla:** encaminhar, apagar, copiar e favoritar várias.
 - [ ] **C04 Responder em privado** (mensagem de grupo → conversa 1:1).
 - [ ] **B12 Mensagem para si mesmo:** a conversa própria no topo da lista.
@@ -50,7 +50,7 @@
 
 **Pendências de mensagens e conversas:**
 
-- [ ] Clicar na resposta leva à mensagem original (C03).
+- [x] Clicar na resposta leva à mensagem original (C03), carregando páginas antigas se preciso.
 - [ ] Fila offline também para reagir, editar e apagar.
 - [ ] Ler reações e favoritas vindas do histórico.
 - [ ] Juntar a mesma pessoa por LID e número (conversas duplicadas).

@@ -784,6 +784,18 @@ impl WaEngine for WhatsAppRustEngine {
                     .await
                     .map_err(engine)?;
             }
+            MessageAction::Pin { secs: 0 } => {
+                client.unpin_message(&mref).await.map_err(send_error)?;
+            }
+            MessageAction::Pin { secs } => {
+                let d = match secs {
+                    86_400 => whatsapp_rust::PinDuration::Hours24,
+                    604_800 => whatsapp_rust::PinDuration::Days7,
+                    2_592_000 => whatsapp_rust::PinDuration::Days30,
+                    _ => return Err(EngineError::Rejected("prazo para fixar inválido".into())),
+                };
+                client.pin_message(&mref, d).await.map_err(send_error)?;
+            }
             MessageAction::Star { starred: false } => {
                 client
                     .chat_actions()

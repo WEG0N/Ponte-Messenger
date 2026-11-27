@@ -447,6 +447,26 @@ fn control_fact(
 ) -> Option<SyncFact> {
     use wa::message::protocol_message::Type;
     let b = msg.get_base_message();
+    if let Some(p) = b.pin_in_chat_message.as_option() {
+        use wa::message::pin_in_chat_message::Type as P;
+        let id = p.key.as_option()?.id.clone()?;
+        let at_ms = p.sender_timestamp_ms.unwrap_or(ts_ms);
+        let secs = msg
+            .message_context_info
+            .as_option()
+            .and_then(|c| c.message_add_on_duration_in_secs)
+            .unwrap_or(604_800);
+        return Some(SyncFact::MessagePin {
+            chat: chat.to_owned(),
+            id,
+            until_ms: match p.r#type? {
+                P::PIN_FOR_ALL => at_ms.saturating_add(i64::from(secs) * 1000),
+                P::UNPIN_FOR_ALL => 0,
+                _ => return None,
+            },
+            at_ms,
+        });
+    }
     if let Some(r) = b.reaction_message.as_option() {
         let target = r.key.as_option()?.id.clone()?;
         return Some(SyncFact::Reaction {
@@ -1151,6 +1171,7 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             // O criador fica como veio: é a identidade que entra na cifra dos votos.
             SyncFact::Poll { chat, .. }
             | SyncFact::ViewOnce { chat, .. }
+            | SyncFact::MessagePin { chat, .. }
             | SyncFact::ChatTimer { chat, .. }
             | SyncFact::Expiring { chat, .. } => sub(chat),
             SyncFact::PollVote { chat, voter, .. } => {
@@ -1226,6 +1247,7 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         SyncFact::Call(r) => visit(&r.peer),
         SyncFact::Poll { chat, .. }
         | SyncFact::ViewOnce { chat, .. }
+        | SyncFact::MessagePin { chat, .. }
         | SyncFact::ChatTimer { chat, .. }
         | SyncFact::Expiring { chat, .. } => visit(chat),
         SyncFact::PollVote { chat, voter, .. } => {

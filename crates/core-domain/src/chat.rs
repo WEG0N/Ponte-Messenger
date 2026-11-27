@@ -319,6 +319,13 @@ pub enum SyncFact {
         secs: u32,
         at_ms: i64,
     },
+    /// Mensagem fixada na conversa (C11) até `until_ms`; 0 = desafixada. O mais recente vence.
+    MessagePin {
+        chat: String,
+        id: String,
+        until_ms: i64,
+        at_ms: i64,
+    },
     /// Foto ou vídeo de visualização única (C16): o conteúdo nunca é guardado nem mostrado aqui (abre só no celular).
     ViewOnce {
         chat: String,
@@ -515,6 +522,7 @@ impl std::fmt::Debug for SyncFact {
             Self::Poll { options, .. } => return write!(f, "Poll({} opções)", options.len()),
             Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
             Self::ViewOnce { .. } => "ViewOnce",
+            Self::MessagePin { until_ms, .. } => return write!(f, "MessagePin({})", *until_ms > 0),
             Self::Expiring { secs, .. } => return write!(f, "Expiring({secs})"),
             Self::PollVote { options, .. } => return write!(f, "PollVote({})", options.len()),
         };
@@ -542,7 +550,14 @@ pub enum MessageAction {
     Star {
         starred: bool,
     },
+    /// Fixar na conversa por `secs` segundos (24 h, 7 dias ou 30 dias); 0 desafixa (C11).
+    Pin {
+        secs: u32,
+    },
 }
+
+/// Prazos aceitos para fixar uma mensagem (C11): 24 horas, 7 dias e 30 dias.
+pub const PIN_DURATIONS: [u32; 3] = [86_400, 604_800, 2_592_000];
 
 /// Ações que o usuário pede sobre uma conversa (enviadas ao WhatsApp e aplicadas localmente).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -225,6 +225,8 @@ export const commands = {
 	pollView: (chat: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<PollInfo | null>("poll_view", { chat, id }, options),
 	/**  Temporizador da conversa em segundos (0 = desligado). */
 	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
+	/**  As fixadas ainda no prazo, da mais recente para a mais antiga (até três). */
+	pinnedMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<PinnedView_Serialize[]>("pinned_messages", { chat }, options),
 	/**  Liga ou desliga as mensagens temporárias: 0, 24 h, 7 dias ou 90 dias. */
 	setChatTimer: (chat: string, secs: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_timer", { chat, secs }, options),
 	/**  A interface informa o idioma escolhido ("pt-BR" ou "en"). */
@@ -1211,7 +1213,9 @@ export type MessageAction =
 /**  Apagar para todos (só mensagens próprias, até 2 dias depois do envio). */
 { kind: "revoke" } | 
 /**  Apagar só deste aparelho e dos outros desta conta. */
-{ kind: "delete_for_me" } | { kind: "star"; starred: boolean };
+{ kind: "delete_for_me" } | { kind: "star"; starred: boolean } | 
+/**  Fixar na conversa por `secs` segundos (24 h, 7 dias ou 30 dias); 0 desafixa (C11). */
+{ kind: "pin"; secs: number };
 
 /**  Tipo de mensagem, para prévia e ícone na lista (o conteúdo completo é da Fase 5). */
 export type MessageKind = "text" | "image" | "video" | "audio" | "voice_note" | "document" | "sticker" | "location" | "contact" | "poll" | "system" | "other";
@@ -1331,6 +1335,27 @@ export type PairingQrExhaustedEvent = null;
 export type Palette = 
 /**  Padrão. */
 "salvia" | "floresta" | "esmeralda";
+
+/**  Mensagem fixada, para a faixa no topo da conversa. */
+export type PinnedView = PinnedView_Serialize | PinnedView_Deserialize;
+
+/**  Mensagem fixada, para a faixa no topo da conversa. */
+export type PinnedView_Deserialize = {
+	id: string,
+	from_me: boolean,
+	sender_name?: string | null,
+	/**  Texto curto da mensagem ("Foto", o começo do texto…). */
+	preview?: string | null,
+};
+
+/**  Mensagem fixada, para a faixa no topo da conversa. */
+export type PinnedView_Serialize = {
+	id: string,
+	from_me: boolean,
+	sender_name: string | null,
+	/**  Texto curto da mensagem ("Foto", o começo do texto…). */
+	preview: string | null,
+};
 
 export type PollInfo = {
 	question: string,

@@ -555,6 +555,16 @@ pub fn fact_for_message_action(
             starred: *starred,
             at_ms,
         },
+        MessageAction::Pin { secs } => SyncFact::MessagePin {
+            chat,
+            id,
+            until_ms: if *secs == 0 {
+                0
+            } else {
+                at_ms.saturating_add(i64::from(*secs) * 1000)
+            },
+            at_ms,
+        },
     }
 }
 

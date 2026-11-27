@@ -158,5 +158,7 @@
  "opção da enquete longa demais": "poll option is too long",
  "opções da enquete repetidas": "poll options are repeated",
  "pergunta da enquete inválida": "invalid poll question",
- "só fotos e vídeos podem ser de visualização única": "only photos and videos can be view once"
+ "só fotos e vídeos podem ser de visualização única": "only photos and videos can be view once",
+ "prazo para fixar inválido": "invalid pin duration",
+ "esta mensagem não pode ser fixada": "this message cannot be pinned"
 }
