@@ -163,5 +163,11 @@
  "esta mensagem não pode ser fixada": "this message cannot be pinned",
  "escolha de 1 a 50 contatos": "choose 1 to 50 contacts",
  "contato sem nome ou telefone": "contact without a name or phone",
- "ainda não há mensagens nesta conversa": "there are no messages in this chat yet"
+ "ainda não há mensagens nesta conversa": "there are no messages in this chat yet",
+ "endereço não encontrado": "address not found",
+ "endereço não permitido": "address not allowed",
+ "a página demorou demais": "the page took too long",
+ "a página não respondeu": "the page did not respond",
+ "redirecionamento inválido": "invalid redirect",
+ "redirecionamentos demais": "too many redirects"
 }

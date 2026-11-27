@@ -32,7 +32,7 @@ export const commands = {
 	 *  Envia um texto (C01): grava como pendente com o id definitivo e entrega à fila de saída, que envia quando
 	 *  houver conexão. Devolve o id da mensagem.
 	 */
-	sendText: (jid: string, text: string, replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_text", { jid, text, replyTo, replyChat }, options),
+	sendText: (jid: string, text: string, replyTo: string | null, replyChat: string | null, preview: LinkCard_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_text", { jid, text, replyTo, replyChat, preview }, options),
 	/**  "Tentar de novo" numa mensagem que não foi enviada: volta para a fila com o mesmo id. */
 	retrySend: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_send", { jid, id }, options),
 	/**  Reagir, editar, apagar ou favoritar uma mensagem (C06–C09, C12). */
@@ -229,6 +229,8 @@ export const commands = {
 	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
 	/**  As fixadas ainda no prazo, da mais recente para a mais antiga (até três). */
 	pinnedMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<PinnedView_Serialize[]>("pinned_messages", { chat }, options),
+	/**  Prévia para o link que está sendo digitado. Com "desativar prévias de link" (K08), não busca nada. */
+	linkPreview: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<LinkCard_Serialize | null>("link_preview", { url }, options),
 	/**  Pede ao celular mensagens mais antigas que a mais antiga guardada aqui (C31). Elas chegam depois pelo histórico. */
 	requestOlderHistory: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_older_history", { jid }, options),
 	/**  A conversa consigo mesmo (B12): o número desta conta, guardado para a lista mostrar "Você (mensagem para você)". */

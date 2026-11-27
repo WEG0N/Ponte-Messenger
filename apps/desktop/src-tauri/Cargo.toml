@@ -48,12 +48,15 @@ windows = { workspace = true, features = ["Security_Credentials", "Security_Cred
 windows-future = "0.3"
 rand.workspace = true
 hex.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["net"] }
 tracing.workspace = true
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 opus = "0.3"
 ogg = "0.9"
 tauri-plugin-updater = "2"
+# Prévia de link ao enviar (C19): os mesmos recursos que o atualizador já usa (nada novo para baixar).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [dev-dependencies]
 proptest = "1"

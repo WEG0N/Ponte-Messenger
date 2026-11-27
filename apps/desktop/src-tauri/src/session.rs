@@ -61,6 +61,14 @@ impl SyncSink for DbSink {
         ponte_sync::apply(&mut conn, &facts).map_err(|e| e.to_string())
     }
 
+    fn link_card(&self, chat: &str, id: &str) -> Option<ponte_core_domain::card::LinkCard> {
+        let mut conn = self.0.conn().ok()?;
+        match ponte_sync::message_card(&mut conn, chat, id).ok()?? {
+            ponte_core_domain::card::Card::Link(l) => Some(l),
+            _ => None,
+        }
+    }
+
     fn view_once(&self, chat: &str, id: &str) -> bool {
         let Ok(mut conn) = self.0.conn() else {
             return false;

@@ -127,6 +127,12 @@
 "url": "https://github.com/dtolnay/async-trait"
 },
 {
+"name": "atomic-waker",
+"version": "1.1.2",
+"license": "Apache-2.0 OR MIT",
+"url": "https://github.com/smol-rs/atomic-waker"
+},
+{
 "name": "audiopus_sys",
 "version": "0.2.2",
 "license": "ISC",
@@ -365,6 +371,12 @@
 "version": "0.10.3",
 "license": "Apache-2.0 OR MIT",
 "url": "https://github.com/RustCrypto/formats"
+},
+{
+"name": "constant_time_eq",
+"version": "0.6.2",
+"license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
+"url": "https://codeberg.org/cesarb/constant_time_eq"
 },
 {
 "name": "cookie",
@@ -865,6 +877,18 @@
 "url": "https://github.com/hyperium/http"
 },
 {
+"name": "http-body",
+"version": "1.1.0",
+"license": "MIT",
+"url": "https://github.com/hyperium/http-body"
+},
+{
+"name": "http-body-util",
+"version": "0.1.5",
+"license": "MIT",
+"url": "https://github.com/hyperium/http-body"
+},
+{
 "name": "httparse",
 "version": "1.10.1",
 "license": "MIT OR Apache-2.0",
@@ -875,6 +899,24 @@
 "version": "0.4.15",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/hybrid-array"
+},
+{
+"name": "hyper",
+"version": "1.13.0",
+"license": "MIT",
+"url": "https://github.com/hyperium/hyper"
+},
+{
+"name": "hyper-rustls",
+"version": "0.27.10",
+"license": "Apache-2.0 OR ISC OR MIT",
+"url": "https://github.com/rustls/hyper-rustls"
+},
+{
+"name": "hyper-util",
+"version": "0.1.21",
+"license": "MIT",
+"url": "https://github.com/hyperium/hyper-util"
 },
 {
 "name": "ico",
@@ -971,6 +1013,12 @@
 "version": "0.2.6",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/utils"
+},
+{
+"name": "ipnet",
+"version": "2.12.2",
+"license": "MIT OR Apache-2.0",
+"url": "https://github.com/krisprice/ipnet"
 },
 {
 "name": "itoa",
@@ -1133,6 +1181,12 @@
 "version": "0.2.1",
 "license": "MIT/Apache-2.0",
 "url": "https://github.com/Alexhuszagh/minimal-lexical"
+},
+{
+"name": "minisign-verify",
+"version": "0.3.0",
+"license": "MIT",
+"url": "https://github.com/jedisct1/rust-minisign-verify"
 },
 {
 "name": "miniz_oxide",
@@ -1543,6 +1597,12 @@
 "url": "https://github.com/djkoloski/rend"
 },
 {
+"name": "reqwest",
+"version": "0.13.5",
+"license": "MIT OR Apache-2.0",
+"url": "https://github.com/seanmonstar/reqwest"
+},
+{
 "name": "ring",
 "version": "0.17.14",
 "license": "Apache-2.0 AND ISC",
@@ -1613,6 +1673,12 @@
 "version": "1.16.0",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/rustls/pki-types"
+},
+{
+"name": "rustls-platform-verifier",
+"version": "0.7.1",
+"license": "MIT OR Apache-2.0",
+"url": "https://github.com/rustls/rustls-platform-verifier"
 },
 {
 "name": "rustls-webpki",
@@ -1939,6 +2005,12 @@
 "url": "https://github.com/dtolnay/syn"
 },
 {
+"name": "sync_wrapper",
+"version": "1.0.2",
+"license": "Apache-2.0",
+"url": "https://github.com/Actyx/sync_wrapper"
+},
+{
 "name": "synstructure",
 "version": "0.13.2",
 "license": "MIT",
@@ -1981,6 +2053,12 @@
 "url": "https://github.com/tauri-apps/plugins-workspace"
 },
 {
+"name": "tauri-plugin-updater",
+"version": "2.14.1",
+"license": "Apache-2.0 OR MIT",
+"url": "https://github.com/tauri-apps/plugins-workspace"
+},
+{
 "name": "tauri-runtime",
 "version": "2.12.4",
 "license": "Apache-2.0 OR MIT",
@@ -2009,6 +2087,12 @@
 "version": "2.10.4",
 "license": "Apache-2.0 OR MIT",
 "url": "https://github.com/tauri-apps/tauri"
+},
+{
+"name": "tempfile",
+"version": "3.27.0",
+"license": "MIT OR Apache-2.0",
+"url": "https://github.com/Stebalien/tempfile"
 },
 {
 "name": "tendril",
@@ -2131,6 +2215,30 @@
 "url": "https://github.com/toml-rs/toml"
 },
 {
+"name": "tower",
+"version": "0.5.3",
+"license": "MIT",
+"url": "https://github.com/tower-rs/tower"
+},
+{
+"name": "tower-http",
+"version": "0.6.11",
+"license": "MIT",
+"url": "https://github.com/tower-rs/tower-http"
+},
+{
+"name": "tower-layer",
+"version": "0.3.3",
+"license": "MIT",
+"url": "https://github.com/tower-rs/tower"
+},
+{
+"name": "tower-service",
+"version": "0.3.3",
+"license": "MIT",
+"url": "https://github.com/tower-rs/tower"
+},
+{
 "name": "tracing",
 "version": "0.1.44",
 "license": "MIT",
@@ -2171,6 +2279,18 @@
 "version": "0.25.1",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/tauri-apps/tray-icon"
+},
+{
+"name": "try-lock",
+"version": "0.2.5",
+"license": "MIT",
+"url": "https://github.com/seanmonstar/try-lock"
+},
+{
+"name": "typed-path",
+"version": "0.13.0",
+"license": "MIT OR Apache-2.0",
+"url": "https://github.com/chipsenkbeil/typed-path"
 },
 {
 "name": "typeid",
@@ -2297,6 +2417,12 @@
 "version": "2.5.1",
 "license": "Unlicense/MIT",
 "url": "https://github.com/BurntSushi/walkdir"
+},
+{
+"name": "want",
+"version": "0.3.2",
+"license": "MIT",
+"url": "https://github.com/seanmonstar/want"
 },
 {
 "name": "waproto",
@@ -2443,6 +2569,12 @@
 "url": "https://github.com/microsoft/windows-rs"
 },
 {
+"name": "windows-registry",
+"version": "0.6.1",
+"license": "MIT OR Apache-2.0",
+"url": "https://github.com/microsoft/windows-rs"
+},
+{
 "name": "windows-result",
 "version": "0.4.1",
 "license": "MIT OR Apache-2.0",
@@ -2573,6 +2705,12 @@
 "version": "0.11.7",
 "license": "Unicode-3.0",
 "url": "https://github.com/unicode-org/icu4x"
+},
+{
+"name": "zip",
+"version": "9.8.2",
+"license": "MIT",
+"url": "https://github.com/zip-rs/zip2"
 },
 {
 "name": "zlib-rs",

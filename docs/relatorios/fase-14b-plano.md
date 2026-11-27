@@ -46,8 +46,8 @@
 - [x] **C24 Contato (vCard):** exibir e enviar contato.
 - [x] **C25 Localização:** exibir (link para o mapa) e localização em tempo real como a última posição.
 - [x] **C31 Carregar histórico antigo:** pedir mais histórico ao celular.
-- [~] **C19 Prévia de links:** (feito: exibir ao receber; falta gerar ao enviar) gerar ao enviar (busca HTTP limitada
-  no núcleo, respeitando K08) e exibir ao receber.
+- [x] **C19 Prévia de links:** gerar ao enviar (busca HTTP limitada no núcleo, respeitando K08) e exibir ao
+  receber. A miniatura no envio fica para depois.
 
 **Pendências de mensagens e conversas:**
 

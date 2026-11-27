@@ -1171,6 +1171,26 @@ struct ReactionRow {
     reactor: String,
 }
 
+/// O cartão guardado da mensagem (C19, C24, C25), se houver.
+pub fn message_card(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+) -> R<Option<ponte_core_domain::card::Card>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        card: String,
+    }
+    let r: Option<Row> =
+        diesel::sql_query("SELECT card FROM message_cards WHERE chat = ? AND id = ?")
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .get_result(c)
+            .optional()?;
+    Ok(r.and_then(|r| serde_json::from_str(&r.card).ok()))
+}
+
 /// A mensagem é de visualização única (C16): o motor a envia com a marca.
 pub fn is_view_once(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
     #[derive(QueryableByName)]

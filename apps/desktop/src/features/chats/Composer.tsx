@@ -2,7 +2,8 @@
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { commands, type MemberView, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
+import { commands, type LinkCard, type MemberView, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
+import { firstLink } from "../../lib/gallery";
 import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions";
 import { Avatar } from "./Avatar";
 import { AttachmentDialog } from "./AttachmentDialog";
@@ -43,6 +44,29 @@ export function Composer({
   onSent?: () => void;
 }) {
   const [text, setText] = useState("");
+  // Prévia de link (C19): busca a do primeiro link digitado (o núcleo não busca com as prévias desativadas, K08);
+  // o "×" manda sem ela.
+  const [preview, setPreview] = useState<LinkCard | null>(null);
+  const [dismissedLink, setDismissedLink] = useState<string | null>(null);
+  const typedLink = editing ? null : firstLink(text);
+  const wantedLink = typedLink && text.includes(typedLink) && typedLink !== dismissedLink ? typedLink : null;
+  useEffect(() => {
+    if (!wantedLink) {
+      setPreview(null);
+      return;
+    }
+    let alive = true;
+    const h = window.setTimeout(() => {
+      void commands
+        .linkPreview(wantedLink)
+        .then((p) => alive && setPreview(p))
+        .catch(() => alive && setPreview(null));
+    }, 700);
+    return () => {
+      alive = false;
+      window.clearTimeout(h);
+    };
+  }, [wantedLink]);
   const [prefs] = usePreferences();
   // Menções (C10): participantes carregados no primeiro "@", sugestão aberta e item destacado.
   const [candidates, setCandidates] = useState<MemberView[] | null>(null);
@@ -250,7 +274,9 @@ export function Composer({
         onSent?.();
         return;
       }
-      await commands.sendText(chat, body, replyTo?.id ?? null, replyChat);
+      await commands.sendText(chat, body, replyTo?.id ?? null, replyChat, preview && body.includes(preview.url) ? preview : null);
+      setPreview(null);
+      setDismissedLink(null);
       setText("");
       latest.current = "";
       window.clearTimeout(idleTimer.current);
@@ -272,6 +298,27 @@ export function Composer({
         <p className="m-0 mb-1.5 text-xs text-danger" role="alert">
           {error}
         </p>
+      )}
+      {preview && wantedLink === preview.url && (
+        <div className="mb-1.5 flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">
+          <Icon name="attach" size={18} className="shrink-0 text-accent" />
+          <div className="min-w-0 flex-1 text-[13px]">
+            <div className="truncate font-semibold">{preview.title}</div>
+            {preview.description && <div className="line-clamp-2 text-muted">{preview.description}</div>}
+          </div>
+          <button
+            type="button"
+            aria-label={t("Enviar sem a prévia do link")}
+            title={t("Enviar sem a prévia do link")}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2"
+            onClick={() => {
+              setDismissedLink(preview.url);
+              setPreview(null);
+            }}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
       )}
       {(replyTo || editing) && (
         <div className="mb-1.5 flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">

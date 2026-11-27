@@ -745,8 +745,16 @@ impl WaEngine for WhatsAppRustEngine {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .insert(id.to_owned(), chat.to_owned());
-        let req = whatsapp_rust::SendRequest::new(&jid, text_message(&client, &jid, text, quote))
-            .with_options(send_options(&self.sink, chat, id, mid).await);
+        let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
+        let link = tokio::task::spawn_blocking(move || s.link_card(&c, &i))
+            .await
+            .ok()
+            .flatten();
+        let req = whatsapp_rust::SendRequest::new(
+            &jid,
+            text_message(&client, &jid, text, quote, link.as_ref()),
+        )
+        .with_options(send_options(&self.sink, chat, id, mid).await);
         match client.send(req).await {
             Ok(_) => Ok(()),
             Err(e) => {
@@ -2717,6 +2725,7 @@ fn text_message(
     chat: &Jid,
     text: &str,
     quote: Option<&Quote>,
+    link: Option<&ponte_core_domain::card::LinkCard>,
 ) -> waproto::whatsapp::Message {
     use wacore::proto_helpers::MessageBuilderExt;
     use waproto::whatsapp as wa;
@@ -2729,7 +2738,7 @@ fn text_message(
     } else {
         vec![]
     };
-    if quote.is_none() && mentions.is_empty() {
+    if quote.is_none() && mentions.is_empty() && link.is_none() {
         return wa::Message::text(text);
     }
     let mut ctx = match quote {
@@ -2739,6 +2748,13 @@ fn text_message(
     ctx.mentioned_jid = mentions;
     let mut ext = wa::message::ExtendedTextMessage::default();
     ext.text = Some(text.to_owned());
+    if let Some(l) = link {
+        // Prévia de link (C19): o mesmo formato que o app oficial manda.
+        ext.matched_text = Some(l.url.clone());
+        ext.title = Some(l.title.clone());
+        ext.description = l.description.clone();
+        ext.preview_type = Some(wa::message::extended_text_message::PreviewType::NONE);
+    }
     ext.context_info = buffa::MessageField::some(ctx);
     let mut m = wa::Message::default();
     m.extended_text_message = buffa::MessageField::some(ext);

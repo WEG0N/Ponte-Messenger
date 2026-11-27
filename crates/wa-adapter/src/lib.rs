@@ -607,6 +607,10 @@ pub trait SyncSink: Send + Sync + 'static {
     fn poll_secret(&self, _chat: &str, _id: &str) -> Option<PollSecret> {
         None
     }
+    /// Prévia de link da mensagem a enviar (C19), gerada antes pelo app.
+    fn link_card(&self, _chat: &str, _id: &str) -> Option<ponte_core_domain::card::LinkCard> {
+        None
+    }
     /// A mensagem a enviar é de visualização única (C16).
     fn view_once(&self, _chat: &str, _id: &str) -> bool {
         false

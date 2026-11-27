@@ -278,6 +278,7 @@ pub(crate) async fn send_text(
     text: String,
     reply_to: Option<String>,
     reply_chat: Option<String>,
+    preview: Option<ponte_core_domain::card::LinkCard>,
 ) -> Result<String, String> {
     let body = text.trim_end().to_owned();
     if body.trim().is_empty() {
@@ -312,7 +313,28 @@ pub(crate) async fn send_text(
         } else {
             vec![]
         };
+        // Prévia de link (C19): só a do link que está no texto, sem miniatura vinda da interface.
+        let preview = preview
+            .filter(|p| body.contains(&p.url) && !p.title.trim().is_empty())
+            .and_then(|p| {
+                Some(ponte_core_domain::card::LinkCard {
+                    url: ponte_core_domain::card::web_url(&p.url)?,
+                    title: p.title.chars().take(200).collect(),
+                    description: p.description.map(|d| d.chars().take(300).collect()),
+                    thumb: None,
+                })
+            });
         ponte_sync::enqueue_text(c, &j, &i, &body, quote, now_ms())?;
+        if let Some(card) = preview {
+            ponte_sync::apply(
+                c,
+                &[SyncFact::Card {
+                    chat: j.clone(),
+                    id: i.clone(),
+                    card: ponte_core_domain::card::Card::Link(card),
+                }],
+            )?;
+        }
         if !mentions.is_empty() {
             ponte_sync::apply(
                 c,
@@ -1233,6 +1255,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::polls::poll_view,
             crate::timers::chat_timer,
             crate::pins::pinned_messages,
+            crate::link_preview::link_preview,
             request_older_history,
             crate::profile::self_chat,
             crate::timers::set_chat_timer,

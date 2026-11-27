@@ -16,6 +16,7 @@ mod fuzz_tests;
 mod groups;
 mod ipc;
 mod limits;
+mod link_preview;
 mod media;
 mod notify;
 mod outbox;
@@ -511,6 +512,7 @@ async fn on_toast(app: AppHandle, act: notify::ToastAction) {
                 app.state::<Core>(),
                 chat.clone(),
                 text,
+                None,
                 None,
                 None,
             )
