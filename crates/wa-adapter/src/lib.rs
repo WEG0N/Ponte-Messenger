@@ -281,6 +281,8 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn set_default_timer(&self, secs: u32) -> Result<(), EngineError>;
     /// Desativar as prévias de link da conta (K08).
     async fn set_link_previews_off(&self, off: bool) -> Result<(), EngineError>;
+    /// O número (JID) desta conta, sem ir ao servidor; `None` se ainda não vinculada (B12).
+    async fn own_jid(&self) -> Option<String>;
     /// O perfil desta conta (L01) e quantos aparelhos estão conectados (L06).
     async fn own_profile(&self) -> Result<OwnProfile, EngineError>;
     /// Recado de um contato (E04), se a privacidade dele deixar ver.

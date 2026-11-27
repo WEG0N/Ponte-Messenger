@@ -40,9 +40,9 @@
 - [x] **C16 Visualização única:** receber (como no app oficial do computador: aviso para abrir no celular) e
   enviar foto ou vídeo.
 - [x] **C11 Fixar mensagem:** fixar e desafixar (24 h, 7 d, 30 d), com faixa no topo da conversa.
-- [ ] **C22 Seleção múltipla:** encaminhar, apagar, copiar e favoritar várias.
-- [ ] **C04 Responder em privado** (mensagem de grupo → conversa 1:1).
-- [ ] **B12 Mensagem para si mesmo:** a conversa própria no topo da lista.
+- [x] **C22 Seleção múltipla:** encaminhar, apagar, copiar e favoritar várias.
+- [x] **C04 Responder em privado** (mensagem de grupo → conversa 1:1).
+- [x] **B12 Mensagem para si mesmo:** a conversa própria no topo dos contatos (como no app oficial).
 - [ ] **C24 Contato (vCard):** exibir e enviar contato.
 - [ ] **C25 Localização:** exibir (mapa estático ou link) e localização em tempo real como texto.
 - [ ] **C31 Carregar histórico antigo:** pedir mais histórico ao celular.

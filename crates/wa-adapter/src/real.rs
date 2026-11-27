@@ -2302,6 +2302,14 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn own_jid(&self) -> Option<String> {
+        self.client()
+            .await
+            .ok()?
+            .pn()
+            .map(|j| convert::strip_device(&j.to_non_ad_string()))
+    }
+
     async fn own_profile(&self) -> Result<crate::OwnProfile, EngineError> {
         let client = self.online().await?;
         let me = client.pn().ok_or(EngineError::Offline)?;
@@ -2483,6 +2491,9 @@ fn quote_context(client: &Client, chat: &Jid, q: &Quote) -> waproto::whatsapp::C
     if q.status {
         // Resposta a um status (I04): o app de quem postou mostra o status citado.
         ctx.remote_jid = Some(convert::STATUS_CHAT.to_owned());
+    } else if let Some(r) = &q.remote {
+        // Resposta em particular (C04): a citada é do grupo.
+        ctx.remote_jid = Some(r.clone());
     }
     let mut quoted = wa::Message::default();
     quoted.conversation = q.preview.clone();
@@ -2490,7 +2501,6 @@ fn quote_context(client: &Client, chat: &Jid, q: &Quote) -> waproto::whatsapp::C
     ctx
 }
 
-/// Mensagem de imagem, vídeo, áudio/voz ou documento a partir da descrição do upload.
 /// Visualização única (C16): a mídia marcada e embrulhada como o WhatsApp manda (`view_once_message_v2`).
 fn view_once_message(mut msg: waproto::whatsapp::Message) -> waproto::whatsapp::Message {
     use buffa::MessageField;
@@ -2508,6 +2518,7 @@ fn view_once_message(mut msg: waproto::whatsapp::Message) -> waproto::whatsapp::
     out
 }
 
+/// Mensagem de imagem, vídeo, áudio/voz ou documento a partir da descrição do upload.
 fn media_message(
     client: &Client,
     chat: &Jid,

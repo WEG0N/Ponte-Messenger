@@ -167,6 +167,16 @@ async fn start_engine_inner(
                     }
                     let _ = ConnectionChangedEvent(s.clone()).emit(&handle);
                     if s == ConnectionState::Connected {
+                        let h = handle.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let core = h.state::<Core>();
+                            let engine = core.session.read().await.engine.clone();
+                            if let Some(e) = engine
+                                && let Some(jid) = e.own_jid().await
+                            {
+                                profile::remember_own_jid(&core, jid).await;
+                            }
+                        });
                         // Conectou: "online" só se a janela está em uso (como o WhatsApp Web).
                         let focused = handle
                             .get_webview_window("main")
@@ -496,8 +506,15 @@ async fn on_toast(app: AppHandle, act: notify::ToastAction) {
             let _ = ipc::OpenChatEvent { jid: chat }.emit(&app);
         }
         A::Reply { chat, text } => {
-            if let Err(e) =
-                ipc::send_text(app.clone(), app.state::<Core>(), chat.clone(), text, None).await
+            if let Err(e) = ipc::send_text(
+                app.clone(),
+                app.state::<Core>(),
+                chat.clone(),
+                text,
+                None,
+                None,
+            )
+            .await
             {
                 tracing::warn!(erro = %e, "resposta pelo aviso falhou");
             }

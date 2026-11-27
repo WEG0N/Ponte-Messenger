@@ -32,7 +32,7 @@ export const commands = {
 	 *  Envia um texto (C01): grava como pendente com o id definitivo e entrega à fila de saída, que envia quando
 	 *  houver conexão. Devolve o id da mensagem.
 	 */
-	sendText: (jid: string, text: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_text", { jid, text, replyTo }, options),
+	sendText: (jid: string, text: string, replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_text", { jid, text, replyTo, replyChat }, options),
 	/**  "Tentar de novo" numa mensagem que não foi enviada: volta para a fila com o mesmo id. */
 	retrySend: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_send", { jid, id }, options),
 	/**  Reagir, editar, apagar ou favoritar uma mensagem (C06–C09, C12). */
@@ -68,13 +68,13 @@ export const commands = {
 	/**  Descarta a gravação (o arquivo é apagado). */
 	voiceCancel: (options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_cancel", undefined, options),
 	/**  Termina a gravação e envia como mensagem de voz pela fila de saída. Devolve o id da mensagem. */
-	voiceSend: (jid: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("voice_send", { jid, replyTo }, options),
+	voiceSend: (jid: string, replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("voice_send", { jid, replyTo, replyChat }, options),
 	/**  Prepara um arquivo para enviar: cópia cifrada na pasta de mídia, tipo e prévia (D01, D03, D05). */
 	prepareMedia: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media", { path }, options),
 	/**  Descarta um arquivo preparado e não enviado. */
 	discardPrepared: (file: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_prepared", { file }, options),
 	/**  Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface. */
-	sendMedia: (jid: string, prepared: PreparedMedia, caption: string | null, replyTo: string | null, extras: MediaExtras_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_media", { jid, prepared, caption, replyTo, extras }, options),
+	sendMedia: (jid: string, prepared: PreparedMedia, caption: string | null, replyTo: string | null, replyChat: string | null, extras: MediaExtras_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_media", { jid, prepared, caption, replyTo, replyChat, extras }, options),
 	/**
 	 *  Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
 	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
@@ -213,7 +213,7 @@ export const commands = {
 	listStickers: (options?: InvokeOptions) => __TAURI_INVOKE<StickerView[]>("list_stickers", undefined, options),
 	favoriteSticker: (sha: string, chat: string, id: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("favorite_sticker", { sha, chat, id, on }, options),
 	/**  Envia a figurinha da mensagem `chat`/`id` para a conversa `jid`. */
-	sendSticker: (jid: string, chat: string, id: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_sticker", { jid, chat, id, replyTo }, options),
+	sendSticker: (jid: string, chat: string, id: string, replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_sticker", { jid, chat, id, replyTo, replyChat }, options),
 	contactInfo: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<ContactInfo_Serialize>("contact_info", { jid }, options),
 	/**  Galeria da conversa (contato ou grupo): 60 por página, mais novos primeiro. */
 	chatGallery: (chat: string, tab: GalleryTab, beforeMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GalleryEntry_Serialize[]>("chat_gallery", { chat, tab, beforeMs }, options),
@@ -227,6 +227,8 @@ export const commands = {
 	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
 	/**  As fixadas ainda no prazo, da mais recente para a mais antiga (até três). */
 	pinnedMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<PinnedView_Serialize[]>("pinned_messages", { chat }, options),
+	/**  A conversa consigo mesmo (B12): o número desta conta, guardado para a lista mostrar "Você (mensagem para você)". */
+	selfChat: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("self_chat", undefined, options),
 	/**  Liga ou desliga as mensagens temporárias: 0, 24 h, 7 dias ou 90 dias. */
 	setChatTimer: (chat: string, secs: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_timer", { chat, secs }, options),
 	/**  A interface informa o idioma escolhido ("pt-BR" ou "en"). */
@@ -1530,6 +1532,8 @@ export type QuotedView_Deserialize = {
 	preview?: string | null,
 	/**  A citada é um status (resposta a status). */
 	status: boolean,
+	/**  Nome da conversa de onde veio a citada, quando é outra (resposta em particular, C04). */
+	remote_name?: string | null,
 };
 
 export type QuotedView_Serialize = {
@@ -1539,6 +1543,8 @@ export type QuotedView_Serialize = {
 	preview: string | null,
 	/**  A citada é um status (resposta a status). */
 	status: boolean,
+	/**  Nome da conversa de onde veio a citada, quando é outra (resposta em particular, C04). */
+	remote_name: string | null,
 };
 
 /**  Reação contada numa publicação. */

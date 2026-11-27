@@ -172,6 +172,8 @@ pub struct Quote {
     pub preview: Option<String>,
     /// A citada é um status (resposta a status, I04): vai com `remote_jid = status@broadcast`.
     pub status: bool,
+    /// Conversa da citada quando não é esta: resposta em particular a uma mensagem de grupo (C04).
+    pub remote: Option<String>,
 }
 
 impl std::fmt::Debug for Quote {

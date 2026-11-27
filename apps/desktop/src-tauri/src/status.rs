@@ -104,6 +104,7 @@ pub(crate) async fn reply_status(
             _ => None,
         });
         let quote = Quote {
+            remote: None,
             id: t.id,
             sender: Some(poster),
             from_me: false,

@@ -10,6 +10,14 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
   const [query, setQuery] = useState("");
   const [list, setList] = useState<ContactView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Mensagem para você mesmo (B12): a conversa com o próprio número, no topo.
+  const [self, setSelf] = useState<string | null>(null);
+  useEffect(() => {
+    void commands
+      .selfChat()
+      .then(setSelf)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const load = () =>
@@ -40,6 +48,17 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
           />
         </label>
       </header>
+      {self && !query && (
+        <div className="px-2">
+          <button type="button" className="flex h-[60px] w-full items-center gap-3 rounded-xl px-2.5 hover:bg-surface-2" onClick={() => onOpenChat(self)}>
+            <Avatar id={self} name={t("Você")} size={42} />
+            <div className="min-w-0 flex-1 text-left">
+              <div className="truncate text-[15px] font-medium">{t("Você (mensagem para você)")}</div>
+              <div className="truncate text-xs text-muted">{t("Notas, lembretes e arquivos para você mesmo")}</div>
+            </div>
+          </button>
+        </div>
+      )}
       {error && <p className="px-4 text-sm text-danger">{error}</p>}
       {list && list.length === 0 && (
         <p className="px-6 py-10 text-center text-sm text-muted">

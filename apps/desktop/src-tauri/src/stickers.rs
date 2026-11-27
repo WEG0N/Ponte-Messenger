@@ -72,6 +72,7 @@ pub(crate) async fn send_sticker(
     chat: String,
     id: String,
     reply_to: Option<String>,
+    reply_chat: Option<String>,
 ) -> Result<String, String> {
     let (c2, i2) = (chat.clone(), id.clone());
     let file = with_db(&core, move |c| ponte_sync::stickers(c, i64::MAX))
@@ -114,6 +115,7 @@ pub(crate) async fn send_sticker(
         prepared,
         None,
         reply_to,
+        reply_chat,
         crate::ipc::MediaExtras {
             width: Some(512),
             height: Some(512),

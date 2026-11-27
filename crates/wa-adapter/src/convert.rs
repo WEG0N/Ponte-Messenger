@@ -525,6 +525,12 @@ pub(crate) fn quote_of(msg: &wa::Message, chat: &str, own: &[String]) -> Option<
         from_me,
         preview,
         status: ctx.remote_jid.as_deref() == Some("status@broadcast"),
+        // Resposta em particular (C04): a citada é de um grupo.
+        remote: ctx
+            .remote_jid
+            .as_deref()
+            .map(strip_device)
+            .filter(|r| r != chat && r.ends_with("@g.us")),
     })
 }
 

@@ -54,7 +54,7 @@ Interface existente não conta como concluído.
 | B09 | Favoritos | Contatos/grupos favoritos | ✅ | ✅ `FavoritesUpdate` | — | B07 | Sincroniza | ⬜ |
 | B10 | Conversas trancadas | Pasta de conversas trancadas com código secreto | 🔎 | ✅ `LockChatUpdate` (estado) | Desbloqueio com código secreto | K10 | Confirmar comportamento no desktop | ⬜ |
 | B11 | Rascunhos | Texto não enviado preservado por conversa | ✅ | 🧩 | Persistência local | C01 | Rascunho sobrevive a reinício | 🟨 rascunho por conversa, sobrevive a reinício (Fase 5) |
-| B12 | Mensagem para si mesmo | Conversa com o próprio número | ✅ | ✅ | Destaque na lista | C01 | Envio e sync com celular | ⬜ |
+| B12 | Mensagem para si mesmo | Conversa com o próprio número | ✅ | ✅ | Destaque na lista | C01 | Envio e sync com celular | 🟨 "Você (mensagem para você)" no topo dos contatos abre a conversa com o próprio número, e a lista mostra esse nome (Fase 14b); conferir com o celular na Fase 15 |
 | B13 | Nova conversa | Por contato, número ou grupo | ✅ | ✅ `is_on_whatsapp` | Diálogo de nova conversa | E02 | Número sem WhatsApp → aviso | 🟨 por número (confere se tem WhatsApp) e pelo contato (Fase 5); validação real na Fase 15 |
 
 ## C. Mensagens e interação
@@ -64,7 +64,7 @@ Interface existente não conta como concluído.
 | C01 | Enviar/receber texto | Tempo real, ordem correta, sem duplicação | ✅ | ✅ | Fila de saída persistente, idempotência por (chat, remetente, id) | S, store | p95 de entrega < 1 s na mesma rede; 0 duplicatas em 10 000 msgs de teste | 🟨 fila de saída idempotente; 10 000 msgs com quedas: 0 perdas/0 duplicatas (Fase 5); validação real na Fase 15 |
 | C02 | Formatação de texto | `*negrito*` `_itálico_` `~tachado~` ` ```mono``` `, código inline, listas, citação `>` | ✅ | 🧩 (texto puro) | Parser/renderizador e atalhos no compositor | Compositor | Render idêntico ao oficial nos casos de teste | 🟨 negrito, itálico, tachado, código, listas, citação (Fase 5); validação real na Fase 15 |
 | C03 | Responder (citar) | Responder mensagem específica; clicar pula para a original | ✅ | ✅ (contextInfo) | Navegação até a mensagem citada, carregando histórico | C33 | Citação mostra autor, prévia e mídia | ✅ responder com citação (Fase 5); clicar na citação pula até a original e a destaca, carregando páginas antigas se preciso (Fase 14b) |
-| C04 | Responder em privado | A partir de grupo, responder no privado | ✅ | ✅ | Ação no menu | C03 | — | ⬜ |
+| C04 | Responder em privado | A partir de grupo, responder no privado | ✅ | ✅ | Ação no menu | C03 | — | ✅ "Responder em particular" no menu da mensagem de grupo abre a conversa com a pessoa citando a mensagem do grupo (texto, voz, arquivo e figurinha); a citada mostra de qual grupo veio (Fase 14b) |
 | C05 | Encaminhar | Para várias conversas; rótulo "Encaminhada"/"Encaminhada com frequência" | ✅ | ✅ | Diálogo multi-seleção, limite oficial de destinos | C01 | Encaminhamento de mídia sem novo download | 🟨 encaminhar texto e mídia (sem subir de novo) para até 5 conversas, rótulo "Encaminhada" (Fase 6e); falta "encaminhada com frequência" |
 | C06 | Editar mensagem | Dentro do prazo oficial (~15 min); rótulo "Editada" | ✅ | ✅ | Bloquear fora do prazo | C01 | Edição aparece no celular; recebidas atualizam no lugar | 🟨 editar em 15 min, "Editada" (Fase 5); validação real na Fase 15 |
 | C07 | Apagar para mim | Remove localmente e sincroniza | ✅ | ✅ | — | B06 | Sincroniza | 🟨 apagar para mim, não volta pelo histórico (Fase 5) |
@@ -82,7 +82,7 @@ Interface existente não conta como concluído.
 | C19 | Prévia de links | Gerar ao enviar; exibir ao receber; respeitar "desativar prévias" | ✅ | ◐ (envio de metadados) | Fetch HTTP no Rust com limites (tamanho, timeout, sem cookies) | K09 | Não faz requisição quando desativado | ⬜ |
 | C20 | Mensagens indecifráveis | "Aguardando esta mensagem" + recuperação automática | ✅ | ✅ `UndecryptableMessage` + retry | Substituir placeholder quando chegar | S | Placeholder resolvido após retry | ⬜ |
 | C21 | Mensagens de sistema | Grupo criado, membro entrou, código de segurança mudou, número mudou | ✅ | ✅ `GroupUpdate`, `IdentityChange`, `ContactNumberChanged` | Renderização na linha do tempo | F10 | Todos os tipos mapeados | 🟨 mudanças de grupo (histórico e ao vivo) como linhas de sistema (Fase 8); código de segurança e número mudou pendentes |
-| C22 | Seleção múltipla | Selecionar várias para apagar/encaminhar/favoritar/copiar | ✅ | 🧩 | Modo de seleção | C05–C12 | — | ⬜ |
+| C22 | Seleção múltipla | Selecionar várias para apagar/encaminhar/favoritar/copiar | ✅ | 🧩 | Modo de seleção | C05–C12 | — | ✅ "Selecionar" no menu da mensagem; com várias marcadas: copiar (com hora e autor), favoritar, encaminhar e apagar para mim (Fase 14b) |
 | C23 | Tradução de mensagens | Tradução no dispositivo | 🔎 | ❌ | Se existir no oficial: modelo local | — | Confirmar oficial | ⬜ |
 | C24 | Contato (vCard) | Enviar/receber contatos; "conversar"/"adicionar" | ✅ | ✅ | Seletor de contatos | E01 | vCard válido no celular | ⬜ |
 | C25 | Localização | Ver localização recebida (estática e em tempo real) | ✅ ver · 🔎 enviar | ✅ | Mapa (tiles OSM com atribuição) ou abrir no navegador | — | Ver: obrigatório; enviar: só se confirmado | ⬜ |

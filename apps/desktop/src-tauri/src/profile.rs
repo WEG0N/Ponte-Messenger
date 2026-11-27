@@ -36,6 +36,25 @@ pub(crate) async fn own_profile(core: State<'_, Core>) -> Result<ProfileView, St
     })
 }
 
+/// A conversa consigo mesmo (B12): o número desta conta, guardado para a lista mostrar "Você (mensagem para você)".
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn self_chat(core: State<'_, Core>) -> Result<Option<String>, String> {
+    let Some(jid) = engine(&core).await?.own_jid().await else {
+        return Ok(None);
+    };
+    remember_own_jid(&core, jid.clone()).await;
+    Ok(Some(jid))
+}
+
+/// Guarda o número desta conta (ao conectar e ao abrir a conversa consigo mesmo).
+pub(crate) async fn remember_own_jid(core: &Core, jid: String) {
+    let _ = crate::ipc::with_db(core, move |c| {
+        ponte_sync::set_account_setting(c, "own_jid", &jid)
+    })
+    .await;
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn set_profile_name(core: State<'_, Core>, name: String) -> Result<(), String> {

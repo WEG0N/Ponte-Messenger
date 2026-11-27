@@ -66,12 +66,14 @@ export function AttachmentDialog({
   chat,
   items,
   replyTo,
+  replyChat = null,
   onClose,
   onSent,
 }: {
   chat: string;
   items: PreparedMedia[];
   replyTo: MessageView | null;
+  replyChat?: string | null;
   onClose: () => void;
   onSent: () => void;
 }) {
@@ -106,6 +108,7 @@ export function AttachmentDialog({
           it,
           i === 0 && caption.trim() ? caption.trim() : null,
           i === 0 ? (replyTo?.id ?? null) : null,
+          i === 0 ? replyChat : null,
           { thumbnail: m.thumbnail, width: m.width, height: m.height, duration_secs: m.duration, view_once: canViewOnce && viewOnce },
         );
       }

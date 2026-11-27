@@ -2178,6 +2178,10 @@ impl WaEngine for SimulatedEngine {
         Ok(Some("Disponível (motor simulado)".to_owned()))
     }
 
+    async fn own_jid(&self) -> Option<String> {
+        Some(synthetic::ME.to_owned())
+    }
+
     async fn own_profile(&self) -> Result<ponte_wa_adapter::OwnProfile, EngineError> {
         self.connected()?;
         let p = self.profile.lock().unwrap_or_else(|p| p.into_inner());

@@ -562,8 +562,8 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     // (mesmo resultado em qualquer ordem).
     diesel::sql_query(
         "INSERT OR IGNORE INTO messages (chat, id, from_me, sender, ts, kind, body,
-             quoted_id, quoted_sender, quoted_from_me, quoted_preview, quoted_status)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM chats WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
+             quoted_id, quoted_sender, quoted_from_me, quoted_preview, quoted_status, quoted_remote)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM chats WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
            AND NOT EXISTS (SELECT 1 FROM message_tombstones t WHERE t.chat = ? AND t.id = ?)",
     )
     .bind::<Text, _>(&m.chat)
@@ -578,6 +578,7 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     .bind::<Nullable<Integer>, _>(q.map(|q| i32::from(q.from_me)))
     .bind::<Nullable<Text>, _>(q.and_then(|q| q.preview.as_deref()))
     .bind::<Integer, _>(i32::from(q.is_some_and(|q| q.status)))
+    .bind::<Nullable<Text>, _>(q.and_then(|q| q.remote.as_deref()))
     .bind::<Text, _>(&m.chat)
     .bind::<BigInt, _>(m.ts_ms)
     .bind::<Text, _>(&m.chat)
@@ -811,7 +812,8 @@ static CHAT_SELECT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
 
 const CHAT_SELECT_TEMPLATE: &str = "\
 SELECT c.jid, c.kind,
-       COALESCE(c.name, ct.full_name, ct.first_name, ct.push_name) AS title,
+       CASE WHEN c.jid = (SELECT value FROM meta WHERE key = 'conta.own_jid') THEN 'Você (mensagem para você)'
+            ELSE COALESCE(c.name, ct.full_name, ct.first_name, ct.push_name) END AS title,
        c.seen_at, c.pinned, c.pinned_at, c.archived, c.muted_until, c.marked_unread, c.read_through,
        c.unread_hint, c.unread_hint_at,
        -- Só conta quando a última mensagem é posterior à última leitura (caso raro numa lista grande).
@@ -987,6 +989,8 @@ pub struct QuotedView {
     pub preview: Option<String>,
     /// A citada é um status (resposta a status).
     pub status: bool,
+    /// Nome da conversa de onde veio a citada, quando é outra (resposta em particular, C04).
+    pub remote_name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1100,6 +1104,8 @@ struct MsgRow {
     #[diesel(sql_type = Integer)]
     quoted_status: i32,
     #[diesel(sql_type = Nullable<Text>)]
+    quoted_remote_name: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
     sender: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
     transcript: Option<String>,
@@ -1181,6 +1187,7 @@ pub fn messages(
                 m.ts, m.kind, m.body, {st} AS status, s.failed,
                 m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
                 COALESCE(qe.body, m.quoted_preview) AS quoted_preview, m.quoted_status, m.sender, tr.body AS transcript,
+                CASE WHEN m.quoted_remote IS NOT NULL THEN COALESCE(rc.name, m.quoted_remote) END AS quoted_remote_name,
                 e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred,
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
@@ -1193,6 +1200,7 @@ pub fn messages(
          LEFT JOIN transcripts tr ON tr.chat = m.chat AND tr.id = m.id
          LEFT JOIN contacts ct ON ct.jid = m.sender
          LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
+         LEFT JOIN chats rc ON rc.jid = m.quoted_remote
          LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id
          LEFT JOIN message_edits e ON e.chat = m.chat AND e.id = m.id
          LEFT JOIN message_edits qe ON qe.chat = m.chat AND qe.id = m.quoted_id
@@ -1279,6 +1287,7 @@ pub fn messages(
                     sender_name: r.quoted_sender_name,
                     preview: r.quoted_preview,
                     status: r.quoted_status == 1,
+                    remote_name: r.quoted_remote_name,
                 }),
                 media: r.md_kind.filter(|_| r.vo == 0).map(|k| {
                     use base64::Engine as _;
@@ -1598,6 +1607,8 @@ struct OutboxRow {
     quoted_preview: Option<String>,
     #[diesel(sql_type = Integer)]
     quoted_status: i32,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_remote: Option<String>,
 }
 
 /// Itens com envio vencido, na ordem em que foram escritos. Itens cuja mensagem foi apagada saem da fila.
@@ -1616,7 +1627,7 @@ pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<Ou
     }
     let rows: Vec<OutboxRow> = diesel::sql_query(
         "SELECT o.chat, o.id, m.body, o.attempts, m.quoted_id, m.quoted_sender, m.quoted_from_me, m.quoted_preview,
-                m.quoted_status
+                m.quoted_status, m.quoted_remote
          FROM outbox o
          JOIN messages m ON m.chat = o.chat AND m.id = o.id AND m.from_me = 1
          WHERE o.next_at <= ? ORDER BY o.created_at, o.id LIMIT ?",
@@ -1637,6 +1648,7 @@ pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<Ou
                 from_me: r.quoted_from_me == Some(1),
                 preview: r.quoted_preview,
                 status: r.quoted_status == 1,
+                remote: r.quoted_remote,
             }),
         })
         .collect())

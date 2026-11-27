@@ -16,7 +16,7 @@ import { ZOOM_OPTIONS } from "./lib/prefs";
 import { isMuted } from "./lib/format";
 import { Pairing } from "./features/pairing/Pairing";
 import { ChatList } from "./features/chats/ChatList";
-import { Conversation } from "./features/chats/Conversation";
+import { Conversation, type PrivateReply } from "./features/chats/Conversation";
 import type { StatusTarget } from "./features/status/StatusList";
 import { CallOverlay } from "./features/calls/CallOverlay";
 import { AppearancePicker } from "./features/settings/AppearancePicker";
@@ -269,6 +269,8 @@ function Workspace({
     };
   }, []);
   const [open, setOpen] = useState<ChatSummary | null>(null);
+  // Resposta em particular (C04): a conversa com a pessoa abre já citando a mensagem do grupo.
+  const [privateReply, setPrivateReply] = useState<{ to: string; reply: PrivateReply } | null>(null);
   const [help, setHelp] = useState(false);
   const [prefs, savePrefs] = usePreferences();
   const label = connectionLabel(status.connection);
@@ -392,7 +394,16 @@ function Workspace({
         ) : pane === "communities" && community ? (
           <CommunityPage key={community} jid={community} onOpenChat={(j) => void openByJid(j)} onGone={() => setCommunity(null)} />
         ) : open ? (
-          <Conversation key={open.jid} chat={open} onOpenChat={(j) => void openByJid(j)} />
+          <Conversation
+            key={open.jid}
+            chat={open}
+            onOpenChat={(j) => void openByJid(j)}
+            privateReply={privateReply?.to === open.jid ? privateReply.reply : null}
+            onReplyPrivately={(to, reply) => {
+              setPrivateReply({ to, reply });
+              void openByJid(to);
+            }}
+          />
         ) : (
           <EmptyMain status={status} />
         )}

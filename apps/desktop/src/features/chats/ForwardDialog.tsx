@@ -7,7 +7,8 @@ import { errorText, t } from "../../lib/i18n";
 
 export const FORWARD_MAX = 5;
 
-export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string; onClose: () => void }) {
+/** `ids`: uma mensagem, ou várias da seleção múltipla (C22), encaminhadas na ordem da conversa. */
+export function ForwardDialog({ chat, ids, onClose }: { chat: string; ids: string[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -34,7 +35,7 @@ export function ForwardDialog({ chat, id, onClose }: { chat: string; id: string;
     setBusy(true);
     setError(null);
     try {
-      await commands.forwardMessage(chat, id, picked);
+      for (const id of ids) await commands.forwardMessage(chat, id, picked);
       onClose();
     } catch (e) {
       setError(errorText(e));

@@ -176,6 +176,7 @@ fn reply_to_status_keeps_the_status_quote_for_the_outbox() {
         from_me: false,
         preview: Some("almoço".into()),
         status: true,
+        remote: None,
     };
     enqueue_text(&mut c, ANA, "R1", "que delícia", Some(quote), NOW).unwrap();
     let due = due_outbox(&mut c, NOW, 10).unwrap();

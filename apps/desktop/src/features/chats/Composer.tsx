@@ -23,6 +23,7 @@ const TYPING_IDLE_MS = 4_000;
 export function Composer({
   chat,
   replyTo = null,
+  replyChat = null,
   editing = null,
   onCancel,
   onSent,
@@ -33,6 +34,8 @@ export function Composer({
   group?: boolean;
   /** Respondendo a esta mensagem (C03). */
   replyTo?: MessageView | null;
+  /** Resposta em particular (C04): o grupo de onde vem `replyTo`. */
+  replyChat?: string | null;
   /** Editando esta mensagem (C06): o texto dela vai para o campo, e enviar troca o texto. */
   editing?: MessageView | null;
   onCancel?: () => void;
@@ -127,7 +130,7 @@ export function Composer({
     try {
       await c.stop();
       if (send) {
-        await commands.voiceSend(chat, replyTo?.id ?? null);
+        await commands.voiceSend(chat, replyTo?.id ?? null, replyChat);
         onSent?.();
       } else {
         await commands.voiceCancel();
@@ -245,7 +248,7 @@ export function Composer({
         onSent?.();
         return;
       }
-      await commands.sendText(chat, body, replyTo?.id ?? null);
+      await commands.sendText(chat, body, replyTo?.id ?? null, replyChat);
       setText("");
       latest.current = "";
       window.clearTimeout(idleTimer.current);
@@ -275,7 +278,13 @@ export function Composer({
           </span>
           <div className="min-w-0 flex-1 border-l-4 border-accent pl-2 text-[13px]">
             <div className="font-semibold text-accent">
-              {editing ? t("Editando mensagem") : replyTo!.from_me ? t("Respondendo a você") : t("Respondendo a {0}", { 0: replyTo!.sender_name ?? "esta mensagem" })}
+              {editing
+                ? t("Editando mensagem")
+                : replyChat
+                  ? t("Respondendo em particular a {0}", { 0: replyTo!.sender_name ?? t("Contato") })
+                  : replyTo!.from_me
+                    ? t("Respondendo a você")
+                    : t("Respondendo a {0}", { 0: replyTo!.sender_name ?? "esta mensagem" })}
             </div>
             <div className="truncate text-muted">{plainText((editing ?? replyTo)!.body ?? (editing ?? replyTo)!.placeholder ?? "Mensagem")}</div>
           </div>
@@ -290,6 +299,7 @@ export function Composer({
           chat={chat}
           items={attachments}
           replyTo={replyTo}
+          replyChat={replyChat}
           onClose={() => setAttachments(null)}
           onSent={() => onSent?.()}
         />
@@ -350,7 +360,7 @@ export function Composer({
             onSticker={(st) => {
               setEmojiOpen(false);
               void commands
-                .sendSticker(chat, st.chat, st.id, replyTo?.id ?? null)
+                .sendSticker(chat, st.chat, st.id, replyTo?.id ?? null, replyChat)
                 .then(() => onSent?.())
                 .catch((e: unknown) => setError(errorText(e)));
             }}

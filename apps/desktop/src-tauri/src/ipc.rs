@@ -277,6 +277,7 @@ pub(crate) async fn send_text(
     jid: String,
     text: String,
     reply_to: Option<String>,
+    reply_chat: Option<String>,
 ) -> Result<String, String> {
     let body = text.trim_end().to_owned();
     if body.trim().is_empty() {
@@ -298,18 +299,7 @@ pub(crate) async fn send_text(
     let (j, i) = (jid.clone(), id.clone());
     with_db(&core, move |c| {
         // Resposta (C03): a citada leva id, autor e uma prévia curta do texto atual.
-        let quote = match reply_to {
-            Some(rid) => ponte_sync::message_target(c, &j, &rid)?
-                .filter(|t| !t.revoked)
-                .map(|t| Quote {
-                    id: t.id,
-                    sender: t.sender,
-                    from_me: t.from_me,
-                    preview: t.body.map(|b| b.chars().take(200).collect()),
-                    status: false,
-                }),
-            None => None,
-        };
+        let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         // Menções (C10): a própria mensagem já mostra os nomes das pessoas citadas.
         let mentions: Vec<ponte_core_domain::chat::Mention> = if j.ends_with("@g.us") {
             ponte_wa_adapter::mention_tokens(&body)
@@ -533,6 +523,7 @@ async fn voice_send(
     core: State<'_, Core>,
     jid: String,
     reply_to: Option<String>,
+    reply_chat: Option<String>,
 ) -> Result<String, String> {
     let rec = core
         .voice
@@ -576,18 +567,7 @@ async fn voice_send(
     };
     let (j, i, file) = (jid.clone(), id.clone(), done.file);
     with_db(&core, move |c| {
-        let quote = match reply_to {
-            Some(rid) => ponte_sync::message_target(c, &j, &rid)?
-                .filter(|t| !t.revoked)
-                .map(|t| Quote {
-                    id: t.id,
-                    sender: t.sender,
-                    from_me: t.from_me,
-                    preview: t.body.map(|b| b.chars().take(200).collect()),
-                    status: false,
-                }),
-            None => None,
-        };
+        let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         ponte_sync::enqueue_media(c, &j, &i, None, quote, media, &file, now_ms())
     })
     .await?;
@@ -736,6 +716,30 @@ async fn discard_prepared(core: State<'_, Core>, file: String) -> Result<(), Str
     Ok(())
 }
 
+/// Citação da resposta: a mensagem `reply_to` desta conversa ou, na resposta em particular (C04), do grupo
+/// `reply_chat`. Apagada ou inexistente: sem citação.
+fn reply_quote(
+    c: &mut diesel::SqliteConnection,
+    chat: &str,
+    reply_to: Option<&str>,
+    reply_chat: Option<&str>,
+) -> Result<Option<Quote>, ponte_sync::SyncError> {
+    let Some(rid) = reply_to else {
+        return Ok(None);
+    };
+    let from = reply_chat.filter(|r| *r != chat && r.ends_with("@g.us"));
+    Ok(ponte_sync::message_target(c, from.unwrap_or(chat), rid)?
+        .filter(|t| !t.revoked)
+        .map(|t| Quote {
+            id: t.id,
+            sender: t.sender,
+            from_me: t.from_me,
+            preview: t.body.map(|b| b.chars().take(200).collect()),
+            status: false,
+            remote: from.map(str::to_owned),
+        }))
+}
+
 /// O que a interface mede no arquivo antes de enviar, e as opções de envio.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 pub struct MediaExtras {
@@ -751,6 +755,7 @@ pub struct MediaExtras {
 /// Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_media(
     app: AppHandle,
     core: State<'_, Core>,
@@ -758,6 +763,7 @@ pub(crate) async fn send_media(
     prepared: crate::media::PreparedMedia,
     caption: Option<String>,
     reply_to: Option<String>,
+    reply_chat: Option<String>,
     extras: MediaExtras,
 ) -> Result<String, String> {
     use base64::Engine as _;
@@ -816,18 +822,7 @@ pub(crate) async fn send_media(
     };
     let file = prepared.file;
     with_db(&core, move |c| {
-        let quote = match reply_to {
-            Some(rid) => ponte_sync::message_target(c, &j, &rid)?
-                .filter(|t| !t.revoked)
-                .map(|t| Quote {
-                    id: t.id,
-                    sender: t.sender,
-                    from_me: t.from_me,
-                    preview: t.body.map(|b| b.chars().take(200).collect()),
-                    status: false,
-                }),
-            None => None,
-        };
+        let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())?;
         if view_once {
             ponte_sync::apply(
@@ -1210,6 +1205,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::polls::poll_view,
             crate::timers::chat_timer,
             crate::pins::pinned_messages,
+            crate::profile::self_chat,
             crate::timers::set_chat_timer,
             crate::ui_lang::set_ui_language,
             crate::external::open_external,

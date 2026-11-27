@@ -65,6 +65,10 @@ export function Bubble({
   pinned = false,
   highlight = false,
   onJump,
+  onReplyPrivately,
+  selecting = false,
+  selected = false,
+  onToggleSelect,
 }: {
   m: MessageView;
   chat: string;
@@ -76,6 +80,12 @@ export function Bubble({
   highlight?: boolean;
   /** Pular até outra mensagem da conversa (a respondida, C03). */
   onJump?: (id: string) => void;
+  /** Responder em particular (C04): mensagem de grupo de outra pessoa → conversa com ela. */
+  onReplyPrivately?: (m: MessageView) => void;
+  /** Seleção múltipla (C22): clicar marca ou desmarca em vez de abrir. */
+  selecting?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (m: MessageView) => void;
   onError: (e: string) => void;
   onReply: (m: MessageView) => void;
   onEdit: (m: MessageView) => void;
@@ -137,7 +147,28 @@ export function Bubble({
   }
 
   return (
-    <div className={`group flex flex-col ${m.from_me ? "items-end" : "items-start"}`}>
+    <div
+      className={`group relative flex flex-col ${m.from_me ? "items-end" : "items-start"} ${selecting ? "cursor-pointer pl-8" : ""} ${selected ? "rounded-lg bg-accent/10" : ""}`}
+      onClickCapture={
+        selecting
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleSelect?.(m);
+            }
+          : undefined
+      }
+    >
+      {selecting && (
+        <span
+          role="checkbox"
+          aria-checked={selected}
+          aria-label={t("Selecionar mensagem")}
+          className={`absolute left-1 top-3 flex h-5 w-5 items-center justify-center rounded border-2 ${selected ? "border-accent bg-accent text-on-accent" : "border-muted"}`}
+        >
+          {selected && <Icon name="check" size={13} />}
+        </span>
+      )}
       <div ref={ref} className="relative max-w-[min(68%,560px)]">
         <div
           className={`px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] transition-shadow ${highlight ? "ring-2 ring-accent" : ""} ${
@@ -165,6 +196,7 @@ export function Bubble({
               <div className="font-semibold text-accent">
                 {m.quoted.from_me ? t("Você") : (m.quoted.sender_name ?? t("Contato"))}
                 {m.quoted.status && <span className="font-normal opacity-80"> {t("· Status")}</span>}
+                {m.quoted.remote_name && <span className="font-normal opacity-80"> · {m.quoted.remote_name}</span>}
               </div>
               <div className="line-clamp-2 opacity-80">{m.quoted.preview ? plainText(m.quoted.preview) : t("Mensagem")}</div>
             </div>
@@ -242,6 +274,10 @@ export function Bubble({
         {menu === "actions" && (
           <div role="menu" className={`absolute top-8 z-30 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
             {can.reply && <MenuItem icon="reply" label={t("Responder")} onClick={() => (setMenu(null), onReply(m))} />}
+            {onToggleSelect && <MenuItem icon="check" label={t("Selecionar")} onClick={() => (setMenu(null), onToggleSelect(m))} />}
+            {can.reply && group && !m.from_me && m.sender?.endsWith("@s.whatsapp.net") && onReplyPrivately && (
+              <MenuItem icon="reply" label={t("Responder em particular")} onClick={() => (setMenu(null), onReplyPrivately(m))} />
+            )}
             {can.copy && (
               <MenuItem
                 icon="copy"
@@ -291,7 +327,7 @@ export function Bubble({
         )}
       </div>
 
-      {forwarding && <ForwardDialog chat={chat} id={m.id} onClose={() => setForwarding(false)} />}
+      {forwarding && <ForwardDialog chat={chat} ids={[m.id]} onClose={() => setForwarding(false)} />}
       {info && <ReceiptsDialog chat={chat} id={m.id} onClose={() => setInfo(false)} />}
       {m.reactions.length > 0 && (
         <div className={`-mt-1.5 flex flex-wrap gap-1 ${m.from_me ? "mr-2 justify-end" : "ml-2"}`}>

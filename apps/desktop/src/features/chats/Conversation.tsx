@@ -11,8 +11,10 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { Bubble } from "./Bubble";
 import { Composer } from "./Composer";
+import { ForwardDialog } from "./ForwardDialog";
+import { canForwardAll, copyText, inOrder, starTarget } from "../../lib/selection";
 import { timerLabel, useChatTimer } from "./ChatTimer";
-import { errorText, t } from "../../lib/i18n";
+import { errorText, plural, t } from "../../lib/i18n";
 
 const PAGE = 60;
 
@@ -21,7 +23,21 @@ function windowActive() {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
-export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenChat?: (jid: string) => void }) {
+/** Resposta em particular (C04) a caminho: a mensagem do grupo `from` que a conversa nova deve citar. */
+export type PrivateReply = { from: string; msg: MessageView };
+
+export function Conversation({
+  chat,
+  onOpenChat,
+  onReplyPrivately,
+  privateReply = null,
+}: {
+  chat: ChatSummary;
+  onOpenChat?: (jid: string) => void;
+  onReplyPrivately?: (to: string, reply: PrivateReply) => void;
+  /** Abrir já respondendo em particular a esta mensagem de grupo. */
+  privateReply?: PrivateReply | null;
+}) {
   const isGroup = chat.kind === "group";
   const [group, setGroup] = useState<GroupView | null>(null);
   const [panel, setPanel] = useState(false);
@@ -52,7 +68,8 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
   const list = useRef<VirtuosoHandle>(null);
   const lastMarked = useRef(0);
   const activity = useActivity(chat.jid);
-  const [replyTo, setReplyTo] = useState<MessageView | null>(null);
+  const [replyTo, setReplyTo] = useState<MessageView | null>(privateReply?.msg ?? null);
+  const [replyChat, setReplyChat] = useState<string | null>(privateReply?.from ?? null);
 
   // Conversa aberta: sem aviso do Windows para ela enquanto a janela estiver em foco.
   useEffect(() => {
@@ -60,6 +77,35 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
     return () => void commands.setActiveChat(null).catch(() => {});
   }, [chat.jid]);
   const [editing, setEditing] = useState<MessageView | null>(null);
+
+  // Seleção múltipla (C22): marcar várias para copiar, favoritar, encaminhar ou apagar de uma vez.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkForward, setBulkForward] = useState(false);
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const selecting = selected.size > 0;
+  const toggleSelect = (m: MessageView) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(m.id)) n.delete(m.id);
+      else n.add(m.id);
+      return n;
+    });
+  useEffect(() => setSelected(new Set()), [chat.jid]);
+  useEffect(() => {
+    if (!selecting) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !bulkForward && setSelected(new Set());
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [selecting, bulkForward]);
+  async function bulk(action: (id: string) => Promise<unknown>) {
+    const ids = inOrder(msgs, selected).map((m) => m.id);
+    try {
+      for (const id of ids) await action(id);
+      setSelected(new Set());
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
 
   // Mensagens fixadas (C11): a faixa no topo mostra uma por vez; clicar pula até ela e passa para a próxima.
   const [pinned, setPinned] = useState<PinnedView[]>([]);
@@ -291,8 +337,13 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
                   onError={setError}
                   onReply={(x) => {
                     setEditing(null);
+                    setReplyChat(null);
                     setReplyTo(x);
                   }}
+                  onReplyPrivately={(x) => x.sender && onReplyPrivately?.(x.sender, { from: chat.jid, msg: x })}
+                  selecting={selecting}
+                  selected={selected.has(m.id)}
+                  onToggleSelect={toggleSelect}
                   onEdit={(x) => {
                     setReplyTo(null);
                     setEditing(x);
@@ -303,21 +354,109 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
           }}
         />
       )}
-      {sendBlockedReason(group) ? (
+      {selecting ? (
+        <footer className="flex shrink-0 items-center gap-2 bg-surface px-4 py-3 text-sm">
+          <button type="button" aria-label={t("Cancelar seleção")} className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2" onClick={() => setSelected(new Set())}>
+            <Icon name="close" size={18} />
+          </button>
+          <span className="flex-1 font-medium">{plural(selected.size, "{n} selecionada", "{n} selecionadas")}</span>
+          <button
+            type="button"
+            title={t("Copiar")}
+            aria-label={t("Copiar")}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(copyText(inOrder(msgs, selected), chat.title))
+                .then(() => setSelected(new Set()))
+                .catch((e: unknown) => setError(errorText(e)))
+            }
+          >
+            <Icon name="copy" size={18} />
+          </button>
+          <button
+            type="button"
+            title={t("Favoritar")}
+            aria-label={t("Favoritar")}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => {
+              const starred = starTarget(inOrder(msgs, selected));
+              void bulk((id) => commands.messageAction(chat.jid, id, { kind: "star", starred }));
+            }}
+          >
+            <Icon name="star" size={18} />
+          </button>
+          <button
+            type="button"
+            title={t("Encaminhar")}
+            aria-label={t("Encaminhar")}
+            disabled={!canForwardAll(inOrder(msgs, selected))}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40"
+            onClick={() => setBulkForward(true)}
+          >
+            <Icon name="forward" size={18} />
+          </button>
+          <button
+            type="button"
+            title={t("Apagar para mim")}
+            aria-label={t("Apagar para mim")}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-danger hover:bg-surface-2"
+            onClick={() => setBulkDelete(true)}
+          >
+            <Icon name="trash" size={18} />
+          </button>
+          {bulkForward && (
+            <ForwardDialog
+              chat={chat.jid}
+              ids={inOrder(msgs, selected).map((m) => m.id)}
+              onClose={() => {
+                setBulkForward(false);
+                setSelected(new Set());
+              }}
+            />
+          )}
+          {bulkDelete && (
+            <div role="dialog" aria-label={t("Apagar mensagens")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+              <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-surface p-5 shadow-2xl">
+                <p className="m-0 font-medium">{plural(selected.size, "Apagar {n} mensagem só para você?", "Apagar {n} mensagens só para você?")}</p>
+                <p className="m-0 text-xs text-muted">{t("Somem deste computador e dos outros aparelhos desta conta; os outros participantes continuam vendo.")}</p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={() => setBulkDelete(false)}>
+                    {t("Cancelar")}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white"
+                    onClick={() => {
+                      setBulkDelete(false);
+                      void bulk((id) => commands.messageAction(chat.jid, id, { kind: "delete_for_me" }));
+                    }}
+                  >
+                    {t("Apagar para mim")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </footer>
+      ) : sendBlockedReason(group) ? (
         <footer className="shrink-0 bg-surface px-6 py-4 text-center text-sm text-muted">{sendBlockedReason(group)}</footer>
       ) : (
       <Composer
         chat={chat.jid}
         group={isGroup}
         replyTo={replyTo}
+        replyChat={replyChat}
         editing={editing}
         onCancel={() => {
           setReplyTo(null);
+          setReplyChat(null);
           setEditing(null);
         }}
         onSent={() => {
           const wasEditing = editing != null;
           setReplyTo(null);
+          setReplyChat(null);
           setEditing(null);
           if (!wasEditing) list.current?.scrollToIndex({ index: "LAST", behavior: "smooth" });
         }}
