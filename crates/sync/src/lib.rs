@@ -135,6 +135,33 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
                 .execute(c)?;
             }
         }
+        SyncFact::GroupParent {
+            chat,
+            parent,
+            at_ms,
+        } => {
+            // O mais recente vence; no empate, o maior (vazio perde), para dar o mesmo resultado em qualquer ordem.
+            diesel::sql_query(
+                "INSERT INTO group_parents (chat, parent, at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (chat) DO UPDATE SET parent = excluded.parent, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND COALESCE(excluded.parent, '') > COALESCE(parent, ''))",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Nullable<Text>, _>(parent.as_deref())
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
+        SyncFact::CommunityName { jid, name, at_ms } => {
+            diesel::sql_query(
+                "INSERT INTO community_names (jid, name, at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (jid) DO UPDATE SET name = excluded.name, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND excluded.name > name)",
+            )
+            .bind::<Text, _>(jid)
+            .bind::<Text, _>(name)
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
         SyncFact::RevokedByAdmin { chat, id, admin } => {
             // O menor vence (mesmo resultado em qualquer ordem; na prática só há um).
             diesel::sql_query(
@@ -778,6 +805,8 @@ pub struct ChatSummary {
     pub archived: bool,
     /// 0 = som ativo; -1 = para sempre; > 0 = até (ms).
     pub muted_until_ms: f64,
+    /// Nome da comunidade de que o grupo faz parte (G01), quando conhecido.
+    pub community: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -832,6 +861,8 @@ struct ChatRow {
     last_edit_body: Option<String>,
     #[diesel(sql_type = BigInt)]
     last_revoked: i64,
+    #[diesel(sql_type = Nullable<Text>)]
+    community: Option<String>,
 }
 
 static CHAT_SELECT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
@@ -856,8 +887,10 @@ SELECT c.jid, c.kind,
        NULLIF(MAX(COALESCE(s.status, 0), COALESCE(CASE WHEN c.kind = 'group' AND c.last_from_me = 1
                                                       THEN {group_status} END, 0)), 0) AS last_status,
        s.failed AS last_failed,
-       le.body AS last_edit_body, (lr.id IS NOT NULL) AS last_revoked
+       le.body AS last_edit_body, (lr.id IS NOT NULL) AS last_revoked, cn.name AS community
 FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
+LEFT JOIN group_parents gp ON gp.chat = c.jid
+LEFT JOIN community_names cn ON cn.jid = gp.parent
 LEFT JOIN message_edits le ON le.chat = c.jid AND le.id = c.last_id
 LEFT JOIN message_revokes lr ON lr.chat = c.jid AND lr.id = c.last_id
 LEFT JOIN message_status s ON c.last_from_me = 1 AND s.chat = c.jid AND s.id = c.last_id
@@ -954,6 +987,7 @@ fn summary(r: ChatRow) -> (ChatSummary, i64) {
         pinned: r.pinned == 1,
         archived: r.archived == 1,
         muted_until_ms: r.muted_until as f64,
+        community: r.community.filter(|n| !n.trim().is_empty()),
         jid: r.jid,
     };
     (s, r.pinned_at)
@@ -1613,7 +1647,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

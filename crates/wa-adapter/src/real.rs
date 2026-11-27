@@ -1137,15 +1137,24 @@ impl WaEngine for WhatsAppRustEngine {
             .as_ref()
             .and_then(|e| e.expiration)
             .unwrap_or(0);
-        let _ = apply_blocking(
-            self.sink.clone(),
-            vec![SyncFact::ChatTimer {
-                chat: convert::strip_device(&g.to_string()),
-                secs: timer,
+        let chat = convert::strip_device(&g.to_string());
+        let mut facts = vec![SyncFact::ChatTimer {
+            chat: chat.clone(),
+            secs: timer,
+            at_ms: now_ms(),
+        }];
+        if !meta.is_parent_group {
+            // De qual comunidade o grupo faz parte (para a lista de conversas mostrar o nome dela).
+            facts.push(SyncFact::GroupParent {
+                chat,
+                parent: meta
+                    .parent_group_jid
+                    .as_ref()
+                    .map(|p| convert::strip_device(&p.to_string())),
                 at_ms: now_ms(),
-            }],
-        )
-        .await;
+            });
+        }
+        let _ = apply_blocking(self.sink.clone(), facts).await;
         info_of(&client, &meta).await
     }
 

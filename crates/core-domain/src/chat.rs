@@ -321,6 +321,18 @@ pub enum SyncFact {
         secs: u32,
         at_ms: i64,
     },
+    /// O grupo faz parte da comunidade `parent` (`None` = de nenhuma), visto em `at_ms` (G01). O mais recente vence.
+    GroupParent {
+        chat: String,
+        parent: Option<String>,
+        at_ms: i64,
+    },
+    /// Nome de uma comunidade (G01), para a lista de conversas. O mais recente vence.
+    CommunityName {
+        jid: String,
+        name: String,
+        at_ms: i64,
+    },
     /// Mensagem de outra pessoa apagada para todos por um admin do grupo (C08): quem apagou ("me" = esta conta).
     RevokedByAdmin {
         chat: String,
@@ -537,6 +549,8 @@ impl std::fmt::Debug for SyncFact {
             Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
             Self::ViewOnce { .. } => "ViewOnce",
             Self::RevokedByAdmin { .. } => "RevokedByAdmin",
+            Self::GroupParent { .. } => "GroupParent",
+            Self::CommunityName { .. } => "CommunityName",
             // Nomes, números e coordenadas nunca vão para log.
             Self::Card { card, .. } => match card {
                 crate::card::Card::Contacts { contacts } => {

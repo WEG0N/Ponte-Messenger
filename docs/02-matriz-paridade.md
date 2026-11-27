@@ -150,7 +150,7 @@ Interface existente não conta como concluído.
 
 | ID | Funcionalidade | Comportamento esperado | Oficial Win | whatsapp-rust | Implementação adicional | Dependências | Critério de aceitação | Status |
 |---|---|---|---|---|---|---|---|---|
-| G01 | Ver comunidades | Aba/lista com grupos vinculados | ✅ | ✅ | Navegação dedicada | F | — | 🟨 botão Comunidades: lista e grupos de cada uma, avisos primeiro (Fase 8b); nome da comunidade na lista de conversas pendente |
+| G01 | Ver comunidades | Aba/lista com grupos vinculados | ✅ | ✅ | Navegação dedicada | F | — | 🟨 botão Comunidades: lista e grupos de cada uma, avisos primeiro (Fase 8b); nome da comunidade acima do nome do grupo na lista de conversas, aprendido ao abrir o grupo ou a página da comunidade (Fase 14b) |
 | G02 | Criar comunidade | Nome, descrição, foto | ✅ 🔎 | ✅ | — | G01 | — | 🟨 nome e descrição (Fase 8b); foto pendente |
 | G03 | Gerenciar grupos vinculados | Vincular/desvincular/criar grupo dentro | ✅ | ✅ (subgroups) | — | G02 | — | 🟨 admin vincula grupo seu e desvincula (Fase 8b); criar grupo dentro da comunidade pendente |
 | G04 | Avisos da comunidade | Grupo de avisos (só admins enviam) | ✅ | ✅ | — | G01 | — | 🟨 grupo de avisos abre como conversa; só admins enviam pela regra de grupo (Fase 8b) |

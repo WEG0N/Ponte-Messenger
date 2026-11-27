@@ -46,6 +46,18 @@ pub(crate) async fn list_communities(core: State<'_, Core>) -> Result<Vec<Commun
         .take(now_ms())
         .map_err(|w| too_fast("Consultas de comunidade", w))?;
     let list = engine(&core).await?.communities().await.map_err(offline)?;
+    let now = now_ms();
+    let names: Vec<ponte_core_domain::chat::SyncFact> = list
+        .iter()
+        .filter_map(|c| {
+            Some(ponte_core_domain::chat::SyncFact::CommunityName {
+                jid: c.jid.clone(),
+                name: c.name.clone().filter(|n| !n.trim().is_empty())?,
+                at_ms: now,
+            })
+        })
+        .collect();
+    let _ = with_db(&core, move |c| ponte_sync::apply(c, &names)).await;
     Ok(list
         .into_iter()
         .map(|c| CommunityView {
@@ -115,6 +127,24 @@ pub(crate) async fn community_detail(
                 joined,
             });
         }
+        // A lista de conversas mostra o nome da comunidade nos grupos dela.
+        let now = now_ms();
+        let mut facts: Vec<ponte_core_domain::chat::SyncFact> = groups
+            .iter()
+            .map(|g| ponte_core_domain::chat::SyncFact::GroupParent {
+                chat: g.jid.clone(),
+                parent: Some(j.clone()),
+                at_ms: now,
+            })
+            .collect();
+        if let Some(name) = info.subject.clone().filter(|n| !n.trim().is_empty()) {
+            facts.push(ponte_core_domain::chat::SyncFact::CommunityName {
+                jid: j.clone(),
+                name,
+                at_ms: now,
+            });
+        }
+        ponte_sync::apply(c, &facts)?;
         let linkable = ponte_sync::admin_groups(c)?
             .into_iter()
             .filter(|(gj, _)| *gj != j && !groups.iter().any(|g| &g.jid == gj))

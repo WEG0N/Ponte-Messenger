@@ -65,7 +65,7 @@
 - [x] "Apagada por um admin".
 - [ ] Mídia nas publicações de canais.
 - [ ] Foto da comunidade e criar grupo dentro da comunidade.
-- [ ] Nome da comunidade na lista de conversas.
+- [x] Nome da comunidade na lista de conversas (aparece depois de abrir o grupo ou a página da comunidade).
 - [ ] Status: publicar de voz e tocar áudio; mudar a privacidade pelo Ponte; recibo de leitura respeitando K04.
 
 ## Lote 2 — menos frequente

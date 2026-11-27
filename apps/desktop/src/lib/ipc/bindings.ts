@@ -755,6 +755,8 @@ export type ChatSummary_Deserialize = {
 	archived: boolean,
 	/**  0 = som ativo; -1 = para sempre; > 0 = até (ms). */
 	muted_until_ms: number | null,
+	/**  Nome da comunidade de que o grupo faz parte (G01), quando conhecido. */
+	community?: string | null,
 };
 
 export type ChatSummary_Serialize = {
@@ -769,6 +771,8 @@ export type ChatSummary_Serialize = {
 	archived: boolean,
 	/**  0 = som ativo; -1 = para sempre; > 0 = até (ms). */
 	muted_until_ms: number | null,
+	/**  Nome da comunidade de que o grupo faz parte (G01), quando conhecido. */
+	community: string | null,
 };
 
 /**  Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo). */

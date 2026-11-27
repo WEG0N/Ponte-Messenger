@@ -53,6 +53,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
       >
         <Avatar id={chat.jid} name={chat.title} size={48} group={chat.kind === "group"} />
         <div className="min-w-0 flex-1">
+          {chat.community && <div className="truncate text-[11px] leading-tight text-muted">{chat.community}</div>}
           <div className="flex items-baseline justify-between gap-2">
             <span className={`truncate text-[15px] ${badge != null ? "font-semibold" : "font-medium"}`}>{chat.title}</span>
             <span className={`shrink-0 text-xs ${badge != null && !muted ? "font-semibold text-accent" : "text-muted"}`}>

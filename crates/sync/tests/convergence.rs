@@ -184,6 +184,11 @@ fn fact() -> impl Strategy<Value = SyncFact> {
                 live: true,
             }),
         }),
+        // Comunidade do grupo (G01): o vínculo e o nome mais recentes vencem.
+        1 => (prop::option::of(prop::sample::select(vec!["c1@g.us", "c2@g.us"])), at())
+            .prop_map(|(p, at_ms)| SyncFact::GroupParent { chat: GROUP.into(), parent: p.map(str::to_owned), at_ms }),
+        1 => (prop::sample::select(vec!["c1@g.us", "c2@g.us"]), prop::sample::select(vec!["Bairro", "Escola"]), at())
+            .prop_map(|(j, n, at_ms)| SyncFact::CommunityName { jid: j.into(), name: n.into(), at_ms }),
         // Apagada por um admin (C08).
         1 => (0u8..6, prop::sample::select(&PEOPLE[..])).prop_map(|(id, p)| SyncFact::RevokedByAdmin {
             chat: GROUP.into(),

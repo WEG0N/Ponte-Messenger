@@ -1395,6 +1395,7 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
                 sub(chat);
                 sub(admin);
             }
+            SyncFact::GroupParent { .. } | SyncFact::CommunityName { .. } => {}
             SyncFact::Group(g) => {
                 if let Some(cr) = g.creator.as_mut() {
                     sub(cr);
@@ -1476,6 +1477,7 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
             visit(chat);
             visit(admin);
         }
+        SyncFact::GroupParent { .. } | SyncFact::CommunityName { .. } => {}
         SyncFact::Group(g) => {
             if let Some(cr) = &g.creator {
                 visit(cr);
