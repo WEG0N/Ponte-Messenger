@@ -13,6 +13,8 @@ testing = []
 
 [dependencies]
 base64 = "0.22"
+hex.workspace = true
+sha2.workspace = true
 ponte-core-domain.workspace = true
 ponte-security.workspace = true
 whatsapp-rust.workspace = true

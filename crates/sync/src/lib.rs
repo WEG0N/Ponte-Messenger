@@ -40,7 +40,9 @@ pub use channels::{
     oldest_server_id,
 };
 mod groups;
+mod inbox;
 mod lids;
+pub use inbox::{drop_history_chunk, keep_history_chunk, kept_history_chunks};
 pub use lids::unmapped_lids;
 mod status;
 pub use groups::{
@@ -818,6 +820,8 @@ pub struct ChatSummary {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ChatList {
     pub chats: Vec<ChatSummary>,
+    /// Quantas conversas passam no filtro e na busca (a página pode trazer menos).
+    pub total: u32,
     pub archived_count: u32,
     pub unread_chats: u32,
 }
@@ -1041,6 +1045,7 @@ pub fn list_chats(
             .then(a.jid.cmp(&b.jid))
     });
     Ok(ChatList {
+        total: u32::try_from(all.len()).unwrap_or(u32::MAX),
         chats: all.into_iter().map(|(s, _)| s).collect(),
         archived_count,
         unread_chats,

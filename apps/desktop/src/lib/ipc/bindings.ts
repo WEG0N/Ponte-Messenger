@@ -17,8 +17,11 @@ export const commands = {
 	restartEngine: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_engine", undefined, options),
 	/**  "Desconectar este computador": desvincula no servidor; o núcleo então apaga os dados locais. */
 	logout: (options?: InvokeOptions) => __TAURI_INVOKE<null>("logout", undefined, options),
-	/**  Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas. */
-	listChats: (filter: ChatFilter, query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatList_Serialize>("list_chats", { filter, query }, options),
+	/**
+	 *  Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas. `limit` corta
+	 *  a página (as primeiras, na ordem da lista); `total` diz quantas há.
+	 */
+	listChats: (filter: ChatFilter, query: string | null, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatList_Serialize>("list_chats", { filter, query, limit }, options),
 	/**  Mensagens sincronizadas de uma conversa (leitura). `before_ms` pagina para trás. */
 	chatMessages: (jid: string, beforeMs: number | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<MessageView_Serialize[]>("chat_messages", { jid, beforeMs, limit }, options),
 	/**  Contatos sincronizados do celular (E01, E02). */
@@ -731,12 +734,16 @@ export type ChatList = ChatList_Serialize | ChatList_Deserialize;
 
 export type ChatList_Deserialize = {
 	chats: ChatSummary_Deserialize[],
+	/**  Quantas conversas passam no filtro e na busca (a página pode trazer menos). */
+	total: number,
 	archived_count: number,
 	unread_chats: number,
 };
 
 export type ChatList_Serialize = {
 	chats: ChatSummary_Serialize[],
+	/**  Quantas conversas passam no filtro e na busca (a página pode trazer menos). */
+	total: number,
 	archived_count: number,
 	unread_chats: number,
 };

@@ -625,6 +625,16 @@ pub trait SyncSink: Send + Sync + 'static {
     fn chat_timer(&self, _chat: &str) -> u32 {
         0
     }
+    /// Guarda um bloco de histórico (comprimido) antes do recibo ao celular; `Ok` só depois de gravado.
+    fn keep_history(&self, _key: &str, _data: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
+    /// O bloco guardado foi aplicado (ou é ilegível).
+    fn drop_history(&self, _key: &str) {}
+    /// Blocos guardados e ainda não aplicados (o app caiu antes), para aplicar ao conectar.
+    fn kept_history(&self) -> Vec<(String, Vec<u8>)> {
+        Vec::new()
+    }
 }
 
 /// Dados de uma enquete para votar e decifrar votos. `Debug` não mostra o segredo.

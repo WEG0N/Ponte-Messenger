@@ -19,7 +19,7 @@ use tokio::sync::broadcast;
 use wacore::store::DevicePropsOverride;
 use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::prelude::{Bot, BotHandle, Client, Event, InboundMessage, Jid};
-use whatsapp_rust::types::durability_hook::InboundDurabilityHook;
+use whatsapp_rust::types::durability_hook::{HistorySyncCaptureHook, InboundDurabilityHook};
 
 use crate::{
     EngineError, MemberRefused, MsgRef, ReadMark, SyncSink, WaEngine, convert,
@@ -598,10 +598,14 @@ impl WaEngine for WhatsAppRustEngine {
             sink: self.sink.clone(),
             tx: self.tx.clone(),
         });
+        let keeper = Arc::new(HistoryKeeper {
+            sink: self.sink.clone(),
+        });
         let bot = Bot::builder()
             .with_backend(store)
             .with_device_props(DevicePropsOverride::new().with_os(DEVICE_NAME))
             .with_inbound_durability_hook_arc(durability)
+            .with_history_sync_capture_hook_arc(keeper)
             .on_event(move |ev, client| {
                 let m = map::map(&ev);
                 if let Some(s) = m.state {
@@ -613,7 +617,14 @@ impl WaEngine for WhatsAppRustEngine {
                 on_call_event(&ev, &calls, &sink, &tx);
                 on_account_event(&ev, &client, &tx);
                 let (sink, tx, inflight) = (sink.clone(), tx.clone(), inflight.clone());
-                async move { on_sync_event(&ev, &client, sink, tx, &inflight).await }
+                async move {
+                    if matches!(*ev, Event::Connected(_)) {
+                        // Blocos de histórico que ficaram guardados sem aplicar (o app caiu antes).
+                        let (client, sink, tx) = (client.clone(), sink.clone(), tx.clone());
+                        tokio::spawn(async move { replay_kept_history(&client, sink, tx).await });
+                    }
+                    on_sync_event(&ev, &client, sink, tx, &inflight).await
+                }
             })
             .build()
             .await
@@ -3131,6 +3142,72 @@ fn send_error(e: whatsapp_rust::SendError) -> EngineError {
     }
 }
 
+/// Guarda cada bloco de histórico no banco cifrado antes do recibo ao celular (que não reenvia blocos já
+/// confirmados). O bloco sai da caixa depois de aplicado; se o app cair antes, é aplicado na próxima conexão.
+struct HistoryKeeper {
+    sink: Arc<dyn SyncSink>,
+}
+
+#[async_trait]
+impl HistorySyncCaptureHook for HistoryKeeper {
+    async fn on_history_sync(
+        &self,
+        _client: Arc<Client>,
+        _message_id: &str,
+        _sync_type: Option<waproto::whatsapp::message::HistorySyncType>,
+        compressed: &[u8],
+    ) -> anyhow::Result<()> {
+        let key = history_key(compressed);
+        let data = compressed.to_vec();
+        let sink = self.sink.clone();
+        tokio::task::spawn_blocking(move || sink.keep_history(&key, &data))
+            .await
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?
+            .map_err(|e| anyhow::anyhow!(e))
+    }
+}
+
+/// Chave do bloco guardado: SHA-256 do bloco comprimido, igual no gancho e no evento.
+fn history_key(compressed: &[u8]) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(compressed))
+}
+
+/// Aplica os blocos de histórico guardados e ainda não aplicados.
+async fn replay_kept_history(
+    client: &Client,
+    sink: Arc<dyn SyncSink>,
+    tx: broadcast::Sender<DomainEvent>,
+) {
+    let s = sink.clone();
+    let Ok(kept) = tokio::task::spawn_blocking(move || s.kept_history()).await else {
+        return;
+    };
+    let mut applied = 0usize;
+    for (key, data) in kept {
+        let decoded = tokio::task::spawn_blocking(move || convert::kept_history(data)).await;
+        let Ok(decoded) = decoded else {
+            continue;
+        };
+        if let Some((mut facts, known)) = decoded {
+            canonicalize(client, &mut facts, known).await;
+            if let Err(e) = apply_blocking(sink.clone(), facts).await {
+                tracing::error!(erro = %e, "falha ao aplicar bloco de histórico guardado");
+                continue;
+            }
+            applied += 1;
+        } else {
+            tracing::warn!("bloco de histórico guardado ilegível descartado");
+        }
+        let s = sink.clone();
+        let _ = tokio::task::spawn_blocking(move || s.drop_history(&key)).await;
+    }
+    if applied > 0 {
+        tracing::info!(blocos = applied, "blocos de histórico guardados aplicados");
+        let _ = tx.send(DomainEvent::ChatsChanged);
+    }
+}
+
 /// Resolve os JIDs `@lid` dos fatos para o número, quando o mapeamento é conhecido (pelo histórico ou pela
 /// biblioteca): a mesma pessoa vira uma conversa só. Os mapeamentos também viram fatos, para juntar ao número o
 /// que já estava gravado pelo LID.
@@ -3193,11 +3270,13 @@ async fn on_sync_event(
     inflight: &Inflight,
 ) {
     let mut known = HashMap::new();
+    let mut kept: Option<String> = None;
     let mut facts = match ev {
         Event::HistorySync(h) => {
             if let Some(p) = h.progress() {
                 let _ = tx.send(DomainEvent::HistorySyncProgress { percent: p });
             }
+            kept = Some(history_key(h.compressed_bytes()));
             let h = (**h).clone();
             let decoded = tokio::task::spawn_blocking(move || {
                 h.get()
@@ -3211,6 +3290,9 @@ async fn on_sync_event(
                 }
                 Ok(None) => {
                     tracing::warn!("bloco de histórico ilegível ignorado");
+                    if let Some(k) = kept {
+                        let _ = tokio::task::spawn_blocking(move || sink.drop_history(&k)).await;
+                    }
                     return;
                 }
                 Err(e) => {
@@ -3276,9 +3358,12 @@ async fn on_sync_event(
     }
     canonicalize(client, &mut facts, known).await;
     let n = facts.len();
-    match apply_blocking(sink, facts).await {
+    match apply_blocking(sink.clone(), facts).await {
         Ok(()) => {
             tracing::debug!(fatos = n, "sincronização aplicada");
+            if let Some(k) = kept {
+                let _ = tokio::task::spawn_blocking(move || sink.drop_history(&k)).await;
+            }
             let _ = tx.send(DomainEvent::ChatsChanged);
         }
         Err(e) => tracing::error!(erro = %e, "falha ao aplicar sincronização"),

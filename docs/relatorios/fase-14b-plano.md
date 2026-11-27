@@ -57,8 +57,9 @@
 - [x] Juntar a mesma pessoa por LID e número (conversas duplicadas): ao descobrir o número, o que estava
   gravado pelo LID passa para o número; o que chega depois pelo LID também. Ao conectar, os LIDs antigos são
   juntados quando a biblioteca já conhece o número.
-- [ ] Paginar a lista de conversas no IPC.
-- [ ] Durabilidade dos blocos de histórico.
+- [x] Paginar a lista de conversas no IPC: 150 por vez, mais ao rolar até o fim (ou descer com as setas).
+- [x] Durabilidade dos blocos de histórico: cada bloco fica no banco cifrado antes do recibo ao celular e sai
+  depois de aplicado; se o app cair antes, é aplicado na próxima conexão.
 
 **Pendências de grupos, comunidades, canais e status:**
 

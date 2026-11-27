@@ -204,6 +204,9 @@ function NewChat({ onOpen, onClose }: { onOpen: (c: ChatSummary) => void; onClos
   );
 }
 
+/** Conversas por página da lista. */
+const PAGE = 150;
+
 export function ChatList({ selected, onOpen }: { selected: string | null; onOpen: (c: ChatSummary) => void }) {
   const [filter, setFilter] = useState<ChatFilter>("all");
   const [query, setQuery] = useState("");
@@ -227,6 +230,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
     const next = arrowStep(chats.length, at, e.key === "ArrowDown" ? 1 : -1);
     const c = next == null ? undefined : chats[next];
     if (!c) return;
+    if (next === chats.length - 1) more();
     onOpen(c);
     list.current?.scrollIntoView({ index: next ?? 0, behavior: "auto" });
   };
@@ -253,12 +257,18 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
       .then((c) => onOpen(c as ChatSummary))
       .catch((e: unknown) => setError(errorText(e)));
 
+  // A lista vem aos pedaços: a primeira página e mais uma a cada vez que a rolagem chega ao fim.
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [filter, query]);
   const load = useCallback(() => {
     commands
-      .listChats(filter, query.trim() || null)
+      .listChats(filter, query.trim() || null, limit)
       .then((d) => setData(d as Data))
       .catch((e: unknown) => setError(errorText(e)));
-  }, [filter, query]);
+  }, [filter, query, limit]);
+  const more = () => {
+    if (data && data.chats.length < data.total) setLimit((l) => l + PAGE);
+  };
 
   useEffect(() => {
     load();
@@ -371,6 +381,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
           aria-label={t("Lista de conversas (setas para navegar)")}
           data={data.chats}
           computeItemKey={(_, c) => c.jid}
+          endReached={more}
           itemContent={(_, c) => <Row chat={c} selected={c.jid === selected} onOpen={() => onOpen(c)} onError={setError} />}
         />
       )}

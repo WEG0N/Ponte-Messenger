@@ -1117,6 +1117,24 @@ fn history_status(s: wa::web_message_info::Status) -> Option<MessageStatus> {
     })
 }
 
+/// Teto ao descomprimir um bloco de histórico guardado (o tamanho exato só vem no evento original).
+const KEPT_HISTORY_MAX: usize = 512 * 1024 * 1024;
+
+/// Bloco de histórico guardado (comprimido, como veio do celular) → fatos e mapeamentos LID → número.
+/// `None` se ilegível.
+pub(crate) fn kept_history(
+    compressed: Vec<u8>,
+) -> Option<(Vec<SyncFact>, HashMap<String, String>)> {
+    let lazy = wacore::types::events::LazyHistorySync::new(
+        whatsapp_rust::bytes::Bytes::from(compressed),
+        KEPT_HISTORY_MAX,
+        0,
+        None,
+        None,
+    );
+    lazy.get().map(|h| (history_facts(h), history_lid_map(h)))
+}
+
 /// Mapeamentos LID → número que o próprio histórico traz.
 pub(crate) fn history_lid_map(h: &wa::HistorySync) -> HashMap<String, String> {
     h.phone_number_to_lid_mappings
@@ -1623,6 +1641,56 @@ mod tests {
             "5511@s.whatsapp.net"
         );
         assert_eq!(strip_device("120363@g.us"), "120363@g.us");
+    }
+
+    /// zlib sem compressão (blocos "stored"), suficiente para montar um bloco de histórico no teste.
+    fn zlib_stored(data: &[u8]) -> Vec<u8> {
+        let mut out = vec![0x78, 0x01];
+        let chunks: Vec<&[u8]> = if data.is_empty() {
+            vec![&[][..]]
+        } else {
+            data.chunks(65_535).collect()
+        };
+        for (i, c) in chunks.iter().enumerate() {
+            out.push(u8::from(i + 1 == chunks.len()));
+            let n = u16::try_from(c.len()).unwrap();
+            out.extend_from_slice(&n.to_le_bytes());
+            out.extend_from_slice(&(!n).to_le_bytes());
+            out.extend_from_slice(c);
+        }
+        let (mut a, mut b) = (1u32, 0u32);
+        for &x in data {
+            a = (a + u32::from(x)) % 65_521;
+            b = (b + a) % 65_521;
+        }
+        out.extend_from_slice(&((b << 16) | a).to_be_bytes());
+        out
+    }
+
+    #[test]
+    fn kept_history_chunk_is_readable_again() {
+        use buffa::Message as _;
+        let mut h = wa::HistorySync::default();
+        let mut c = wa::Conversation::default();
+        c.id = "5511900000001@s.whatsapp.net".into();
+        c.name = Some("Ana".into());
+        c.conversation_timestamp = Some(1_700_000_000);
+        h.conversations.push(c);
+        let mut m = wa::PhoneNumberToLIDMapping::default();
+        m.pn_jid = Some("5511900000002@s.whatsapp.net".into());
+        m.lid_jid = Some("100000099999999@lid".into());
+        h.phone_number_to_lid_mappings.push(m);
+        let (facts, map) = kept_history(zlib_stored(&h.encode_to_vec())).unwrap();
+        assert!(
+            facts
+                .iter()
+                .any(|f| matches!(f, SyncFact::ChatSeen { name: Some(n), .. } if n == "Ana"))
+        );
+        assert_eq!(
+            map.get("100000099999999@lid").map(String::as_str),
+            Some("5511900000002@s.whatsapp.net")
+        );
+        assert!(kept_history(b"lixo".to_vec()).is_none());
     }
 
     #[test]

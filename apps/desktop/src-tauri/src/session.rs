@@ -83,6 +83,27 @@ impl SyncSink for DbSink {
         ponte_sync::chat_timer(&mut conn, chat).unwrap_or(0)
     }
 
+    fn keep_history(&self, key: &str, data: &[u8]) -> Result<(), String> {
+        let mut conn = self.0.conn().map_err(|e| e.to_string())?;
+        ponte_sync::keep_history_chunk(&mut conn, key, data, ponte_wa_adapter::now_ms())
+            .map_err(|e| e.to_string())
+    }
+
+    fn drop_history(&self, key: &str) {
+        if let Ok(mut conn) = self.0.conn()
+            && let Err(e) = ponte_sync::drop_history_chunk(&mut conn, key)
+        {
+            tracing::warn!(erro = %e, "bloco de histórico aplicado não saiu da caixa");
+        }
+    }
+
+    fn kept_history(&self) -> Vec<(String, Vec<u8>)> {
+        let Ok(mut conn) = self.0.conn() else {
+            return Vec::new();
+        };
+        ponte_sync::kept_history_chunks(&mut conn, 50).unwrap_or_default()
+    }
+
     fn poll_secret(&self, chat: &str, id: &str) -> Option<ponte_wa_adapter::PollSecret> {
         let mut conn = self.0.conn().ok()?;
         let (creator, options, secret) = ponte_sync::poll_secret(&mut conn, chat, id).ok()??;

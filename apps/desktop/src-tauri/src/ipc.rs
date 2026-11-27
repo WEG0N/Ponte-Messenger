@@ -226,16 +226,23 @@ pub(crate) async fn merge_known_lids(app: &AppHandle, core: &Core, engine: &dyn 
     }
 }
 
-/// Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas.
+/// Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas. `limit` corta
+/// a página (as primeiras, na ordem da lista); `total` diz quantas há.
 #[tauri::command]
 #[specta::specta]
 async fn list_chats(
     core: State<'_, Core>,
     filter: ChatFilter,
     query: Option<String>,
+    limit: Option<u32>,
 ) -> Result<ChatList, String> {
     with_db(&core, move |c| {
-        ponte_sync::list_chats(c, filter, query.as_deref())
+        let mut list = ponte_sync::list_chats(c, filter, query.as_deref())?;
+        if let Some(n) = limit {
+            list.chats
+                .truncate(usize::try_from(n).unwrap_or(usize::MAX));
+        }
+        Ok(list)
     })
     .await
 }
