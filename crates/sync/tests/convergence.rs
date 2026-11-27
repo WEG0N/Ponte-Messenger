@@ -184,6 +184,12 @@ fn fact() -> impl Strategy<Value = SyncFact> {
                 live: true,
             }),
         }),
+        // Apagada por um admin (C08).
+        1 => (0u8..6, prop::sample::select(&PEOPLE[..])).prop_map(|(id, p)| SyncFact::RevokedByAdmin {
+            chat: GROUP.into(),
+            id: format!("M{id}"),
+            admin: p.to_owned(),
+        }),
         // Visualização única (C16): a marca pode chegar antes ou depois da mensagem.
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
         // Enquetes (C17): o voto pode chegar antes da enquete; o mais recente de cada pessoa vence.

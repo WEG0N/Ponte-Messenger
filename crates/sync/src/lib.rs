@@ -135,6 +135,17 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
                 .execute(c)?;
             }
         }
+        SyncFact::RevokedByAdmin { chat, id, admin } => {
+            // O menor vence (mesmo resultado em qualquer ordem; na prática só há um).
+            diesel::sql_query(
+                "INSERT INTO message_admin_revokes (chat, id, admin) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (chat, id) DO UPDATE SET admin = excluded.admin WHERE excluded.admin < admin",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<Text, _>(admin)
+            .execute(c)?;
+        }
         SyncFact::ViewOnce { chat, id } => {
             if !gone(c, chat, id)? {
                 diesel::sql_query(
@@ -1163,6 +1174,8 @@ struct MsgRow {
     vo: i64,
     #[diesel(sql_type = Nullable<Text>)]
     card: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    revoked_by: Option<String>,
 }
 
 #[derive(QueryableByName)]
@@ -1263,12 +1276,16 @@ pub fn messages(
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
                 md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local,
-                (fw.id IS NOT NULL) AS fwd, (vo.id IS NOT NULL) AS vo, cd.card
+                (fw.id IS NOT NULL) AS fwd, (vo.id IS NOT NULL) AS vo, cd.card,
+                CASE WHEN ar.admin = 'me' THEN 'me'
+                     ELSE COALESCE(ac.full_name, ac.first_name, ac.push_name, ar.admin) END AS revoked_by
          FROM messages m
          LEFT JOIN media md ON md.chat = m.chat AND md.id = m.id
          LEFT JOIN message_forwarded fw ON fw.chat = m.chat AND fw.id = m.id
          LEFT JOIN message_view_once vo ON vo.chat = m.chat AND vo.id = m.id
          LEFT JOIN message_cards cd ON cd.chat = m.chat AND cd.id = m.id
+         LEFT JOIN message_admin_revokes ar ON ar.chat = m.chat AND ar.id = m.id
+         LEFT JOIN contacts ac ON ac.jid = ar.admin
          LEFT JOIN transcripts tr ON tr.chat = m.chat AND tr.id = m.id
          LEFT JOIN contacts ct ON ct.jid = m.sender
          LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
@@ -1336,10 +1353,11 @@ pub fn messages(
             }
             MessageView {
                 placeholder: if revoked {
-                    Some(if from_me {
-                        "Você apagou esta mensagem".into()
-                    } else {
-                        REVOKED.into()
+                    Some(match r.revoked_by.as_deref() {
+                        Some("me") => "Você apagou esta mensagem como admin".into(),
+                        Some(admin) => format!("Apagada pelo admin {admin}"),
+                        None if from_me => "Você apagou esta mensagem".into(),
+                        None => REVOKED.into(),
                     })
                 } else if r.vo == 1 {
                     Some(match kind {
@@ -1595,7 +1613,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

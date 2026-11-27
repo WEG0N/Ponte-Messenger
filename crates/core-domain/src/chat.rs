@@ -321,6 +321,12 @@ pub enum SyncFact {
         secs: u32,
         at_ms: i64,
     },
+    /// Mensagem de outra pessoa apagada para todos por um admin do grupo (C08): quem apagou ("me" = esta conta).
+    RevokedByAdmin {
+        chat: String,
+        id: String,
+        admin: String,
+    },
     /// Cartão da mensagem (C24, C25): contato compartilhado ou localização.
     Card {
         chat: String,
@@ -530,6 +536,7 @@ impl std::fmt::Debug for SyncFact {
             Self::Poll { options, .. } => return write!(f, "Poll({} opções)", options.len()),
             Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
             Self::ViewOnce { .. } => "ViewOnce",
+            Self::RevokedByAdmin { .. } => "RevokedByAdmin",
             // Nomes, números e coordenadas nunca vão para log.
             Self::Card { card, .. } => match card {
                 crate::card::Card::Contacts { contacts } => {

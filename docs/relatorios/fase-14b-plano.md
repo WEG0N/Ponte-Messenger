@@ -62,7 +62,7 @@
 
 - [x] Trocar a foto do grupo (recorte 640×640, como o perfil).
 - [ ] Menções nas legendas de mídia.
-- [ ] "Apagada por um admin".
+- [x] "Apagada por um admin".
 - [ ] Mídia nas publicações de canais.
 - [ ] Foto da comunidade e criar grupo dentro da comunidade.
 - [ ] Nome da comunidade na lista de conversas.

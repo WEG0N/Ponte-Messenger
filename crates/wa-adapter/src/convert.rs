@@ -334,6 +334,43 @@ pub(crate) fn history_extras(w: &wa::WebMessageInfo, m: &MessageRecord) -> Vec<S
     out
 }
 
+/// Apagar para todos a mensagem de outra pessoa num grupo só pode ser de um admin (C08): quem apagou não é o autor.
+pub(crate) fn admin_revoke(
+    msg: &wa::Message,
+    chat: &str,
+    sender: &str,
+    from_me: bool,
+) -> Option<SyncFact> {
+    use wa::message::protocol_message::Type;
+    if !chat.ends_with("@g.us") {
+        return None;
+    }
+    let p = msg.get_base_message().protocol_message.as_option()?;
+    if p.r#type? != Type::REVOKE {
+        return None;
+    }
+    let key = p.key.as_option()?;
+    let id = key.id.clone()?;
+    // A apagada é desta conta (from_me na chave) ou de outra pessoa (participant): só conta se não for de quem apagou.
+    let author_is_revoker = if from_me {
+        key.from_me == Some(true)
+    } else {
+        key.participant.as_deref().map(strip_device).as_deref() == Some(sender)
+    };
+    if author_is_revoker || (key.from_me != Some(true) && key.participant.is_none()) {
+        return None;
+    }
+    Some(SyncFact::RevokedByAdmin {
+        chat: chat.to_owned(),
+        id,
+        admin: if from_me {
+            "me".to_owned()
+        } else {
+            sender.to_owned()
+        },
+    })
+}
+
 /// Opções escolhidas num voto decifrado: os hashes (SHA-256 do nome) que batem com as opções da enquete.
 pub(crate) fn chosen_options(options: &[String], hashes: &[Vec<u8>]) -> Vec<String> {
     options
@@ -361,7 +398,11 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         return fs;
     }
     if let Some(f) = control_fact(&m.message, &chat, &sender, info.source.is_from_me, ts_ms) {
-        return vec![f];
+        let mut out = vec![f];
+        if let Some(a) = admin_revoke(&m.message, &chat, &sender, info.source.is_from_me) {
+            out.push(a);
+        }
+        return out;
     }
     let Some((kind, text)) = classify(&m.message) else {
         return vec![];
@@ -1350,6 +1391,10 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
                 sub(chat);
                 sub(voter);
             }
+            SyncFact::RevokedByAdmin { chat, admin, .. } => {
+                sub(chat);
+                sub(admin);
+            }
             SyncFact::Group(g) => {
                 if let Some(cr) = g.creator.as_mut() {
                     sub(cr);
@@ -1426,6 +1471,10 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         SyncFact::PollVote { chat, voter, .. } => {
             visit(chat);
             visit(voter);
+        }
+        SyncFact::RevokedByAdmin { chat, admin, .. } => {
+            visit(chat);
+            visit(admin);
         }
         SyncFact::Group(g) => {
             if let Some(cr) = &g.creator {
@@ -1529,6 +1578,51 @@ mod tests {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
         m
+    }
+
+    #[test]
+    fn admin_revoke_only_for_someone_elses_message() {
+        let revoke = |from_me: Option<bool>, participant: Option<&str>| {
+            let mut key = wa::MessageKey::default();
+            key.id = Some("M1".into());
+            key.from_me = from_me;
+            key.participant = participant.map(str::to_owned);
+            let mut p = wa::message::ProtocolMessage::default();
+            p.r#type = Some(wa::message::protocol_message::Type::REVOKE);
+            p.key = buffa::MessageField::some(key);
+            let mut m = wa::Message::default();
+            m.protocol_message = buffa::MessageField::some(p);
+            m
+        };
+        let g = "1-1@g.us";
+        let (ana, bia) = (
+            "5511900000001@s.whatsapp.net",
+            "5511900000002@s.whatsapp.net",
+        );
+        // Ana apagou a mensagem da Bia: admin.
+        assert_eq!(
+            admin_revoke(&revoke(Some(false), Some(bia)), g, ana, false),
+            Some(SyncFact::RevokedByAdmin {
+                chat: g.into(),
+                id: "M1".into(),
+                admin: ana.into()
+            })
+        );
+        // Ana apagou a própria; esta conta apagou a própria; conversa 1:1: não.
+        assert_eq!(
+            admin_revoke(&revoke(Some(false), Some(ana)), g, ana, false),
+            None
+        );
+        assert_eq!(admin_revoke(&revoke(Some(true), None), g, "me", true), None);
+        assert_eq!(
+            admin_revoke(&revoke(Some(false), Some(bia)), ana, ana, false),
+            None
+        );
+        // Esta conta (admin) apagou a da Bia.
+        assert!(matches!(
+            admin_revoke(&revoke(Some(false), Some(bia)), g, "eu", true),
+            Some(SyncFact::RevokedByAdmin { admin, .. }) if admin == "me"
+        ));
     }
 
     #[test]
