@@ -337,17 +337,7 @@ pub(crate) async fn send_text(
         // Resposta (C03): a citada leva id, autor e uma prévia curta do texto atual.
         let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         // Menções (C10): a própria mensagem já mostra os nomes das pessoas citadas.
-        let mentions: Vec<ponte_core_domain::chat::Mention> = if j.ends_with("@g.us") {
-            ponte_wa_adapter::mention_tokens(&body)
-                .into_iter()
-                .map(|t| ponte_core_domain::chat::Mention {
-                    jid: format!("{t}@s.whatsapp.net"),
-                    token: t,
-                })
-                .collect()
-        } else {
-            vec![]
-        };
+        let mentions = text_mentions(&j, &body);
         // Prévia de link (C19): só a do link que está no texto, sem miniatura vinda da interface.
         let preview = preview
             .filter(|p| body.contains(&p.url) && !p.title.trim().is_empty())
@@ -908,6 +898,18 @@ pub(crate) async fn send_media(
     with_db(&core, move |c| {
         let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())?;
+        // Menções na legenda (C10), como no texto.
+        let mentions = text_mentions(&j, caption.as_deref().unwrap_or(""));
+        if !mentions.is_empty() {
+            ponte_sync::apply(
+                c,
+                &[SyncFact::Mentions {
+                    chat: j.clone(),
+                    id: i.clone(),
+                    mentions,
+                }],
+            )?;
+        }
         if view_once {
             ponte_sync::apply(
                 c,
@@ -923,6 +925,20 @@ pub(crate) async fn send_media(
     core.outbox_wake.notify_one();
     let _ = ChatsChangedEvent.emit(&app);
     Ok(id)
+}
+
+/// Pessoas citadas com "@<número>" num texto ou legenda de grupo (C10); fora de grupo, nenhuma.
+fn text_mentions(chat: &str, text: &str) -> Vec<ponte_core_domain::chat::Mention> {
+    if !chat.ends_with("@g.us") {
+        return vec![];
+    }
+    ponte_wa_adapter::mention_tokens(text)
+        .into_iter()
+        .map(|t| ponte_core_domain::chat::Mention {
+            jid: format!("{t}@s.whatsapp.net"),
+            token: t,
+        })
+        .collect()
 }
 
 /// Prazo do WhatsApp para editar uma mensagem própria.
@@ -1388,6 +1404,14 @@ pub fn export_bindings(b: &tauri_specta::Builder<tauri::Wry>) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn caption_mentions_only_in_groups() {
+        let m = super::text_mentions("120363000000000001@g.us", "olha @5511900000001 aqui");
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].jid, "5511900000001@s.whatsapp.net");
+        assert!(super::text_mentions("5511900000002@s.whatsapp.net", "@5511900000001").is_empty());
+    }
+
     #[test]
     fn exports_typescript_bindings() {
         super::export_bindings(&super::specta_builder()).expect("export");

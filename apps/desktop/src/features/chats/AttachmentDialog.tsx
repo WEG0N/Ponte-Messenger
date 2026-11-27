@@ -1,10 +1,11 @@
 // Prévia antes de enviar (D01, D03, D05): mostra os arquivos escolhidos, gera miniatura e dimensões na interface
 // (canvas) e envia pela fila de saída. A legenda vai na primeira mídia.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { errorText, t } from "../../lib/i18n";
+import { useMentionPicker } from "./MentionPicker";
 
 type Meta = { thumbnail: string | null; width: number | null; height: number | null; duration: number | null };
 
@@ -78,6 +79,15 @@ export function AttachmentDialog({
   onSent: () => void;
 }) {
   const [caption, setCaption] = useState("");
+  // Menções na legenda (C10), como no campo de mensagem.
+  const input = useRef<HTMLInputElement>(null);
+  const mention = useMentionPicker(chat, chat.endsWith("@g.us"), caption, (text, caret) => {
+    setCaption(text);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(caret, caret);
+    });
+  });
   // Visualização única (C16): só para uma foto ou um vídeo sozinho.
   const canViewOnce = items.length === 1 && (items[0]?.kind === "image" || items[0]?.kind === "video");
   const [viewOnce, setViewOnce] = useState(false);
@@ -87,7 +97,7 @@ export function AttachmentDialog({
   const p = items[current]!;
 
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && !busy && cancel();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !busy && !mention.open && cancel();
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   });
@@ -171,16 +181,25 @@ export function AttachmentDialog({
             </span>
           </label>
         )}
-        <div className="flex items-end gap-2">
+        <div className="relative flex items-end gap-2">
+          {mention.list}
           <input
+            ref={input}
             type="text"
             autoFocus
             placeholder={t("Legenda (opcional)")}
             aria-label={t("Legenda")}
             className="flex-1 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm outline-none focus:border-accent"
             value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && !busy && void send()}
+            onChange={(e) => {
+              setCaption(e.target.value);
+              mention.moved(e.target.selectionStart ?? e.target.value.length, true);
+            }}
+            onSelect={(e) => mention.moved(e.currentTarget.selectionStart ?? 0)}
+            onKeyDown={(e) => {
+              if (mention.keyDown(e)) return;
+              if (e.key === "Enter" && !busy) void send();
+            }}
           />
           <button
             type="button"

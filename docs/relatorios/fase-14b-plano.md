@@ -64,7 +64,8 @@
 **Pendências de grupos, comunidades, canais e status:**
 
 - [x] Trocar a foto do grupo (recorte 640×640, como o perfil).
-- [ ] Menções nas legendas de mídia.
+- [x] Menções nas legendas de mídia: "@" com sugestões na janela de envio de arquivos; a legenda leva a lista
+  de pessoas citadas, como o texto.
 - [x] "Apagada por um admin".
 - [ ] Mídia nas publicações de canais.
 - [ ] Foto da comunidade e criar grupo dentro da comunidade.

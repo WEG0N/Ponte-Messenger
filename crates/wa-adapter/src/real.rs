@@ -2647,12 +2647,25 @@ fn media_message(
 ) -> waproto::whatsapp::Message {
     use buffa::MessageField;
     use waproto::whatsapp as wa;
-    let ctx = || {
-        quote
-            .map(|q| MessageField::some(quote_context(client, chat, q)))
-            .unwrap_or_default()
-    };
     let caption = caption.map(str::to_owned).filter(|c| !c.trim().is_empty());
+    // Menções na legenda (C10): "@<número>" num grupo vira a lista de pessoas citadas, como no texto.
+    let mentions: Vec<String> = match &caption {
+        Some(c) if chat.to_string().ends_with("@g.us") => crate::mention_tokens(c)
+            .into_iter()
+            .map(|t| format!("{t}@s.whatsapp.net"))
+            .collect(),
+        _ => vec![],
+    };
+    let ctx = || {
+        if quote.is_none() && mentions.is_empty() {
+            return MessageField::default();
+        }
+        let mut c = quote
+            .map(|q| quote_context(client, chat, q))
+            .unwrap_or_default();
+        c.mentioned_jid.clone_from(&mentions);
+        MessageField::some(c)
+    };
     let mut out = wa::Message::default();
     match m.kind {
         MessageKind::Image => {
