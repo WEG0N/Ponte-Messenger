@@ -496,3 +496,27 @@ mod tests {
         assert!(refused_reason("999").contains("999"));
     }
 }
+
+/// Troca a foto do grupo (JPEG quadrado, recortado na interface) ou, com `None`, tira a foto (F05). A foto guardada é
+/// esquecida, para buscar a nova.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_group_photo(
+    core: State<'_, Core>,
+    jid: String,
+    jpeg: Option<Vec<u8>>,
+) -> Result<(), String> {
+    if !jid.ends_with("@g.us") || ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err("grupo inválido".into());
+    }
+    if let Some(j) = &jpeg {
+        ponte_wa_adapter::check_profile_photo(j).map_err(|e| e.to_string())?;
+    }
+    engine(&core)
+        .await?
+        .set_group_photo(&jid, jpeg)
+        .await
+        .map_err(|e| e.to_string())?;
+    let _ = with_db(&core, move |c| ponte_sync::set_avatar(c, &jid, None, 0)).await;
+    Ok(())
+}

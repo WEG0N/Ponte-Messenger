@@ -229,6 +229,11 @@ export const commands = {
 	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
 	/**  As fixadas ainda no prazo, da mais recente para a mais antiga (até três). */
 	pinnedMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<PinnedView_Serialize[]>("pinned_messages", { chat }, options),
+	/**
+	 *  Troca a foto do grupo (JPEG quadrado, recortado na interface) ou, com `None`, tira a foto (F05). A foto guardada é
+	 *  esquecida, para buscar a nova.
+	 */
+	setGroupPhoto: (jid: string, jpeg: number[] | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_group_photo", { jid, jpeg }, options),
 	/**  Prévia para o link que está sendo digitado. Com "desativar prévias de link" (K08), não busca nada. */
 	linkPreview: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<LinkCard_Serialize | null>("link_preview", { url }, options),
 	/**  Pede ao celular mensagens mais antigas que a mais antiga guardada aqui (C31). Elas chegam depois pelo histórico. */

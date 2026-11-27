@@ -1,7 +1,8 @@
 // Dados do grupo (Fase 8, F02–F09): nome, descrição, configurações de administrador, link de convite,
 // participantes com papel e as ações permitidas. O núcleo confere cada permissão; aqui só se esconde o que não
 // está ao alcance desta conta.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { squareJpeg } from "../../lib/profile";
 import {
   commands,
   type GroupAction,
@@ -388,7 +389,7 @@ export function GroupPanel({
         ) : (
           <>
             <div className="flex flex-col items-center gap-2 px-6 pb-4 pt-6 text-center">
-              <Avatar id={jid} name={title} size={120} group />
+              <GroupPhoto jid={jid} title={title} canEdit={group.can_edit_info} />
               <div className="w-full text-xl font-medium">
                 <Editable
                   value={group.subject ?? title}
@@ -649,5 +650,48 @@ export function GroupPanel({
         />
       )}
     </aside>
+  );
+}
+
+/** Foto do grupo (F05): quem pode editar os dados troca ou tira; recorte quadrado como o da foto de perfil. */
+function GroupPhoto({ jid, title, canEdit }: { jid: string; title: string; canEdit: boolean }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [photoKey, setPhotoKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = (p: Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    void p
+      .then(() => setPhotoKey((k) => k + 1))
+      .catch((e: unknown) => setError(errorText(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <Avatar key={photoKey} id={jid} name={title} size={120} group />
+      {canEdit && (
+        <div className="flex gap-1">
+          <button type="button" disabled={busy} className="rounded-lg px-2 py-1 text-xs text-accent hover:bg-surface-2 disabled:opacity-50" onClick={() => file.current?.click()}>
+            {t("Trocar foto")}
+          </button>
+          <button type="button" disabled={busy} className="rounded-lg px-2 py-1 text-xs text-danger hover:bg-surface-2 disabled:opacity-50" onClick={() => run(commands.setGroupPhoto(jid, null))}>
+            {t("Remover foto")}
+          </button>
+        </div>
+      )}
+      {error && <p className="m-0 text-xs text-danger">{error}</p>}
+      <input
+        ref={file}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) run(squareJpeg(f).then((jpg) => commands.setGroupPhoto(jid, Array.from(jpg))));
+        }}
+      />
+    </div>
   );
 }

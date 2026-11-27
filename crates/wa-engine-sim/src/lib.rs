@@ -2251,6 +2251,17 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    async fn set_group_photo(&self, group: &str, jpeg: Option<Vec<u8>>) -> Result<(), EngineError> {
+        self.connected()?;
+        if !group.ends_with("@g.us") {
+            return Err(EngineError::InvalidChat);
+        }
+        if let Some(j) = &jpeg {
+            ponte_wa_adapter::check_profile_photo(j)?;
+        }
+        Ok(())
+    }
+
     /// Simulado: quem é chamado aparece "tocando" e entra logo depois.
     async fn invite_to_call(
         &self,

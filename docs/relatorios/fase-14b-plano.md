@@ -60,7 +60,7 @@
 
 **Pendências de grupos, comunidades, canais e status:**
 
-- [ ] Trocar a foto do grupo (recorte 640×640, como o perfil).
+- [x] Trocar a foto do grupo (recorte 640×640, como o perfil).
 - [ ] Menções nas legendas de mídia.
 - [ ] "Apagada por um admin".
 - [ ] Mídia nas publicações de canais.

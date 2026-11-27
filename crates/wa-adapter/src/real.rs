@@ -2433,6 +2433,20 @@ impl WaEngine for WhatsAppRustEngine {
         .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn set_group_photo(&self, group: &str, jpeg: Option<Vec<u8>>) -> Result<(), EngineError> {
+        if let Some(j) = &jpeg {
+            crate::check_profile_photo(j)?;
+        }
+        let g = group_jid(group)?;
+        let client = self.online().await?;
+        let groups = client.groups();
+        match jpeg {
+            Some(j) => groups.set_profile_picture(&g, j).await.map(|_| ()),
+            None => groups.remove_profile_picture(&g).await.map(|_| ()),
+        }
+        .map_err(group_error)
+    }
+
     async fn set_call_approval(&self, call_id: &str, on: bool) -> Result<(), EngineError> {
         self.live_call(call_id)?
             .set_approval_required(on)

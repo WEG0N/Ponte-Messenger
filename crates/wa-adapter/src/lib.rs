@@ -326,6 +326,8 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn set_about(&self, text: &str) -> Result<(), EngineError>;
     /// Foto do perfil em JPEG (quadrada); `None` tira a foto.
     async fn set_profile_photo(&self, jpeg: Option<Vec<u8>>) -> Result<(), EngineError>;
+    /// Foto do grupo em JPEG quadrado (640×640, como o perfil); `None` tira a foto. Precisa poder editar os dados.
+    async fn set_group_photo(&self, group: &str, jpeg: Option<Vec<u8>>) -> Result<(), EngineError>;
 }
 
 /// O perfil desta conta.

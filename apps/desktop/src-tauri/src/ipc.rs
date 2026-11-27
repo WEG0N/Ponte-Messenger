@@ -1283,6 +1283,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::polls::poll_view,
             crate::timers::chat_timer,
             crate::pins::pinned_messages,
+            crate::groups::set_group_photo,
             crate::link_preview::link_preview,
             request_older_history,
             crate::profile::self_chat,

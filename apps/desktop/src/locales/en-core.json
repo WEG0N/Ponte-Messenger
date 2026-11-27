@@ -169,5 +169,6 @@
  "a página demorou demais": "the page took too long",
  "a página não respondeu": "the page did not respond",
  "redirecionamento inválido": "invalid redirect",
- "redirecionamentos demais": "too many redirects"
+ "redirecionamentos demais": "too many redirects",
+ "grupo inválido": "invalid group"
 }
