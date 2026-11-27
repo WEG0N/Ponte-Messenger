@@ -14,9 +14,13 @@ use ponte_core_domain::chat::{
 };
 use serde::{Deserialize, Serialize};
 
+mod actions;
 mod calls;
 mod gallery;
 mod pins;
+pub use actions::{
+    QueuedAction, action_kind, bump_action, due_actions, enqueue_action, finish_action,
+};
 mod polls;
 pub use pins::{PinnedView, pinned_messages};
 mod timers;
@@ -1591,7 +1595,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

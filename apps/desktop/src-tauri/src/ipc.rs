@@ -975,11 +975,39 @@ async fn message_action(
         sender: t.sender,
         ts_ms: t.ts_ms,
     };
-    engine(&core)
+    match engine(&core)
         .await?
         .message_action(&jid, &target, &action)
         .await
-        .map_err(|e| e.to_string())
+    {
+        Ok(()) => Ok(()),
+        // Sem conexão: a ação já vale aqui e sai quando reconectar (a fila de saída leva).
+        Err(EngineError::Offline | EngineError::NotRunning) => {
+            let now = now_ms();
+            with_db(&core, move |c| {
+                ponte_sync::enqueue_action(
+                    c,
+                    &jid,
+                    &target.id,
+                    &action,
+                    target.from_me,
+                    target.sender.as_deref(),
+                    target.ts_ms,
+                    now,
+                )?;
+                ponte_sync::apply(
+                    c,
+                    &[ponte_wa_adapter::fact_for_message_action(
+                        &jid, &target, &action, now,
+                    )],
+                )
+            })
+            .await?;
+            core.outbox_wake.notify_one();
+            Ok(())
+        }
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// "Tentar de novo" numa mensagem que não foi enviada: volta para a fila com o mesmo id.

@@ -46,6 +46,7 @@ pub async fn run(
     loop {
         if engine.state() == ConnectionState::Connected {
             drain(&db, &engine, &changed, &media).await;
+            drain_actions(&db, &engine, &changed).await;
         }
         let wait = match blocking(&db, ponte_sync::next_outbox_at).await {
             Ok(Some(at)) => {
@@ -122,6 +123,49 @@ async fn drain(
                 return;
             }
         }
+    }
+}
+
+/// Ações feitas sem conexão (reagir, editar, apagar, favoritar, fixar), na ordem. Recusada ou falhando 10 vezes, sai
+/// da fila (o efeito local fica, como no app oficial sem conexão).
+async fn drain_actions(
+    db: &AppDb,
+    engine: &Arc<dyn WaEngine>,
+    changed: &Arc<dyn Fn() + Send + Sync>,
+) {
+    let items = match blocking(db, |c| ponte_sync::due_actions(c, 50)).await {
+        Ok(items) => items,
+        Err(e) => {
+            tracing::error!(erro = %e, "falha ao ler a fila de ações");
+            return;
+        }
+    };
+    for it in items {
+        let target = ponte_wa_adapter::MsgRef {
+            id: it.id.clone(),
+            from_me: it.from_me,
+            sender: it.sender.clone(),
+            ts_ms: it.ts_ms,
+        };
+        let r = engine.message_action(&it.chat, &target, &it.action).await;
+        let (chat, id, kind) = (it.chat.clone(), it.id.clone(), it.kind.clone());
+        let res = match r {
+            Err(EngineError::Offline | EngineError::NotRunning) => return,
+            Ok(()) => blocking(db, move |c| ponte_sync::finish_action(c, &chat, &id, &kind)).await,
+            Err(e) if it.attempts + 1 >= MAX_ATTEMPTS => {
+                tracing::warn!(erro = %e, acao = %it.kind, "ação sem conexão não foi aceita; desistindo");
+                blocking(db, move |c| ponte_sync::finish_action(c, &chat, &id, &kind)).await
+            }
+            Err(e) => {
+                tracing::debug!(erro = %e, acao = %it.kind, "ação sem conexão falhou; nova tentativa");
+                blocking(db, move |c| ponte_sync::bump_action(c, &chat, &id, &kind)).await
+            }
+        };
+        if let Err(e) = res {
+            tracing::error!(erro = %e, "falha ao atualizar a fila de ações");
+            return;
+        }
+        changed();
     }
 }
 
@@ -391,6 +435,58 @@ mod tests {
             .unwrap();
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].attempts, 0, "sem conexão não conta como tentativa");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Ação feita sem conexão: fica na fila enquanto o motor não conecta e sai quando conecta.
+    #[tokio::test]
+    async fn offline_actions_are_sent_after_connecting() {
+        use ponte_core_domain::chat::MessageAction;
+        let chat = "5500900000001@s.whatsapp.net";
+        let queue = |db: &AppDb| {
+            let db = db.clone();
+            async move {
+                blocking(&db, |c| ponte_sync::due_actions(c, 10))
+                    .await
+                    .unwrap()
+            }
+        };
+        let changed = Arc::new(|| {}) as Arc<dyn Fn() + Send + Sync>;
+        let (dir, db) = temp_db();
+        blocking(&db, move |c| {
+            ponte_sync::enqueue_action(
+                c,
+                chat,
+                "M1",
+                &MessageAction::Star { starred: true },
+                false,
+                None,
+                1,
+                2,
+            )
+        })
+        .await
+        .unwrap();
+        // Sem conexão: continua na fila, sem gastar tentativa.
+        let offline =
+            Arc::new(SimulatedEngine::new(vec![]).with_sink(Arc::new(DbSink(db.clone()))));
+        offline.start().await.unwrap();
+        drain_actions(&db, &(offline.clone() as Arc<dyn WaEngine>), &changed).await;
+        let q = queue(&db).await;
+        assert_eq!((q.len(), q[0].attempts), (1, 0));
+        // Conectado: sai da fila.
+        let online = Arc::new(
+            SimulatedEngine::new(scripts::linked()).with_sink(Arc::new(DbSink(db.clone()))),
+        );
+        let mut rx = online.subscribe();
+        online.start().await.unwrap();
+        while !matches!(
+            rx.recv().await,
+            Ok(DomainEvent::ConnectionChanged(ConnectionState::Connected))
+        ) {}
+        drain_actions(&db, &(online.clone() as Arc<dyn WaEngine>), &changed).await;
+        assert!(queue(&db).await.is_empty());
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
