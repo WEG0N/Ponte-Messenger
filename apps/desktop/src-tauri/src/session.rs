@@ -61,6 +61,20 @@ impl SyncSink for DbSink {
         ponte_sync::apply(&mut conn, &facts).map_err(|e| e.to_string())
     }
 
+    fn view_once(&self, chat: &str, id: &str) -> bool {
+        let Ok(mut conn) = self.0.conn() else {
+            return false;
+        };
+        ponte_sync::is_view_once(&mut conn, chat, id).unwrap_or(false)
+    }
+
+    fn chat_timer(&self, chat: &str) -> u32 {
+        let Ok(mut conn) = self.0.conn() else {
+            return 0;
+        };
+        ponte_sync::chat_timer(&mut conn, chat).unwrap_or(0)
+    }
+
     fn poll_secret(&self, chat: &str, id: &str) -> Option<ponte_wa_adapter::PollSecret> {
         let mut conn = self.0.conn().ok()?;
         let (creator, options, secret) = ponte_sync::poll_secret(&mut conn, chat, id).ok()??;

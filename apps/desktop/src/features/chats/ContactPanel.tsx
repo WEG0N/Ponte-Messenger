@@ -7,6 +7,7 @@ import { formatChatTime, formatSize } from "../../lib/format";
 import { firstLink } from "../../lib/gallery";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
+import { ChatTimerSetting } from "./ChatTimer";
 
 /** Galeria da conversa: abas Mídia, Documentos e Links, com "carregar mais". */
 export function Gallery({ chat }: { chat: string }) {
@@ -124,6 +125,7 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
             <div className="text-xs text-muted">{t("Recado")}</div>
             <div>{info.about ?? t("Sem recado ou não visível")}</div>
           </section>
+          <ChatTimerSetting chat={info.jid} canEdit />
           <section className="flex flex-col gap-2">
             <div className="text-xs font-semibold uppercase tracking-wide text-muted">{t("Mídia, links e documentos")}</div>
             <Gallery chat={info.jid} />

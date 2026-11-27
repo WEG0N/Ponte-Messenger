@@ -27,6 +27,7 @@ mod session;
 mod status;
 mod stickers;
 mod storage;
+mod timers;
 mod transcribe;
 mod ui_lang;
 mod updater;
@@ -717,6 +718,7 @@ pub fn run() {
             .build(app)?;
             tracing::info!(ms = uptime_ms(), "marco: bandeja pronta");
             updater::schedule(app.handle());
+            timers::schedule(app.handle());
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

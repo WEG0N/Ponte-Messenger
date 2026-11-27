@@ -74,7 +74,7 @@ export const commands = {
 	/**  Descarta um arquivo preparado e não enviado. */
 	discardPrepared: (file: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_prepared", { file }, options),
 	/**  Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface. */
-	sendMedia: (jid: string, prepared: PreparedMedia, caption: string | null, replyTo: string | null, thumbnail: string | null, width: number | null, height: number | null, durationSecs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_media", { jid, prepared, caption, replyTo, thumbnail, width, height, durationSecs }, options),
+	sendMedia: (jid: string, prepared: PreparedMedia, caption: string | null, replyTo: string | null, extras: MediaExtras_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_media", { jid, prepared, caption, replyTo, extras }, options),
 	/**
 	 *  Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
 	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
@@ -223,6 +223,10 @@ export const commands = {
 	votePoll: (chat: string, id: string, options: string[], _options?: InvokeOptions) => __TAURI_INVOKE<null>("vote_poll", { chat, id, options }, _options),
 	/**  A enquete com o resultado; `None` se ainda não chegou. */
 	pollView: (chat: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<PollInfo | null>("poll_view", { chat, id }, options),
+	/**  Temporizador da conversa em segundos (0 = desligado). */
+	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
+	/**  Liga ou desliga as mensagens temporárias: 0, 24 h, 7 dias ou 90 dias. */
+	setChatTimer: (chat: string, secs: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_timer", { chat, secs }, options),
 	/**  A interface informa o idioma escolhido ("pt-BR" ou "en"). */
 	setUiLanguage: (lang: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_ui_language", { lang }, options),
 	/**  Abre o link no navegador padrão do Windows. */
@@ -1105,6 +1109,31 @@ export type LockState = {
 
 export type LockStateEvent = LockState;
 
+/**  O que a interface mede no arquivo antes de enviar, e as opções de envio. */
+export type MediaExtras = MediaExtras_Serialize | MediaExtras_Deserialize;
+
+/**  O que a interface mede no arquivo antes de enviar, e as opções de envio. */
+export type MediaExtras_Deserialize = {
+	/**  Miniatura em data URL (JPEG). */
+	thumbnail?: string | null,
+	width?: number | null,
+	height?: number | null,
+	duration_secs?: number | null,
+	/**  Visualização única (C16), só para foto ou vídeo. */
+	view_once: boolean,
+};
+
+/**  O que a interface mede no arquivo antes de enviar, e as opções de envio. */
+export type MediaExtras_Serialize = {
+	/**  Miniatura em data URL (JPEG). */
+	thumbnail: string | null,
+	width: number | null,
+	height: number | null,
+	duration_secs: number | null,
+	/**  Visualização única (C16), só para foto ou vídeo. */
+	view_once: boolean,
+};
+
 /**  Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`. */
 export type MediaView = MediaView_Serialize | MediaView_Deserialize;
 
@@ -1227,6 +1256,8 @@ export type MessageView_Deserialize = {
 	revoked: boolean,
 	starred: boolean,
 	forwarded: boolean,
+	/**  Visualização única (C16): o conteúdo não aparece aqui. */
+	view_once: boolean,
 	/**  Pessoas citadas com "@" (C10). */
 	mentions: MentionView[],
 	/**  Autor (em grupos e status). */
@@ -1257,6 +1288,8 @@ export type MessageView_Serialize = {
 	revoked: boolean,
 	starred: boolean,
 	forwarded: boolean,
+	/**  Visualização única (C16): o conteúdo não aparece aqui. */
+	view_once: boolean,
 	/**  Pessoas citadas com "@" (C10). */
 	mentions: MentionView[],
 	/**  Autor (em grupos e status). */

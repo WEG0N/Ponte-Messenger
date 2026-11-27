@@ -2136,6 +2136,19 @@ impl WaEngine for SimulatedEngine {
         Ok(id)
     }
 
+    async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        if !ponte_core_domain::privacy::valid_timer(secs) {
+            return Err(EngineError::Rejected("temporizador inválido".into()));
+        }
+        self.connected()?;
+        let id = self.new_message_id().await?;
+        self.apply_local(ponte_wa_adapter::facts_for_timer(chat, &id, secs, now_ms()))
+            .await
+    }
+
     async fn vote_poll(
         &self,
         chat: &str,

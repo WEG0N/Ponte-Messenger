@@ -313,6 +313,23 @@ pub enum SyncFact {
         options: Vec<String>,
         at_ms: i64,
     },
+    /// Temporizador das mensagens temporárias da conversa (C15), em segundos; 0 desliga. O mais recente vence.
+    ChatTimer {
+        chat: String,
+        secs: u32,
+        at_ms: i64,
+    },
+    /// Foto ou vídeo de visualização única (C16): o conteúdo nunca é guardado nem mostrado aqui (abre só no celular).
+    ViewOnce {
+        chat: String,
+        id: String,
+    },
+    /// A mensagem é temporária (C15): some `secs` segundos depois de enviada.
+    Expiring {
+        chat: String,
+        id: String,
+        secs: u32,
+    },
     /// A foto de perfil de `jid` mudou: a guardada deixa de valer (E03).
     AvatarChanged {
         jid: String,
@@ -496,6 +513,9 @@ impl std::fmt::Debug for SyncFact {
             Self::Mentions { mentions, .. } => return write!(f, "Mentions({})", mentions.len()),
             // O segredo e o texto da enquete nunca vão para log.
             Self::Poll { options, .. } => return write!(f, "Poll({} opções)", options.len()),
+            Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
+            Self::ViewOnce { .. } => "ViewOnce",
+            Self::Expiring { secs, .. } => return write!(f, "Expiring({secs})"),
             Self::PollVote { options, .. } => return write!(f, "PollVote({})", options.len()),
         };
         f.write_str(k)

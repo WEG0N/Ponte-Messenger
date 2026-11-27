@@ -736,10 +736,21 @@ async fn discard_prepared(core: State<'_, Core>, file: String) -> Result<(), Str
     Ok(())
 }
 
+/// O que a interface mede no arquivo antes de enviar, e as opções de envio.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
+pub struct MediaExtras {
+    /// Miniatura em data URL (JPEG).
+    pub thumbnail: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_secs: Option<u32>,
+    /// Visualização única (C16), só para foto ou vídeo.
+    pub view_once: bool,
+}
+
 /// Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface.
 #[tauri::command]
 #[specta::specta]
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_media(
     app: AppHandle,
     core: State<'_, Core>,
@@ -747,12 +758,25 @@ pub(crate) async fn send_media(
     prepared: crate::media::PreparedMedia,
     caption: Option<String>,
     reply_to: Option<String>,
-    thumbnail: Option<String>,
-    width: Option<u32>,
-    height: Option<u32>,
-    duration_secs: Option<u32>,
+    extras: MediaExtras,
 ) -> Result<String, String> {
     use base64::Engine as _;
+    let MediaExtras {
+        thumbnail,
+        width,
+        height,
+        duration_secs,
+        view_once,
+    } = extras;
+    if view_once
+        && !matches!(
+            prepared.kind,
+            ponte_core_domain::chat::MessageKind::Image
+                | ponte_core_domain::chat::MessageKind::Video
+        )
+    {
+        return Err("só fotos e vídeos podem ser de visualização única".into());
+    }
     if !crate::media::valid_file_name(&prepared.file)
         || !crate::media::media_dir(&core).join(&prepared.file).exists()
     {
@@ -804,7 +828,17 @@ pub(crate) async fn send_media(
                 }),
             None => None,
         };
-        ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())
+        ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())?;
+        if view_once {
+            ponte_sync::apply(
+                c,
+                &[ponte_core_domain::chat::SyncFact::ViewOnce {
+                    chat: j.clone(),
+                    id: i.clone(),
+                }],
+            )?;
+        }
+        Ok(())
     })
     .await?;
     core.outbox_wake.notify_one();
@@ -1166,6 +1200,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::polls::send_poll,
             crate::polls::vote_poll,
             crate::polls::poll_view,
+            crate::timers::chat_timer,
+            crate::timers::set_chat_timer,
             crate::ui_lang::set_ui_language,
             crate::external::open_external,
             crate::updater::check_update,

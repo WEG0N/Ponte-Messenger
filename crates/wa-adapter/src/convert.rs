@@ -115,6 +115,74 @@ pub(crate) fn poll_fact(
     })
 }
 
+/// Mensagens temporárias ligadas ou desligadas na conversa (C15, aviso `EPHEMERAL_SETTING`): o temporizador e a
+/// linha "Ana ativou as mensagens temporárias".
+pub(crate) fn timer_facts(
+    msg: &wa::Message,
+    chat: &str,
+    id: &str,
+    actor: &str,
+    ts_ms: i64,
+) -> Option<Vec<SyncFact>> {
+    use wa::message::protocol_message::Type;
+    let p = msg.get_base_message().protocol_message.as_option()?;
+    if p.r#type? != Type::EPHEMERAL_SETTING {
+        return None;
+    }
+    let secs = p.ephemeral_expiration.unwrap_or(0);
+    let at_ms = p
+        .ephemeral_setting_timestamp
+        .filter(|t| *t > 0)
+        .map_or(ts_ms, |t| t.saturating_mul(1000));
+    Some(timer_line(chat, id, actor, secs, at_ms))
+}
+
+/// O temporizador novo e a linha de sistema que o anuncia.
+pub(crate) fn timer_line(
+    chat: &str,
+    id: &str,
+    actor: &str,
+    secs: u32,
+    at_ms: i64,
+) -> Vec<SyncFact> {
+    let ev = SystemEvent {
+        op: SystemOp::Timer,
+        actor: Some(actor.to_owned()),
+        targets: vec![],
+        value: Some(secs.to_string()),
+    };
+    vec![
+        SyncFact::ChatTimer {
+            chat: chat.to_owned(),
+            secs,
+            at_ms,
+        },
+        SyncFact::Message(MessageRecord {
+            quoted: None,
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            from_me: false,
+            sender: Some(actor.to_owned()),
+            ts_ms: at_ms,
+            kind: MessageKind::System,
+            text: Some(ev.encode()),
+        }),
+    ]
+}
+
+/// Prazo da mensagem temporária (C15), em segundos, se houver.
+pub(crate) fn expiring_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
+    let secs = msg
+        .get_base_message()
+        .get_ephemeral_expiration()
+        .filter(|s| *s > 0)?;
+    Some(SyncFact::Expiring {
+        chat: chat.to_owned(),
+        id: id.to_owned(),
+        secs,
+    })
+}
+
 /// Opções escolhidas num voto decifrado: os hashes (SHA-256 do nome) que batem com as opções da enquete.
 pub(crate) fn chosen_options(options: &[String], hashes: &[Vec<u8>]) -> Vec<String> {
     options
@@ -133,6 +201,14 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
     let chat = strip_device(&info.source.chat.to_string());
     let sender = strip_device(&info.source.sender.to_string());
     let ts_ms = info.timestamp.as_millis();
+    let actor = if info.source.is_from_me {
+        "me"
+    } else {
+        sender.as_str()
+    };
+    if let Some(fs) = timer_facts(&m.message, &chat, &info.id, actor, ts_ms) {
+        return fs;
+    }
     if let Some(f) = control_fact(&m.message, &chat, &sender, info.source.is_from_me, ts_ms) {
         return vec![f];
     }
@@ -165,6 +241,12 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
             id: info.id.to_string(),
         });
     }
+    if m.message.is_view_once() {
+        out.push(SyncFact::ViewOnce {
+            chat: chat.clone(),
+            id: info.id.to_string(),
+        });
+    }
     if !mentions.is_empty() {
         out.push(SyncFact::Mentions {
             chat: chat.clone(),
@@ -182,6 +264,17 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
     };
     if let Some(f) = poll_fact(&m.message, &chat, &info.id, &creator) {
         out.push(f);
+    }
+    let secs = m
+        .ephemeral_expiration
+        .filter(|s| *s > 0)
+        .or_else(|| m.message.get_base_message().get_ephemeral_expiration());
+    if let Some(secs) = secs.filter(|s| *s > 0) {
+        out.push(SyncFact::Expiring {
+            chat: chat.clone(),
+            id: info.id.to_string(),
+            secs,
+        });
     }
     if let Some(media) = media {
         out.push(SyncFact::Media {
@@ -625,6 +718,16 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
             name: c.name.clone(),
             at_ms: at,
         });
+        if let Some(secs) = c.ephemeral_expiration {
+            out.push(SyncFact::ChatTimer {
+                chat: chat.clone(),
+                secs,
+                at_ms: c
+                    .ephemeral_setting_timestamp
+                    .filter(|t| *t > 0)
+                    .map_or(1, |t| t.saturating_mul(1000)),
+            });
+        }
         if let Some(n) = c.unread_count {
             out.push(SyncFact::UnreadHint {
                 chat: chat.clone(),
@@ -721,6 +824,25 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                     poll_fact(w.message.as_option()?, &m.chat, &m.id, &creator)
                 }) {
                     out.push(f);
+                }
+                if let Some(f) = hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .and_then(|msg| expiring_fact(msg, &m.chat, &m.id))
+                {
+                    out.push(f);
+                }
+                if hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .is_some_and(|msg| msg.is_view_once())
+                {
+                    out.push(SyncFact::ViewOnce {
+                        chat: m.chat.clone(),
+                        id: m.id.clone(),
+                    });
                 }
                 if let Some(media) = hm
                     .message
@@ -899,6 +1021,14 @@ pub(crate) fn group_update_facts(
         A::MembershipApprovalMode { enabled: false, .. } => (SystemOp::ApprovalOff, vec![], None),
         A::Invite { .. } => (SystemOp::Join, vec![], None),
         A::RevokeInvite => (SystemOp::InviteReset, vec![], None),
+        A::Ephemeral { expiration, .. } => {
+            out.push(SyncFact::ChatTimer {
+                chat: chat.clone(),
+                secs: *expiration,
+                at_ms: u.timestamp.as_millis(),
+            });
+            (SystemOp::Timer, vec![], Some(expiration.to_string()))
+        }
         _ => return out,
     };
     // Id estável: o mesmo aviso reenviado pelo servidor não vira duas linhas.
@@ -1019,7 +1149,10 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
             SyncFact::Call(r) => sub(&mut r.peer),
             // O criador fica como veio: é a identidade que entra na cifra dos votos.
-            SyncFact::Poll { chat, .. } => sub(chat),
+            SyncFact::Poll { chat, .. }
+            | SyncFact::ViewOnce { chat, .. }
+            | SyncFact::ChatTimer { chat, .. }
+            | SyncFact::Expiring { chat, .. } => sub(chat),
             SyncFact::PollVote { chat, voter, .. } => {
                 sub(chat);
                 sub(voter);
@@ -1091,7 +1224,10 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
         SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
         SyncFact::Call(r) => visit(&r.peer),
-        SyncFact::Poll { chat, .. } => visit(chat),
+        SyncFact::Poll { chat, .. }
+        | SyncFact::ViewOnce { chat, .. }
+        | SyncFact::ChatTimer { chat, .. }
+        | SyncFact::Expiring { chat, .. } => visit(chat),
         SyncFact::PollVote { chat, voter, .. } => {
             visit(chat);
             visit(voter);

@@ -294,6 +294,9 @@ pub trait WaEngine: Send + Sync + 'static {
         options: &[String],
         selectable: u32,
     ) -> Result<String, EngineError>;
+    /// Liga ou desliga as mensagens temporárias da conversa (C15): `secs` é um de
+    /// [`ponte_core_domain::privacy::TIMERS`] (0 desliga). Em grupos com dados travados, só admins.
+    async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError>;
     /// Vota numa enquete (C17) com as opções dadas (lista vazia tira o voto) e grava o voto localmente.
     async fn vote_poll(
         &self,
@@ -578,6 +581,14 @@ pub trait SyncSink: Send + Sync + 'static {
     fn poll_secret(&self, _chat: &str, _id: &str) -> Option<PollSecret> {
         None
     }
+    /// A mensagem a enviar é de visualização única (C16).
+    fn view_once(&self, _chat: &str, _id: &str) -> bool {
+        false
+    }
+    /// Temporizador das mensagens temporárias da conversa (C15), para as mensagens enviadas saírem com o prazo.
+    fn chat_timer(&self, _chat: &str) -> u32 {
+        0
+    }
 }
 
 /// Dados de uma enquete para votar e decifrar votos. `Debug` não mostra o segredo.
@@ -625,6 +636,12 @@ pub fn validate_poll(question: &str, options: &[String]) -> Result<Vec<String>, 
         return Err(EngineError::Rejected("opções da enquete repetidas".into()));
     }
     Ok(opts)
+}
+
+/// Fatos locais das mensagens temporárias ligadas ou desligadas por esta conta (C15): o temporizador e a linha
+/// "Você ativou as mensagens temporárias".
+pub fn facts_for_timer(chat: &str, id: &str, secs: u32, at_ms: i64) -> Vec<SyncFact> {
+    convert::timer_line(chat, id, "me", secs, at_ms)
 }
 
 /// Fatos locais de uma enquete criada por esta conta: a mensagem (já enviada) e a enquete.

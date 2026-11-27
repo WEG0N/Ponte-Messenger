@@ -725,7 +725,7 @@ impl WaEngine for WhatsAppRustEngine {
             .unwrap_or_else(|p| p.into_inner())
             .insert(id.to_owned(), chat.to_owned());
         let req = whatsapp_rust::SendRequest::new(&jid, text_message(&client, &jid, text, quote))
-            .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
+            .with_options(send_options(&self.sink, chat, id, mid).await);
         match client.send(req).await {
             Ok(_) => Ok(()),
             Err(e) => {
@@ -878,13 +878,21 @@ impl WaEngine for WhatsAppRustEngine {
         let client = self.online().await?;
         let mid =
             whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
-        let msg = media_message(&client, &jid, media, caption, quote);
+        let mut msg = media_message(&client, &jid, media, caption, quote);
+        let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
+        if matches!(media.kind, MessageKind::Image | MessageKind::Video)
+            && tokio::task::spawn_blocking(move || s.view_once(&c, &i))
+                .await
+                .unwrap_or(false)
+        {
+            msg = view_once_message(msg);
+        }
         self.inflight
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .insert(id.to_owned(), chat.to_owned());
         let req = whatsapp_rust::SendRequest::new(&jid, msg)
-            .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
+            .with_options(send_options(&self.sink, chat, id, mid).await);
         match client.send(req).await {
             Ok(_) => Ok(()),
             Err(e) => {
@@ -951,7 +959,7 @@ impl WaEngine for WhatsAppRustEngine {
             .unwrap_or_else(|p| p.into_inner())
             .insert(id.to_owned(), chat.to_owned());
         let req = whatsapp_rust::SendRequest::new(&jid, msg)
-            .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
+            .with_options(send_options(&self.sink, chat, id, mid).await);
         match client.send(req).await {
             Ok(_) => Ok(()),
             Err(e) => {
@@ -1083,6 +1091,20 @@ impl WaEngine for WhatsAppRustEngine {
             .fetch_metadata(&g)
             .await
             .map_err(group_error)?;
+        let timer = meta
+            .ephemeral
+            .as_ref()
+            .and_then(|e| e.expiration)
+            .unwrap_or(0);
+        let _ = apply_blocking(
+            self.sink.clone(),
+            vec![SyncFact::ChatTimer {
+                chat: convert::strip_device(&g.to_string()),
+                secs: timer,
+                at_ms: now_ms(),
+            }],
+        )
+        .await;
         info_of(&client, &meta).await
     }
 
@@ -2202,6 +2224,37 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(id)
     }
 
+    async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError> {
+        if !ponte_core_domain::privacy::valid_timer(secs) {
+            return Err(EngineError::Rejected("temporizador inválido".into()));
+        }
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let now = now_ms();
+        let facts = if chat.ends_with("@g.us") {
+            client
+                .groups()
+                .set_ephemeral(&jid, secs)
+                .await
+                .map_err(group_error)?;
+            // A linha "Você ativou…" chega pelo aviso do grupo.
+            vec![SyncFact::ChatTimer {
+                chat: chat.to_owned(),
+                secs,
+                at_ms: now,
+            }]
+        } else {
+            let r = client
+                .set_chat_disappearing_timer(jid, secs)
+                .await
+                .map_err(send_error)?;
+            convert::timer_line(chat, r.message_id.as_str(), "me", secs, now)
+        };
+        apply_blocking(self.sink.clone(), facts).await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
+    }
+
     async fn vote_poll(
         &self,
         chat: &str,
@@ -2426,6 +2479,23 @@ fn quote_context(client: &Client, chat: &Jid, q: &Quote) -> waproto::whatsapp::C
 }
 
 /// Mensagem de imagem, vídeo, áudio/voz ou documento a partir da descrição do upload.
+/// Visualização única (C16): a mídia marcada e embrulhada como o WhatsApp manda (`view_once_message_v2`).
+fn view_once_message(mut msg: waproto::whatsapp::Message) -> waproto::whatsapp::Message {
+    use buffa::MessageField;
+    use waproto::whatsapp as wa;
+    if let Some(x) = msg.image_message.as_option_mut() {
+        x.view_once = Some(true);
+    }
+    if let Some(x) = msg.video_message.as_option_mut() {
+        x.view_once = Some(true);
+    }
+    let mut fp = wa::message::FutureProofMessage::default();
+    fp.message = MessageField::some(msg);
+    let mut out = wa::Message::default();
+    out.view_once_message_v2 = MessageField::some(fp);
+    out
+}
+
 fn media_message(
     client: &Client,
     chat: &Jid,
@@ -2795,6 +2865,34 @@ fn group_error(e: whatsapp_rust::features::GroupError) -> EngineError {
 }
 
 /// Erro de envio → erro do motor: o que adianta repetir e o que não adianta.
+/// Opções de envio: o id definitivo e, se a conversa tem mensagens temporárias (C15), o prazo — gravado também
+/// na mensagem local, para ela sumir daqui no mesmo tempo.
+async fn send_options(
+    sink: &Arc<dyn SyncSink>,
+    chat: &str,
+    id: &str,
+    mid: whatsapp_rust::MessageId,
+) -> whatsapp_rust::SendOptions {
+    let opts = whatsapp_rust::SendOptions::default().with_message_id(mid);
+    let (s, c) = (sink.clone(), chat.to_owned());
+    let secs = tokio::task::spawn_blocking(move || s.chat_timer(&c))
+        .await
+        .unwrap_or(0);
+    if secs == 0 {
+        return opts;
+    }
+    let _ = apply_blocking(
+        sink.clone(),
+        vec![SyncFact::Expiring {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            secs,
+        }],
+    )
+    .await;
+    opts.with_ephemeral_expiration(secs)
+}
+
 fn poll_error(e: whatsapp_rust::PollError) -> EngineError {
     use whatsapp_rust::PollError as E;
     match e {

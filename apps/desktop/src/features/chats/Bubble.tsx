@@ -28,7 +28,7 @@ export function availableActions(m: MessageView, now = Date.now(), opts: { group
     edit: m.from_me && !m.revoked && sent && m.kind === "text" && age <= EDIT_WINDOW_MS,
     revoke: (m.from_me || !!opts.groupAdmin) && !m.revoked && sent && age <= REVOKE_WINDOW_MS,
     star: !m.revoked && sent,
-    copy: !m.revoked && !!m.body,
+    copy: !m.revoked && !m.view_once && !!m.body,
     info: !!opts.group && m.from_me && !m.revoked && sent,
   };
 }
@@ -147,7 +147,15 @@ export function Bubble({
             </div>
           )}
           {m.media && !m.revoked && <MediaBlock chat={chat} m={m} onError={onError} />}
-          {m.kind === "poll" && !m.revoked ? (
+          {m.view_once && !m.revoked ? (
+            <span className="inline-flex flex-col gap-0.5">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-current text-[10px] font-bold">1</span>
+                {m.placeholder}
+              </span>
+              {!m.from_me && <span className="text-xs opacity-75">{t("Abra no celular para ver.")}</span>}
+            </span>
+          ) : m.kind === "poll" && !m.revoked ? (
             <PollBlock chat={chat} id={m.id} fallback={m.body ?? null} onError={onError} />
           ) : m.revoked ? (
             <i className="inline-flex items-center gap-1.5 opacity-75">

@@ -76,6 +76,9 @@ export function AttachmentDialog({
   onSent: () => void;
 }) {
   const [caption, setCaption] = useState("");
+  // Visualização única (C16): só para uma foto ou um vídeo sozinho.
+  const canViewOnce = items.length === 1 && (items[0]?.kind === "image" || items[0]?.kind === "video");
+  const [viewOnce, setViewOnce] = useState(false);
   const [current, setCurrent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,10 +106,7 @@ export function AttachmentDialog({
           it,
           i === 0 && caption.trim() ? caption.trim() : null,
           i === 0 ? (replyTo?.id ?? null) : null,
-          m.thumbnail,
-          m.width,
-          m.height,
-          m.duration,
+          { thumbnail: m.thumbnail, width: m.width, height: m.height, duration_secs: m.duration, view_once: canViewOnce && viewOnce },
         );
       }
       onSent();
@@ -158,6 +158,15 @@ export function AttachmentDialog({
               </button>
             ))}
           </div>
+        )}
+        {canViewOnce && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={viewOnce} onChange={(e) => setViewOnce(e.target.checked)} />
+            <span>
+              {t("Visualização única")}
+              <span className="block text-xs text-muted">{t("Quem receber pode abrir uma vez só; depois some.")}</span>
+            </span>
+          </label>
         )}
         <div className="flex items-end gap-2">
           <input

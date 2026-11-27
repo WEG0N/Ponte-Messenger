@@ -114,10 +114,11 @@ pub(crate) async fn send_sticker(
         prepared,
         None,
         reply_to,
-        None,
-        Some(512),
-        Some(512),
-        None,
+        crate::ipc::MediaExtras {
+            width: Some(512),
+            height: Some(512),
+            ..Default::default()
+        },
     )
     .await
 }

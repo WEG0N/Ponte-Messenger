@@ -164,6 +164,13 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         }),
         1 => (chat(), prop::sample::select(vec!["ana", "Ana!", "bia"]), at())
             .prop_map(|(jid, n, at_ms)| SyncFact::PushName { jid, name: n.to_owned(), at_ms }),
+        // Mensagens temporárias (C15): o temporizador mais recente vence; o prazo da mensagem pode chegar antes dela.
+        1 => (chat(), prop::sample::select(vec![0u32, 86_400, 604_800]), at())
+            .prop_map(|(chat, secs, at_ms)| SyncFact::ChatTimer { chat, secs, at_ms }),
+        1 => (chat(), 0u8..6, prop::sample::select(vec![86_400u32, 604_800]))
+            .prop_map(|(chat, id, secs)| SyncFact::Expiring { chat, id: format!("M{id}"), secs }),
+        // Visualização única (C16): a marca pode chegar antes ou depois da mensagem.
+        1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
         // Enquetes (C17): o voto pode chegar antes da enquete; o mais recente de cada pessoa vence.
         1 => (0u8..3, any::<bool>()).prop_map(|(id, secret)| SyncFact::Poll {
             chat: GROUP.into(),
@@ -221,6 +228,12 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
     for id in 0..6 {
         let r = group_receipts(&mut c, GROUP, &format!("M{id}")).unwrap();
         out += &format!("recibos M{id}: {r:?}\n");
+    }
+    for ch in CHATS {
+        out += &format!(
+            "temporizador {ch}: {}\n",
+            ponte_sync::chat_timer(&mut c, ch).unwrap()
+        );
     }
     for id in 0..3 {
         let p = ponte_sync::poll_view(&mut c, GROUP, &format!("M{id}")).unwrap();

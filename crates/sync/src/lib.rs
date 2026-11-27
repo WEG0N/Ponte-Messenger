@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 mod calls;
 mod gallery;
 mod polls;
+mod timers;
 pub use polls::{PollKey, PollOptionView, PollView, PollVoterView, poll_secret, poll_view};
+pub use timers::{chat_timer, expire_due};
 mod settings;
 mod stickers;
 pub use gallery::{CommonGroup, GalleryItem, GalleryKind, common_groups, gallery};
@@ -105,6 +107,18 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             options,
             at_ms,
         } => polls::apply_vote(c, chat, poll_id, voter, options, *at_ms)?,
+        SyncFact::ChatTimer { chat, secs, at_ms } => timers::apply_timer(c, chat, *secs, *at_ms)?,
+        SyncFact::ViewOnce { chat, id } => {
+            if !gone(c, chat, id)? {
+                diesel::sql_query(
+                    "INSERT OR IGNORE INTO message_view_once (chat, id) VALUES (?, ?)",
+                )
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .execute(c)?;
+            }
+        }
+        SyncFact::Expiring { chat, id, secs } => timers::apply_expiring(c, chat, id, *secs)?,
         SyncFact::Channel(ch) => channels::apply_channel(c, ch)?,
         SyncFact::ChannelLeft { chat, at_ms } => channels::apply_left(c, chat, *at_ms)?,
         SyncFact::ChannelPost {
@@ -647,6 +661,7 @@ fn drop_interactions(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
            SELECT local_file FROM media WHERE chat = ? AND id = ? AND local_file IS NOT NULL",
         "DELETE FROM media WHERE chat = ? AND id = ?",
         "DELETE FROM message_forwarded WHERE chat = ? AND id = ?",
+        "DELETE FROM message_view_once WHERE chat = ? AND id = ?",
         "DELETE FROM reactions WHERE chat = ? AND target_id = ?",
         "DELETE FROM message_edits WHERE chat = ? AND id = ?",
         "DELETE FROM message_stars WHERE chat = ? AND id = ?",
@@ -998,6 +1013,8 @@ pub struct MessageView {
     pub revoked: bool,
     pub starred: bool,
     pub forwarded: bool,
+    /// Visualização única (C16): o conteúdo não aparece aqui.
+    pub view_once: bool,
     /// Pessoas citadas com "@" (C10).
     pub mentions: Vec<MentionView>,
     /// Autor (em grupos e status).
@@ -1105,6 +1122,8 @@ struct MsgRow {
     md_local: Option<i64>,
     #[diesel(sql_type = BigInt)]
     fwd: i64,
+    #[diesel(sql_type = BigInt)]
+    vo: i64,
 }
 
 #[derive(QueryableByName)]
@@ -1115,6 +1134,21 @@ struct ReactionRow {
     emoji: String,
     #[diesel(sql_type = Text)]
     reactor: String,
+}
+
+/// A mensagem é de visualização única (C16): o motor a envia com a marca.
+pub fn is_view_once(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    let r: N =
+        diesel::sql_query("SELECT COUNT(*) AS n FROM message_view_once WHERE chat = ? AND id = ?")
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .get_result(c)?;
+    Ok(r.n > 0)
 }
 
 /// Mensagens de uma conversa, da mais antiga para a mais nova; `before_ms` pagina para trás.
@@ -1142,10 +1176,11 @@ pub fn messages(
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
                 md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local,
-                (fw.id IS NOT NULL) AS fwd
+                (fw.id IS NOT NULL) AS fwd, (vo.id IS NOT NULL) AS vo
          FROM messages m
          LEFT JOIN media md ON md.chat = m.chat AND md.id = m.id
          LEFT JOIN message_forwarded fw ON fw.chat = m.chat AND fw.id = m.id
+         LEFT JOIN message_view_once vo ON vo.chat = m.chat AND vo.id = m.id
          LEFT JOIN transcripts tr ON tr.chat = m.chat AND tr.id = m.id
          LEFT JOIN contacts ct ON ct.jid = m.sender
          LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
@@ -1217,6 +1252,11 @@ pub fn messages(
                     } else {
                         REVOKED.into()
                     })
+                } else if r.vo == 1 {
+                    Some(match kind {
+                        MessageKind::Video => "Vídeo de visualização única".into(),
+                        _ => "Foto de visualização única".into(),
+                    })
                 } else if body.is_none() {
                     preview(kind, None)
                 } else {
@@ -1231,7 +1271,7 @@ pub fn messages(
                     preview: r.quoted_preview,
                     status: r.quoted_status == 1,
                 }),
-                media: r.md_kind.map(|k| {
+                media: r.md_kind.filter(|_| r.vo == 0).map(|k| {
                     use base64::Engine as _;
                     let u = |v: Option<i64>| v.and_then(|x| u32::try_from(x).ok());
                     MediaView {
@@ -1257,6 +1297,7 @@ pub fn messages(
                 revoked,
                 starred: r.starred == 1,
                 forwarded: r.fwd == 1,
+                view_once: r.vo == 1,
                 mentions: mentions.get(&r.id).cloned().unwrap_or_default(),
                 id: r.id,
                 from_me,
@@ -1459,7 +1500,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

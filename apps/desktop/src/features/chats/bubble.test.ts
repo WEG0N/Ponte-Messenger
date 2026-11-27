@@ -18,6 +18,7 @@ const base: MessageView = {
   revoked: false,
   starred: false,
   forwarded: false,
+  view_once: false,
   mentions: [],
   sender: null,
   transcript: null,

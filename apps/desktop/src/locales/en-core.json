@@ -157,5 +157,6 @@
  "opção da enquete inválida": "invalid poll option",
  "opção da enquete longa demais": "poll option is too long",
  "opções da enquete repetidas": "poll options are repeated",
- "pergunta da enquete inválida": "invalid poll question"
+ "pergunta da enquete inválida": "invalid poll question",
+ "só fotos e vídeos podem ser de visualização única": "only photos and videos can be view once"
 }

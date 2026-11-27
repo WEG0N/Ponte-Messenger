@@ -19,7 +19,7 @@
 - [x] **C28 Emojis:** seletor de emojis no compositor (categorias, busca, recentes).
 - [x] **D10 Enviar figurinhas:** seletor com recentes e favoritas, figurinhas recebidas reaproveitadas e envio de WebP.
   Lottie (animadas) é só exibição.
-- [~] **E04 Dados do contato:** (feito: foto, nome, número, recado, galeria, grupos em comum, bloquear; faltam mensagens temporárias (vem com C15) e denunciar (E10)) painel lateral da conversa 1:1 (foto, nome, recado, número, mídia, links e documentos
+- [~] **E04 Dados do contato:** (feito: foto, nome, número, recado, galeria, grupos em comum, bloquear; falta denunciar (E10)) painel lateral da conversa 1:1 (foto, nome, recado, número, mídia, links e documentos
   (D15), grupos em comum, mensagens temporárias, bloquear, denunciar (E10)).
 - [x] **D15 Mídia, links e documentos:** galeria por conversa (também no painel do grupo).
 - [x] **C17 Enquetes:** criar, votar, ver resultados, receber. Quiz e enquetes de canal ficam para depois; o voto
@@ -35,8 +35,10 @@
     - **Fatos:** `SyncFact::Poll` e `SyncFact::PollVote`, com o último voto vencendo, entram no gerador do proptest.
     - **Interface:** criar (pergunta, até 12 opções, uma ou várias escolhas) pelo botão de anexo; a bolha mostra as
       opções, a contagem e quem votou, e votar manda `vote`.
-- [ ] **C15 Mensagens temporárias:** por conversa (24 h, 7 d, 90 d), expiração local e aviso no topo.
-- [ ] **C16 Visualização única:** receber (abrir uma vez) e enviar.
+- [x] **C15 Mensagens temporárias:** por conversa (24 h, 7 d, 90 d), expiração local e aviso no topo. "Manter na
+  conversa" fica para depois.
+- [x] **C16 Visualização única:** receber (como no app oficial do computador: aviso para abrir no celular) e
+  enviar foto ou vídeo.
 - [ ] **C11 Fixar mensagem:** fixar e desafixar (24 h, 7 d, 30 d), com faixa no topo da conversa.
 - [ ] **C22 Seleção múltipla:** encaminhar, apagar, copiar e favoritar várias.
 - [ ] **C04 Responder em privado** (mensagem de grupo → conversa 1:1).
@@ -112,4 +114,6 @@
 - [x] Janela "O que há de novo" na 1ª abertura de cada versão nova, com as notas do `CHANGELOG.md`
   (`tools/changelog.cjs` na compilação). Na instalação nova, não aparece.
   - [ ] Notas em inglês: uma seção traduzida por versão (hoje só em português).
+- [ ] Textos de mensagem montados no núcleo (marcadores como "Foto", "Você apagou esta mensagem" e as linhas de
+  sistema dos grupos) ainda saem em português com a interface em inglês.
 - [ ] Pipeline completo, revisão visual das telas novas e o pacote de fontes conferido.

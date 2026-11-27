@@ -291,6 +291,16 @@ pub fn check(info: &GroupInfo, action: &GroupAction) -> Result<(), GroupDenied> 
     }
 }
 
+/// Prazo das mensagens temporárias em palavras: "em 24 horas", "em 7 dias", "em 90 dias".
+pub fn timer_label(secs: u32) -> String {
+    match secs {
+        0 => "nunca".into(),
+        s if s % 86_400 == 0 && s >= 2 * 86_400 => format!("em {} dias", s / 86_400),
+        s if s % 3_600 == 0 => format!("em {} horas", s / 3_600),
+        s => format!("em {s} segundos"),
+    }
+}
+
 /// Código de convite a partir do link ("https://chat.whatsapp.com/CÓDIGO") ou do próprio código. `None` se não
 /// parecer um convite de grupo.
 pub fn invite_code(link: &str) -> Option<String> {
@@ -330,10 +340,12 @@ pub enum SystemOp {
     ApprovalOn,
     ApprovalOff,
     InviteReset,
+    /// Mensagens temporárias (C15): `value` = segundos ("0" desligou). Também em conversas 1:1.
+    Timer,
 }
 
 impl SystemOp {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::Create,
         Self::Add,
         Self::Remove,
@@ -352,6 +364,7 @@ impl SystemOp {
         Self::ApprovalOn,
         Self::ApprovalOff,
         Self::InviteReset,
+        Self::Timer,
     ];
     fn code(self) -> &'static str {
         match self {
@@ -373,6 +386,7 @@ impl SystemOp {
             Self::ApprovalOn => "approval_on",
             Self::ApprovalOff => "approval_off",
             Self::InviteReset => "invite_reset",
+            Self::Timer => "timer",
         }
     }
 }
@@ -547,6 +561,13 @@ impl SystemEvent {
             SystemOp::ApprovalOn => by("ativou a aprovação de novos participantes", ""),
             SystemOp::ApprovalOff => by("desativou a aprovação de novos participantes", ""),
             SystemOp::InviteReset => by("redefiniu o link de convite do grupo", ""),
+            SystemOp::Timer => match value.parse::<u32>().unwrap_or(0) {
+                0 => by("desativou as mensagens temporárias", ""),
+                s => by(
+                    "ativou as mensagens temporárias:",
+                    &format!(" as novas mensagens somem {}", timer_label(s)),
+                ),
+            },
         }
     }
 }

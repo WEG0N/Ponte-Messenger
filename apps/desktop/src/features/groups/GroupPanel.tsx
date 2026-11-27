@@ -15,6 +15,7 @@ import { formatDayLabel } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { Gallery } from "../chats/ContactPanel";
+import { ChatTimerSetting } from "../chats/ChatTimer";
 import { AddMembersDialog } from "./AddMembersDialog";
 import { errorText, plural, t } from "../../lib/i18n";
 
@@ -466,6 +467,12 @@ export function GroupPanel({
                     void act({ kind: "set_approval", on }).catch(() => {})
                   }
                 />
+              </div>
+            )}
+
+            {group.my_role != null && (
+              <div className={`${section} px-5`}>
+                <ChatTimerSetting chat={jid} canEdit={group.i_am_admin || !group.locked} />
               </div>
             )}
 

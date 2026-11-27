@@ -11,6 +11,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { Bubble } from "./Bubble";
 import { Composer } from "./Composer";
+import { timerLabel, useChatTimer } from "./ChatTimer";
 import { errorText, t } from "../../lib/i18n";
 
 const PAGE = 60;
@@ -24,6 +25,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
   const isGroup = chat.kind === "group";
   const [group, setGroup] = useState<GroupView | null>(null);
   const [panel, setPanel] = useState(false);
+  const timer = timerLabel(useChatTimer(chat.jid));
 
   // Dados do grupo (Fase 8): buscados no servidor ao abrir quando estão velhos; depois, lidos do banco local.
   useEffect(() => {
@@ -128,6 +130,7 @@ export function Conversation({ chat, onOpenChat }: { chat: ChatSummary; onOpenCh
             <h2 className="m-0 truncate text-base font-semibold">{chat.title}</h2>
             <p className={`m-0 truncate text-xs ${activity ? "font-medium text-accent" : "text-muted"}`}>
               {activity ? activityLabel(activity) : isGroup ? memberSummary(group) : t("Conversa")}
+              {!activity && timer && <span title={t("Mensagens temporárias")}> · ⏱ {timer}</span>}
             </p>
           </div>
         </button>
