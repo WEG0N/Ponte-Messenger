@@ -198,6 +198,34 @@ pub(crate) async fn with_db<T: Send + 'static>(
     .map_err(|e| e.to_string())?
 }
 
+/// Ao conectar: os LIDs ainda gravados como conversa, contato ou participante cujo número o motor já conhece são
+/// juntados ao número (conversas duplicadas da mesma pessoa, de antes de o número ser conhecido).
+pub(crate) async fn merge_known_lids(app: &AppHandle, core: &Core, engine: &dyn WaEngine) {
+    let Ok(lids) = with_db(core, |c| ponte_sync::unmapped_lids(c, 500)).await else {
+        return;
+    };
+    if lids.is_empty() {
+        return;
+    }
+    let facts: Vec<SyncFact> = engine
+        .lid_numbers(lids)
+        .await
+        .into_iter()
+        .map(|(lid, pn)| SyncFact::LidMapped { lid, pn })
+        .collect();
+    if facts.is_empty() {
+        return;
+    }
+    let n = facts.len();
+    match with_db(core, move |c| ponte_sync::apply(c, &facts)).await {
+        Ok(()) => {
+            tracing::info!(juntadas = n, "conversas por LID juntadas ao número");
+            let _ = ChatsChangedEvent.emit(app);
+        }
+        Err(e) => tracing::warn!(erro = %e, "falha ao juntar conversas por LID"),
+    }
+}
+
 /// Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas.
 #[tauri::command]
 #[specta::specta]

@@ -327,6 +327,12 @@ pub enum SyncFact {
         parent: Option<String>,
         at_ms: i64,
     },
+    /// A pessoa endereçada por `lid` (`…@lid`) é a do número `pn` (`…@s.whatsapp.net`). O que estava gravado pelo
+    /// LID passa para o número e os fatos seguintes com o LID também vão para o número: uma conversa só por pessoa.
+    LidMapped {
+        lid: String,
+        pn: String,
+    },
     /// Nome de uma comunidade (G01), para a lista de conversas. O mais recente vence.
     CommunityName {
         jid: String,
@@ -551,6 +557,7 @@ impl std::fmt::Debug for SyncFact {
             Self::RevokedByAdmin { .. } => "RevokedByAdmin",
             Self::GroupParent { .. } => "GroupParent",
             Self::CommunityName { .. } => "CommunityName",
+            Self::LidMapped { .. } => "LidMapped",
             // Nomes, números e coordenadas nunca vão para log.
             Self::Card { card, .. } => match card {
                 crate::card::Card::Contacts { contacts } => {
@@ -564,6 +571,106 @@ impl std::fmt::Debug for SyncFact {
             Self::PollVote { options, .. } => return write!(f, "PollVote({})", options.len()),
         };
         f.write_str(k)
+    }
+}
+
+impl SyncFact {
+    /// Visita cada identificador de pessoa ou conversa do fato (conversa, autor, contato, participantes, citados nas
+    /// linhas de sistema), podendo trocá-lo: é assim que o LID vira número. Ficam de fora o criador da enquete (é a
+    /// identidade que entra na cifra dos votos) e o próprio [`SyncFact::LidMapped`].
+    pub fn for_each_jid_mut(&mut self, mut f: impl FnMut(&mut String)) {
+        match self {
+            Self::Message(m) => {
+                f(&mut m.chat);
+                if let Some(s) = m.sender.as_mut() {
+                    f(s);
+                }
+                if m.kind == MessageKind::System
+                    && let Some(mut ev) = m
+                        .text
+                        .as_deref()
+                        .and_then(crate::group::SystemEvent::decode)
+                {
+                    let mut changed = false;
+                    for j in ev.jids_mut() {
+                        let before = j.clone();
+                        f(j);
+                        changed |= *j != before;
+                    }
+                    if changed {
+                        m.text = Some(ev.encode());
+                    }
+                }
+            }
+            Self::ChatSeen { chat, .. }
+            | Self::UnreadHint { chat, .. }
+            | Self::Status { chat, .. }
+            | Self::SendFailed { chat, .. }
+            | Self::Pinned { chat, .. }
+            | Self::Archived { chat, .. }
+            | Self::Muted { chat, .. }
+            | Self::MarkedRead { chat, .. }
+            | Self::ChatDeleted { chat, .. }
+            | Self::ChatCleared { chat, .. }
+            | Self::Edited { chat, .. }
+            | Self::Media { chat, .. }
+            | Self::Forwarded { chat, .. }
+            | Self::Revoked { chat, .. }
+            | Self::DeletedForMe { chat, .. }
+            | Self::Starred { chat, .. }
+            | Self::GroupStale { chat, .. }
+            | Self::Poll { chat, .. }
+            | Self::ViewOnce { chat, .. }
+            | Self::MessagePin { chat, .. }
+            | Self::Card { chat, .. }
+            | Self::ChatTimer { chat, .. }
+            | Self::Expiring { chat, .. } => f(chat),
+            Self::ContactName { jid, .. }
+            | Self::PushName { jid, .. }
+            | Self::AvatarChanged { jid }
+            | Self::StatusMuted { jid, .. } => f(jid),
+            Self::Reaction { chat, reactor, .. } => {
+                f(chat);
+                f(reactor);
+            }
+            Self::PollVote { chat, voter, .. } => {
+                f(chat);
+                f(voter);
+            }
+            Self::RevokedByAdmin { chat, admin, .. } => {
+                f(chat);
+                f(admin);
+            }
+            Self::GroupReceipt {
+                chat, participant, ..
+            } => {
+                f(chat);
+                f(participant);
+            }
+            Self::Mentions { chat, mentions, .. } => {
+                f(chat);
+                for m in mentions {
+                    f(&mut m.jid);
+                }
+            }
+            Self::Group(g) => {
+                if let Some(cr) = g.creator.as_mut() {
+                    f(cr);
+                }
+                for m in &mut g.members {
+                    f(&mut m.jid);
+                }
+            }
+            Self::Call(r) => f(&mut r.peer),
+            Self::StatusViewed { .. }
+            | Self::StatusStyle { .. }
+            | Self::Channel(_)
+            | Self::ChannelLeft { .. }
+            | Self::ChannelPost { .. }
+            | Self::GroupParent { .. }
+            | Self::CommunityName { .. }
+            | Self::LidMapped { .. } => {}
+        }
     }
 }
 

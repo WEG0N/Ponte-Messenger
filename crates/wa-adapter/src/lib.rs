@@ -291,6 +291,10 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn set_link_previews_off(&self, off: bool) -> Result<(), EngineError>;
     /// O número (JID) desta conta, sem ir ao servidor; `None` se ainda não vinculada (B12).
     async fn own_jid(&self) -> Option<String>;
+    /// O número de cada LID que o motor já conhece, sem ir ao servidor (para juntar conversas da mesma pessoa).
+    async fn lid_numbers(&self, _lids: Vec<String>) -> Vec<(String, String)> {
+        Vec::new()
+    }
     /// O perfil desta conta (L01) e quantos aparelhos estão conectados (L06).
     async fn own_profile(&self) -> Result<OwnProfile, EngineError>;
     /// Recado de um contato (E04), se a privacidade dele deixar ver.

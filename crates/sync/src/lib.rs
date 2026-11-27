@@ -40,6 +40,8 @@ pub use channels::{
     oldest_server_id,
 };
 mod groups;
+mod lids;
+pub use lids::unmapped_lids;
 mod status;
 pub use groups::{
     GROUP_TTL_MS, GroupView, MemberView, MentionView, ReceiptView, admin_groups, group_receipts,
@@ -97,6 +99,7 @@ fn mute_value(m: Mute) -> i64 {
 pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
     match f {
         SyncFact::Call(r) => calls::apply_call(c, r)?,
+        SyncFact::LidMapped { lid, pn } => lids::apply_mapping(c, lid, pn)?,
         SyncFact::Poll {
             chat,
             id,
@@ -759,7 +762,9 @@ fn refresh_last(c: &mut SqliteConnection, chat: &str) -> R<()> {
 /// Aplica um lote de fatos numa transação (tudo ou nada). Usado antes de confirmar mensagens ao servidor.
 pub fn apply(c: &mut SqliteConnection, facts: &[SyncFact]) -> R<()> {
     c.immediate_transaction(|c| {
-        for f in facts {
+        // LIDs de número já conhecido vão para o número (uma conversa só por pessoa).
+        let canonical = lids::canonical(c, facts)?;
+        for f in canonical.as_deref().unwrap_or(facts) {
             apply_one(c, f)?;
         }
         Ok::<_, SyncError>(())

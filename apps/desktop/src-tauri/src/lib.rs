@@ -172,10 +172,11 @@ async fn start_engine_inner(
                         tauri::async_runtime::spawn(async move {
                             let core = h.state::<Core>();
                             let engine = core.session.read().await.engine.clone();
-                            if let Some(e) = engine
-                                && let Some(jid) = e.own_jid().await
-                            {
-                                profile::remember_own_jid(&core, jid).await;
+                            if let Some(e) = engine {
+                                if let Some(jid) = e.own_jid().await {
+                                    profile::remember_own_jid(&core, jid).await;
+                                }
+                                ipc::merge_known_lids(&h, &core, e.as_ref()).await;
                             }
                         });
                         // Conectou: "online" só se a janela está em uso (como o WhatsApp Web).

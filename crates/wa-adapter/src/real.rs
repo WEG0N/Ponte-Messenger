@@ -2380,6 +2380,22 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn lid_numbers(&self, lids: Vec<String>) -> Vec<(String, String)> {
+        let Ok(client) = self.client().await else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for lid in lids {
+            let Ok(jid) = lid.parse::<Jid>() else {
+                continue;
+            };
+            if let Ok(Some(e)) = client.get_lid_pn_entry(&jid).await {
+                out.push((lid, format!("{}@s.whatsapp.net", e.phone_number)));
+            }
+        }
+        out
+    }
+
     async fn own_jid(&self) -> Option<String> {
         self.client()
             .await
@@ -2898,12 +2914,15 @@ async fn info_of(
         fetched_ms: now_ms(),
     };
     // Participantes ainda por LID: resolve para o número quando a biblioteca conhece o mapeamento.
-    let mut facts = [SyncFact::Group(info)];
+    let mut facts = vec![SyncFact::Group(info)];
     canonicalize(client, &mut facts, HashMap::new()).await;
-    let [SyncFact::Group(info)] = facts else {
-        return Err(EngineError::Engine("retrato de grupo perdido".into()));
-    };
-    Ok(info)
+    facts
+        .into_iter()
+        .find_map(|f| match f {
+            SyncFact::Group(g) => Some(g),
+            _ => None,
+        })
+        .ok_or_else(|| EngineError::Engine("retrato de grupo perdido".into()))
 }
 
 /// Erro de comunidade → erro do motor.
@@ -3113,8 +3132,9 @@ fn send_error(e: whatsapp_rust::SendError) -> EngineError {
 }
 
 /// Resolve os JIDs `@lid` dos fatos para o número, quando o mapeamento é conhecido (pelo histórico ou pela
-/// biblioteca): a mesma pessoa vira uma conversa só.
-async fn canonicalize(client: &Client, facts: &mut [SyncFact], known: HashMap<String, String>) {
+/// biblioteca): a mesma pessoa vira uma conversa só. Os mapeamentos também viram fatos, para juntar ao número o
+/// que já estava gravado pelo LID.
+async fn canonicalize(client: &Client, facts: &mut Vec<SyncFact>, known: HashMap<String, String>) {
     let mut map = known;
     for lid in convert::lid_jids(facts) {
         if map.contains_key(&lid) {
@@ -3134,6 +3154,10 @@ async fn canonicalize(client: &Client, facts: &mut [SyncFact], known: HashMap<St
         .map(|j| j.to_non_ad_string())
         .collect();
     convert::mark_me(facts, &own);
+    facts.extend(
+        map.into_iter()
+            .map(|(lid, pn)| SyncFact::LidMapped { lid, pn }),
+    );
 }
 
 fn activity_event(u: &whatsapp_rust::types::events::ChatPresenceUpdate) -> Option<DomainEvent> {

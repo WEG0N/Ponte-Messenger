@@ -54,7 +54,9 @@
 - [x] Clicar na resposta leva à mensagem original (C03), carregando páginas antigas se preciso.
 - [x] Fila offline também para reagir, editar e apagar (e favoritar e fixar).
 - [x] Ler reações e favoritas vindas do histórico (e as fixações).
-- [ ] Juntar a mesma pessoa por LID e número (conversas duplicadas).
+- [x] Juntar a mesma pessoa por LID e número (conversas duplicadas): ao descobrir o número, o que estava
+  gravado pelo LID passa para o número; o que chega depois pelo LID também. Ao conectar, os LIDs antigos são
+  juntados quando a biblioteca já conhece o número.
 - [ ] Paginar a lista de conversas no IPC.
 - [ ] Durabilidade dos blocos de histórico.
 

@@ -1314,12 +1314,12 @@ pub(crate) fn mark_me(facts: &mut [SyncFact], own: &[String]) {
 }
 
 /// JIDs `@lid` citados nos fatos (conversa, autor, contato), para resolver o número antes de gravar.
-pub(crate) fn lid_jids(facts: &[SyncFact]) -> HashSet<String> {
+pub(crate) fn lid_jids(facts: &mut [SyncFact]) -> HashSet<String> {
     let mut out = HashSet::new();
     for f in facts {
-        for_each_jid(f, |j| {
+        f.for_each_jid_mut(|j| {
             if j.ends_with("@lid") {
-                out.insert(j.to_owned());
+                out.insert(j.clone());
             }
         });
     }
@@ -1331,173 +1331,12 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
     if map.is_empty() {
         return;
     }
-    let sub = |j: &mut String| {
-        if let Some(pn) = map.get(j.as_str()) {
-            j.clone_from(pn);
-        }
-    };
     for f in facts {
-        match f {
-            SyncFact::Message(m) => {
-                sub(&mut m.chat);
-                if let Some(s) = m.sender.as_mut() {
-                    sub(s);
-                }
-                if m.kind == MessageKind::System
-                    && let Some(mut ev) = m.text.as_deref().and_then(SystemEvent::decode)
-                {
-                    for j in ev.jids_mut() {
-                        sub(j);
-                    }
-                    m.text = Some(ev.encode());
-                }
+        f.for_each_jid_mut(|j| {
+            if let Some(pn) = map.get(j.as_str()) {
+                j.clone_from(pn);
             }
-            SyncFact::ChatSeen { chat, .. }
-            | SyncFact::UnreadHint { chat, .. }
-            | SyncFact::Status { chat, .. }
-            | SyncFact::SendFailed { chat, .. }
-            | SyncFact::Pinned { chat, .. }
-            | SyncFact::Archived { chat, .. }
-            | SyncFact::Muted { chat, .. }
-            | SyncFact::MarkedRead { chat, .. }
-            | SyncFact::ChatDeleted { chat, .. }
-            | SyncFact::ChatCleared { chat, .. } => sub(chat),
-            SyncFact::ContactName { jid, .. }
-            | SyncFact::PushName { jid, .. }
-            | SyncFact::AvatarChanged { jid } => sub(jid),
-            SyncFact::Reaction { chat, reactor, .. } => {
-                sub(chat);
-                sub(reactor);
-            }
-            SyncFact::Edited { chat, .. }
-            | SyncFact::Media { chat, .. }
-            | SyncFact::Forwarded { chat, .. }
-            | SyncFact::Revoked { chat, .. }
-            | SyncFact::DeletedForMe { chat, .. }
-            | SyncFact::Starred { chat, .. }
-            | SyncFact::GroupStale { chat, .. } => sub(chat),
-            SyncFact::StatusMuted { jid, .. } => sub(jid),
-            SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
-            SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
-            SyncFact::Call(r) => sub(&mut r.peer),
-            // O criador fica como veio: é a identidade que entra na cifra dos votos.
-            SyncFact::Poll { chat, .. }
-            | SyncFact::ViewOnce { chat, .. }
-            | SyncFact::MessagePin { chat, .. }
-            | SyncFact::Card { chat, .. }
-            | SyncFact::ChatTimer { chat, .. }
-            | SyncFact::Expiring { chat, .. } => sub(chat),
-            SyncFact::PollVote { chat, voter, .. } => {
-                sub(chat);
-                sub(voter);
-            }
-            SyncFact::RevokedByAdmin { chat, admin, .. } => {
-                sub(chat);
-                sub(admin);
-            }
-            SyncFact::GroupParent { .. } | SyncFact::CommunityName { .. } => {}
-            SyncFact::Group(g) => {
-                if let Some(cr) = g.creator.as_mut() {
-                    sub(cr);
-                }
-                for m in &mut g.members {
-                    sub(&mut m.jid);
-                }
-            }
-            SyncFact::GroupReceipt {
-                chat, participant, ..
-            } => {
-                sub(chat);
-                sub(participant);
-            }
-            SyncFact::Mentions { chat, mentions, .. } => {
-                sub(chat);
-                for m in mentions {
-                    sub(&mut m.jid);
-                }
-            }
-        }
-    }
-}
-
-fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
-    match f {
-        SyncFact::Message(m) => {
-            visit(&m.chat);
-            if let Some(s) = &m.sender {
-                visit(s);
-            }
-            if m.kind == MessageKind::System
-                && let Some(mut ev) = m.text.as_deref().and_then(SystemEvent::decode)
-            {
-                for j in ev.jids_mut() {
-                    visit(j);
-                }
-            }
-        }
-        SyncFact::ChatSeen { chat, .. }
-        | SyncFact::UnreadHint { chat, .. }
-        | SyncFact::Status { chat, .. }
-        | SyncFact::SendFailed { chat, .. }
-        | SyncFact::Pinned { chat, .. }
-        | SyncFact::Archived { chat, .. }
-        | SyncFact::Muted { chat, .. }
-        | SyncFact::MarkedRead { chat, .. }
-        | SyncFact::ChatDeleted { chat, .. }
-        | SyncFact::ChatCleared { chat, .. } => visit(chat),
-        SyncFact::ContactName { jid, .. }
-        | SyncFact::PushName { jid, .. }
-        | SyncFact::AvatarChanged { jid } => visit(jid),
-        SyncFact::Reaction { chat, reactor, .. } => {
-            visit(chat);
-            visit(reactor);
-        }
-        SyncFact::Edited { chat, .. }
-        | SyncFact::Media { chat, .. }
-        | SyncFact::Forwarded { chat, .. }
-        | SyncFact::Revoked { chat, .. }
-        | SyncFact::DeletedForMe { chat, .. }
-        | SyncFact::Starred { chat, .. }
-        | SyncFact::GroupStale { chat, .. } => visit(chat),
-        SyncFact::StatusMuted { jid, .. } => visit(jid),
-        SyncFact::StatusViewed { .. } | SyncFact::StatusStyle { .. } => {}
-        SyncFact::Channel(_) | SyncFact::ChannelLeft { .. } | SyncFact::ChannelPost { .. } => {}
-        SyncFact::Call(r) => visit(&r.peer),
-        SyncFact::Poll { chat, .. }
-        | SyncFact::ViewOnce { chat, .. }
-        | SyncFact::MessagePin { chat, .. }
-        | SyncFact::Card { chat, .. }
-        | SyncFact::ChatTimer { chat, .. }
-        | SyncFact::Expiring { chat, .. } => visit(chat),
-        SyncFact::PollVote { chat, voter, .. } => {
-            visit(chat);
-            visit(voter);
-        }
-        SyncFact::RevokedByAdmin { chat, admin, .. } => {
-            visit(chat);
-            visit(admin);
-        }
-        SyncFact::GroupParent { .. } | SyncFact::CommunityName { .. } => {}
-        SyncFact::Group(g) => {
-            if let Some(cr) = &g.creator {
-                visit(cr);
-            }
-            for m in &g.members {
-                visit(&m.jid);
-            }
-        }
-        SyncFact::GroupReceipt {
-            chat, participant, ..
-        } => {
-            visit(chat);
-            visit(participant);
-        }
-        SyncFact::Mentions { chat, mentions, .. } => {
-            visit(chat);
-            for m in mentions {
-                visit(&m.jid);
-            }
-        }
+        });
     }
 }
 
@@ -1815,7 +1654,7 @@ mod tests {
         assert!(
             facts
                 .iter()
-                .all(|f| !format!("{:?}", lid_jids(std::slice::from_ref(f))).contains("@lid")),
+                .all(|f| !format!("{:?}", lid_jids(&mut [f.clone()])).contains("@lid")),
             "nenhuma conversa fica no LID quando o número é conhecido"
         );
         assert!(facts.contains(&SyncFact::Status {
@@ -1851,7 +1690,7 @@ mod tests {
                 at_ms: 1,
             },
         ];
-        assert_eq!(lid_jids(&facts), HashSet::from([lid.clone()]));
+        assert_eq!(lid_jids(&mut facts), HashSet::from([lid.clone()]));
         rewrite_jids(&mut facts, &HashMap::from([(lid, pn.clone())]));
         assert!(
             matches!(&facts[0], SyncFact::Message(m) if m.sender.as_deref() == Some(pn.as_str()))
@@ -2003,7 +1842,7 @@ mod tests {
             kind: MessageKind::System,
             text: Some(ev.encode()),
         })];
-        let lids = lid_jids(&facts);
+        let lids = lid_jids(&mut facts);
         assert!(lids.contains("111@lid") && lids.contains("222@lid"));
         let map: HashMap<String, String> = [
             (
