@@ -1186,6 +1186,33 @@ pub fn is_view_once(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
     Ok(r.n > 0)
 }
 
+/// Mensagem mais antiga: id, se é desta conta, autor e horário (ms).
+pub type OldestMessage = (String, bool, Option<String>, i64);
+
+/// A mensagem mais antiga guardada da conversa (sem linhas de sistema): id, se é desta conta, autor e horário. É a
+/// âncora para pedir histórico mais antigo ao celular (C31).
+pub fn oldest_message(c: &mut SqliteConnection, chat: &str) -> R<Option<OldestMessage>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = BigInt)]
+        from_me: i64,
+        #[diesel(sql_type = Nullable<Text>)]
+        sender: Option<String>,
+        #[diesel(sql_type = BigInt)]
+        ts: i64,
+    }
+    let r: Option<Row> = diesel::sql_query(
+        "SELECT id, from_me, sender, ts FROM messages WHERE chat = ? AND kind <> 'system'
+          ORDER BY ts, id, from_me LIMIT 1",
+    )
+    .bind::<Text, _>(chat)
+    .get_result(c)
+    .optional()?;
+    Ok(r.map(|r| (r.id, r.from_me == 1, r.sender, r.ts)))
+}
+
 /// Mensagens de uma conversa, da mais antiga para a mais nova; `before_ms` pagina para trás.
 pub fn messages(
     c: &mut SqliteConnection,

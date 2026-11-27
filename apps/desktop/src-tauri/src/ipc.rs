@@ -740,6 +740,33 @@ fn reply_quote(
         }))
 }
 
+/// Pede ao celular mensagens mais antigas que a mais antiga guardada aqui (C31). Elas chegam depois pelo histórico.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn request_older_history(
+    core: State<'_, Core>,
+    jid: String,
+) -> Result<(), String> {
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    let j = jid.clone();
+    let (id, from_me, sender, ts_ms) = with_db(&core, move |c| ponte_sync::oldest_message(c, &j))
+        .await?
+        .ok_or("ainda não há mensagens nesta conversa")?;
+    let target = ponte_wa_adapter::MsgRef {
+        id,
+        sender,
+        from_me,
+        ts_ms,
+    };
+    engine(&core)
+        .await?
+        .request_older(&jid, &target, 50)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// O que a interface mede no arquivo antes de enviar, e as opções de envio.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 pub struct MediaExtras {
@@ -1206,6 +1233,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::polls::poll_view,
             crate::timers::chat_timer,
             crate::pins::pinned_messages,
+            request_older_history,
             crate::profile::self_chat,
             crate::timers::set_chat_timer,
             crate::ui_lang::set_ui_language,

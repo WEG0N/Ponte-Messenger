@@ -705,6 +705,27 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(())
     }
 
+    async fn request_older(
+        &self,
+        chat: &str,
+        oldest: &MsgRef,
+        count: u32,
+    ) -> Result<(), EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        client
+            .fetch_message_history(
+                &jid,
+                &oldest.id,
+                oldest.from_me,
+                oldest.ts_ms,
+                i32::try_from(count.clamp(1, 100)).unwrap_or(50),
+            )
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        Ok(())
+    }
+
     async fn new_message_id(&self) -> Result<String, EngineError> {
         Ok(self.client().await?.generate_message_id().into_string())
     }

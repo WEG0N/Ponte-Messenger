@@ -229,6 +229,8 @@ export const commands = {
 	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
 	/**  As fixadas ainda no prazo, da mais recente para a mais antiga (até três). */
 	pinnedMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<PinnedView_Serialize[]>("pinned_messages", { chat }, options),
+	/**  Pede ao celular mensagens mais antigas que a mais antiga guardada aqui (C31). Elas chegam depois pelo histórico. */
+	requestOlderHistory: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_older_history", { jid }, options),
 	/**  A conversa consigo mesmo (B12): o número desta conta, guardado para a lista mostrar "Você (mensagem para você)". */
 	selfChat: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("self_chat", undefined, options),
 	/**  Liga ou desliga as mensagens temporárias: 0, 24 h, 7 dias ou 90 dias. */

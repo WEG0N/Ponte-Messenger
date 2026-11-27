@@ -853,6 +853,19 @@ impl WaEngine for SimulatedEngine {
         Ok(())
     }
 
+    /// Simulado: o roteiro sintético já entrega todo o histórico; o pedido só confere a conexão.
+    async fn request_older(
+        &self,
+        chat: &str,
+        _oldest: &MsgRef,
+        _count: u32,
+    ) -> Result<(), EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        self.connected()
+    }
+
     async fn new_message_id(&self) -> Result<String, EngineError> {
         let n = self.ids.fetch_add(1, Ordering::Relaxed);
         Ok(format!("SIM{:012X}{n:06X}", now_ms()))

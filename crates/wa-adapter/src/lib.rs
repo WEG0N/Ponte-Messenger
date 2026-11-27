@@ -72,6 +72,14 @@ pub trait WaEngine: Send + Sync + 'static {
     /// Gera o id definitivo de uma mensagem nova. Ele é gravado antes do primeiro envio e reaproveitado em cada
     /// nova tentativa, então reenviar nunca duplica (o destinatário descarta ids repetidos).
     async fn new_message_id(&self) -> Result<String, EngineError>;
+    /// Pede ao celular até `count` mensagens anteriores a `oldest` (C31). As mensagens chegam depois, pelo mesmo
+    /// caminho do histórico; o celular precisa estar ligado e conectado.
+    async fn request_older(
+        &self,
+        chat: &str,
+        oldest: &MsgRef,
+        count: u32,
+    ) -> Result<(), EngineError>;
     /// Envia um texto com o id dado (C01). `Ok` significa que a mensagem saiu para o servidor; a confirmação
     /// chega depois como `SyncFact::Status` pelo [`SyncSink`]. Sem conexão: [`EngineError::Offline`].
     /// `quote`: a mensagem respondida (C03), quando for uma resposta.

@@ -63,6 +63,8 @@ export function Conversation({
 
   const [msgs, setMsgs] = useState<MessageView[]>([]);
   const [hasMore, setHasMore] = useState(true);
+  // Histórico antigo (C31): o pedido ao celular vale uma vez por abertura da conversa.
+  const [olderAsked, setOlderAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [firstIndex, setFirstIndex] = useState(1_000_000);
   const list = useRef<VirtuosoHandle>(null);
@@ -311,6 +313,28 @@ export function Conversation({
           firstItemIndex={firstIndex}
           initialTopMostItemIndex={Math.max(0, msgs.length - 1)}
           startReached={() => void loadOlder()}
+          components={{
+            Header: () =>
+              !hasMore && msgs.length > 0 ? (
+                <div className="flex flex-col items-center gap-1 py-3 text-xs text-muted">
+                  <button
+                    type="button"
+                    disabled={olderAsked}
+                    className="rounded-full bg-surface px-3 py-1.5 font-medium text-accent shadow-[0_1px_1px_rgb(0_0_0/0.05)] hover:bg-surface-2 disabled:opacity-60"
+                    onClick={() => {
+                      setOlderAsked(true);
+                      void commands.requestOlderHistory(chat.jid).catch((e: unknown) => {
+                        setOlderAsked(false);
+                        setError(errorText(e));
+                      });
+                    }}
+                  >
+                    {t("Carregar mensagens mais antigas do celular")}
+                  </button>
+                  {olderAsked && <span>{t("Pedido enviado. O celular precisa estar ligado e conectado.")}</span>}
+                </div>
+              ) : null,
+          }}
           followOutput="smooth"
           computeItemKey={(_, m) => `${m.id}-${m.from_me}`}
           itemContent={(i, m) => {
