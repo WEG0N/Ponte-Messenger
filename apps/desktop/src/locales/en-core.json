@@ -160,5 +160,7 @@
  "pergunta da enquete inválida": "invalid poll question",
  "só fotos e vídeos podem ser de visualização única": "only photos and videos can be view once",
  "prazo para fixar inválido": "invalid pin duration",
- "esta mensagem não pode ser fixada": "this message cannot be pinned"
+ "esta mensagem não pode ser fixada": "this message cannot be pinned",
+ "escolha de 1 a 50 contatos": "choose 1 to 50 contacts",
+ "contato sem nome ou telefone": "contact without a name or phone"
 }

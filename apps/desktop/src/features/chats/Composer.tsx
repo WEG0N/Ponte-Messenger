@@ -7,6 +7,7 @@ import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions
 import { Avatar } from "./Avatar";
 import { AttachmentDialog } from "./AttachmentDialog";
 import { PollDialog } from "./PollDialog";
+import { ContactPickerDialog } from "./ContactPickerDialog";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -80,6 +81,7 @@ export function Composer({
   const latest = useRef("");
   const [attachments, setAttachments] = useState<PreparedMedia[] | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
   const [recording, setRecording] = useState<{ since: number } | null>(null);
@@ -294,6 +296,16 @@ export function Composer({
         </div>
       )}
       {pollOpen && <PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} />}
+      {contactOpen && (
+        <ContactPickerDialog
+          chat={chat}
+          onClose={() => setContactOpen(false)}
+          onSent={() => {
+            setContactOpen(false);
+            onSent?.();
+          }}
+        />
+      )}
       {attachments && (
         <AttachmentDialog
           chat={chat}
@@ -412,6 +424,17 @@ export function Composer({
             onClick={() => setPollOpen(true)}
           >
             <Icon name="poll" size={20} />
+          </button>
+        )}
+        {!editing && (
+          <button
+            type="button"
+            aria-label={t("Enviar contato")}
+            title={t("Enviar contato")}
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => setContactOpen(true)}
+          >
+            <Icon name="contacts" size={20} />
           </button>
         )}
         <textarea

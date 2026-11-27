@@ -1200,6 +1200,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::stickers::send_sticker,
             crate::contact::contact_info,
             crate::contact::chat_gallery,
+            crate::contact::send_contacts,
             crate::polls::send_poll,
             crate::polls::vote_poll,
             crate::polls::poll_view,

@@ -9,6 +9,7 @@ import { ForwardDialog } from "./ForwardDialog";
 import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { MediaBlock } from "./MediaBlock";
 import { PollBlock } from "./PollBlock";
+import { CardBlock } from "./CardBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
 import { errorText, t } from "../../lib/i18n";
@@ -66,6 +67,7 @@ export function Bubble({
   highlight = false,
   onJump,
   onReplyPrivately,
+  onOpenChat,
   selecting = false,
   selected = false,
   onToggleSelect,
@@ -82,6 +84,8 @@ export function Bubble({
   onJump?: (id: string) => void;
   /** Responder em particular (C04): mensagem de grupo de outra pessoa → conversa com ela. */
   onReplyPrivately?: (m: MessageView) => void;
+  /** Abrir outra conversa (o "Conversar" do contato compartilhado, C24). */
+  onOpenChat?: (jid: string) => void;
   /** Seleção múltipla (C22): clicar marca ou desmarca em vez de abrir. */
   selecting?: boolean;
   selected?: boolean;
@@ -210,6 +214,8 @@ export function Bubble({
               </span>
               {!m.from_me && <span className="text-xs opacity-75">{t("Abra no celular para ver.")}</span>}
             </span>
+          ) : m.card && !m.revoked ? (
+            <CardBlock card={m.card} onOpenChat={onOpenChat} />
           ) : m.kind === "poll" && !m.revoked ? (
             <PollBlock chat={chat} id={m.id} fallback={m.body ?? null} onError={onError} />
           ) : m.revoked ? (

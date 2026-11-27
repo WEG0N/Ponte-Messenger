@@ -183,6 +183,58 @@ pub(crate) fn expiring_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<S
     })
 }
 
+/// Cartão da mensagem (C24, C25): contato(s) compartilhado(s) ou localização (fixa ou em tempo real).
+pub(crate) fn card_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
+    use ponte_core_domain::card::{self, Card, LocationCard};
+    if msg.is_view_once() {
+        return None;
+    }
+    let b = msg.get_base_message();
+    let card = if let Some(c) = b.contact_message.as_option() {
+        Card::Contacts {
+            contacts: vec![card::parse_vcard(
+                c.vcard.as_deref().unwrap_or(""),
+                c.display_name.as_deref(),
+            )],
+        }
+    } else if let Some(a) = b.contacts_array_message.as_option() {
+        let contacts: Vec<_> = a
+            .contacts
+            .iter()
+            .take(card::MAX_CONTACTS)
+            .map(|c| card::parse_vcard(c.vcard.as_deref().unwrap_or(""), c.display_name.as_deref()))
+            .collect();
+        if contacts.is_empty() {
+            return None;
+        }
+        Card::Contacts { contacts }
+    } else if let Some(l) = b.location_message.as_option() {
+        let (lat_e6, lng_e6) = card::degrees_e6(l.degrees_latitude?, l.degrees_longitude?)?;
+        Card::Location(LocationCard {
+            lat_e6,
+            lng_e6,
+            name: l.name.clone().filter(|s| !s.trim().is_empty()),
+            address: l.address.clone().filter(|s| !s.trim().is_empty()),
+            live: l.is_live == Some(true),
+        })
+    } else {
+        let l = b.live_location_message.as_option()?;
+        let (lat_e6, lng_e6) = card::degrees_e6(l.degrees_latitude?, l.degrees_longitude?)?;
+        Card::Location(LocationCard {
+            lat_e6,
+            lng_e6,
+            name: l.caption.clone().filter(|s| !s.trim().is_empty()),
+            address: None,
+            live: true,
+        })
+    };
+    Some(SyncFact::Card {
+        chat: chat.to_owned(),
+        id: id.to_owned(),
+        card,
+    })
+}
+
 /// Opções escolhidas num voto decifrado: os hashes (SHA-256 do nome) que batem com as opções da enquete.
 pub(crate) fn chosen_options(options: &[String], hashes: &[Vec<u8>]) -> Vec<String> {
     options
@@ -240,6 +292,9 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
             chat: chat.clone(),
             id: info.id.to_string(),
         });
+    }
+    if let Some(f) = card_fact(&m.message, &chat, &info.id) {
+        out.push(f);
     }
     if m.message.is_view_once() {
         out.push(SyncFact::ViewOnce {
@@ -859,6 +914,14 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                 {
                     out.push(f);
                 }
+                if let Some(f) = hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .and_then(|msg| card_fact(msg, &m.chat, &m.id))
+                {
+                    out.push(f);
+                }
                 if hm
                     .message
                     .as_option()
@@ -1178,6 +1241,7 @@ pub(crate) fn rewrite_jids(facts: &mut [SyncFact], map: &HashMap<String, String>
             SyncFact::Poll { chat, .. }
             | SyncFact::ViewOnce { chat, .. }
             | SyncFact::MessagePin { chat, .. }
+            | SyncFact::Card { chat, .. }
             | SyncFact::ChatTimer { chat, .. }
             | SyncFact::Expiring { chat, .. } => sub(chat),
             SyncFact::PollVote { chat, voter, .. } => {
@@ -1254,6 +1318,7 @@ fn for_each_jid(f: &SyncFact, mut visit: impl FnMut(&str)) {
         SyncFact::Poll { chat, .. }
         | SyncFact::ViewOnce { chat, .. }
         | SyncFact::MessagePin { chat, .. }
+        | SyncFact::Card { chat, .. }
         | SyncFact::ChatTimer { chat, .. }
         | SyncFact::Expiring { chat, .. } => visit(chat),
         SyncFact::PollVote { chat, voter, .. } => {

@@ -296,6 +296,12 @@ pub trait WaEngine: Send + Sync + 'static {
         options: &[String],
         selectable: u32,
     ) -> Result<String, EngineError>;
+    /// Compartilha contatos (C24) como vCard e grava a mensagem localmente; devolve o id.
+    async fn send_contacts(
+        &self,
+        chat: &str,
+        contacts: &[ponte_core_domain::card::ContactCard],
+    ) -> Result<String, EngineError>;
     /// Liga ou desliga as mensagens temporárias da conversa (C15): `secs` é um de
     /// [`ponte_core_domain::privacy::TIMERS`] (0 desliga). Em grupos com dados travados, só admins.
     async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError>;
@@ -648,6 +654,56 @@ pub fn validate_poll(question: &str, options: &[String]) -> Result<Vec<String>, 
         return Err(EngineError::Rejected("opções da enquete repetidas".into()));
     }
     Ok(opts)
+}
+
+/// Fatos locais de contatos compartilhados por esta conta (C24): a mensagem (já enviada) e o cartão.
+pub fn facts_for_contacts(
+    chat: &str,
+    id: &str,
+    contacts: &[ponte_core_domain::card::ContactCard],
+    at_ms: i64,
+) -> Vec<SyncFact> {
+    use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus};
+    vec![
+        SyncFact::Message(MessageRecord {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            sender: None,
+            from_me: true,
+            ts_ms: at_ms,
+            kind: MessageKind::Contact,
+            text: None,
+            quoted: None,
+        }),
+        SyncFact::Status {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            status: MessageStatus::Sent,
+        },
+        SyncFact::Card {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            card: ponte_core_domain::card::Card::Contacts {
+                contacts: contacts.to_vec(),
+            },
+        },
+    ]
+}
+
+/// Confere os contatos a compartilhar: de 1 a 50, cada um com nome e ao menos um telefone.
+pub fn check_contacts(
+    contacts: &[ponte_core_domain::card::ContactCard],
+) -> Result<(), EngineError> {
+    if contacts.is_empty() || contacts.len() > ponte_core_domain::card::MAX_CONTACTS {
+        return Err(EngineError::Rejected("escolha de 1 a 50 contatos".into()));
+    }
+    if contacts
+        .iter()
+        .any(|c| c.name.trim().is_empty() || c.phones.is_empty() || c.name.chars().count() > 100)
+    {
+        return Err(EngineError::Rejected("contato sem nome ou telefone".into()));
+    }
+    Ok(())
 }
 
 /// Fatos locais das mensagens temporárias ligadas ou desligadas por esta conta (C15): o temporizador e a linha

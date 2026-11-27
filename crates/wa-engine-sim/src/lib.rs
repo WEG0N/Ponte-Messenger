@@ -2136,6 +2136,27 @@ impl WaEngine for SimulatedEngine {
         Ok(id)
     }
 
+    async fn send_contacts(
+        &self,
+        chat: &str,
+        contacts: &[ponte_core_domain::card::ContactCard],
+    ) -> Result<String, EngineError> {
+        if !chat.contains('@') {
+            return Err(EngineError::InvalidChat);
+        }
+        ponte_wa_adapter::check_contacts(contacts)?;
+        self.connected()?;
+        let id = self.new_message_id().await?;
+        self.apply_local(ponte_wa_adapter::facts_for_contacts(
+            chat,
+            &id,
+            contacts,
+            now_ms(),
+        ))
+        .await?;
+        Ok(id)
+    }
+
     async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError> {
         if !chat.contains('@') {
             return Err(EngineError::InvalidChat);

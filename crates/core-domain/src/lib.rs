@@ -4,6 +4,7 @@
 //! (camada anti-corrupção, ADR 0001). A interface recebe estes tipos via IPC.
 
 pub mod call;
+pub mod card;
 pub mod channel;
 pub mod chat;
 pub mod group;

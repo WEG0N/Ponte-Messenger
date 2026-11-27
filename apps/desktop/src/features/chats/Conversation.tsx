@@ -341,6 +341,7 @@ export function Conversation({
                     setReplyTo(x);
                   }}
                   onReplyPrivately={(x) => x.sender && onReplyPrivately?.(x.sender, { from: chat.jid, msg: x })}
+                  onOpenChat={onOpenChat}
                   selecting={selecting}
                   selected={selected.has(m.id)}
                   onToggleSelect={toggleSelect}

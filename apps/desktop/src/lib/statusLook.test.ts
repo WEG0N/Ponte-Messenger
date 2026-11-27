@@ -21,6 +21,7 @@ const msg = (over: Partial<MessageView> = {}): MessageView => ({
   starred: false,
   forwarded: false,
   view_once: false,
+  card: null,
   mentions: [],
   transcript: null,
   ...over,

@@ -321,6 +321,12 @@ pub enum SyncFact {
         secs: u32,
         at_ms: i64,
     },
+    /// Cartão da mensagem (C24, C25): contato compartilhado ou localização.
+    Card {
+        chat: String,
+        id: String,
+        card: crate::card::Card,
+    },
     /// Mensagem fixada na conversa (C11) até `until_ms`; 0 = desafixada. O mais recente vence.
     MessagePin {
         chat: String,
@@ -524,6 +530,13 @@ impl std::fmt::Debug for SyncFact {
             Self::Poll { options, .. } => return write!(f, "Poll({} opções)", options.len()),
             Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
             Self::ViewOnce { .. } => "ViewOnce",
+            // Nomes, números e coordenadas nunca vão para log.
+            Self::Card { card, .. } => match card {
+                crate::card::Card::Contacts { contacts } => {
+                    return write!(f, "Card(contatos: {})", contacts.len());
+                }
+                crate::card::Card::Location(_) => "Card(localização)",
+            },
             Self::MessagePin { until_ms, .. } => return write!(f, "MessagePin({})", *until_ms > 0),
             Self::Expiring { secs, .. } => return write!(f, "Expiring({secs})"),
             Self::PollVote { options, .. } => return write!(f, "PollVote({})", options.len()),

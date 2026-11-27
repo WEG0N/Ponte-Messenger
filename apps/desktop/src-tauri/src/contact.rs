@@ -148,6 +148,44 @@ pub(crate) async fn chat_gallery(
         .collect())
 }
 
+/// Compartilha contatos (C24): cada JID vira um cartão com o nome que aparece aqui e o número.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn send_contacts(
+    core: State<'_, Core>,
+    chat: String,
+    jids: Vec<String>,
+) -> Result<String, String> {
+    ponte_core_domain::Jid::parse(&chat).map_err(|_| "conversa inválida".to_owned())?;
+    if jids.is_empty() || jids.len() > ponte_core_domain::card::MAX_CONTACTS {
+        return Err("escolha de 1 a 50 contatos".into());
+    }
+    if jids
+        .iter()
+        .any(|j| !j.ends_with("@s.whatsapp.net") || ponte_core_domain::Jid::parse(j).is_err())
+    {
+        return Err("contato inválido".into());
+    }
+    let cards = with_db(&core, move |c| {
+        Ok(jids
+            .iter()
+            .map(|j| ponte_core_domain::card::ContactCard {
+                name: ponte_sync::person_name(c, j),
+                phones: vec![ponte_core_domain::card::CardPhone {
+                    number: display_phone(j),
+                    wa: Some(j.clone()),
+                }],
+            })
+            .collect::<Vec<_>>())
+    })
+    .await?;
+    engine(&core)
+        .await?
+        .send_contacts(&chat, &cards)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::display_phone;

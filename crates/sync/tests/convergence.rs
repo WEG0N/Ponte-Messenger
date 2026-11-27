@@ -172,6 +172,18 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         // Fixar (C11): a fixação pode chegar antes da mensagem; o mais recente vence.
         1 => (chat(), 0u8..6, prop::sample::select(vec![0i64, 40, 90]), at())
             .prop_map(|(chat, id, until_ms, at_ms)| SyncFact::MessagePin { chat, id: format!("M{id}"), until_ms, at_ms }),
+        // Cartões (C24, C25): a localização em tempo real pode chegar várias vezes para a mesma mensagem.
+        1 => (chat(), 0u8..6, -3i32..3).prop_map(|(chat, id, d)| SyncFact::Card {
+            chat,
+            id: format!("M{id}"),
+            card: ponte_core_domain::card::Card::Location(ponte_core_domain::card::LocationCard {
+                lat_e6: d * 1_000,
+                lng_e6: 7,
+                name: None,
+                address: None,
+                live: true,
+            }),
+        }),
         // Visualização única (C16): a marca pode chegar antes ou depois da mensagem.
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
         // Enquetes (C17): o voto pode chegar antes da enquete; o mais recente de cada pessoa vence.

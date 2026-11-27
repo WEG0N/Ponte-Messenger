@@ -2236,6 +2236,46 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(id)
     }
 
+    async fn send_contacts(
+        &self,
+        chat: &str,
+        contacts: &[ponte_core_domain::card::ContactCard],
+    ) -> Result<String, EngineError> {
+        use buffa::MessageField;
+        use waproto::whatsapp as wa;
+        crate::check_contacts(contacts)?;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let id = client.generate_message_id().into_string();
+        let mid =
+            whatsapp_rust::MessageId::new(&id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let one = |c: &ponte_core_domain::card::ContactCard| {
+            let mut m = wa::message::ContactMessage::default();
+            m.display_name = Some(c.name.clone());
+            m.vcard = Some(ponte_core_domain::card::build_vcard(c));
+            m
+        };
+        let mut msg = wa::Message::default();
+        if let [c] = contacts {
+            msg.contact_message = MessageField::some(one(c));
+        } else {
+            let mut a = wa::message::ContactsArrayMessage::default();
+            a.display_name = Some(format!("{} contatos", contacts.len()));
+            a.contacts = contacts.iter().map(one).collect();
+            msg.contacts_array_message = MessageField::some(a);
+        }
+        let req = whatsapp_rust::SendRequest::new(&jid, msg)
+            .with_options(send_options(&self.sink, chat, &id, mid).await);
+        client.send(req).await.map_err(send_error)?;
+        apply_blocking(
+            self.sink.clone(),
+            crate::facts_for_contacts(chat, &id, contacts, now_ms()),
+        )
+        .await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(id)
+    }
+
     async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError> {
         if !ponte_core_domain::privacy::valid_timer(secs) {
             return Err(EngineError::Rejected("temporizador inválido".into()));

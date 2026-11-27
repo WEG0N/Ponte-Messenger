@@ -43,8 +43,8 @@
 - [x] **C22 Seleção múltipla:** encaminhar, apagar, copiar e favoritar várias.
 - [x] **C04 Responder em privado** (mensagem de grupo → conversa 1:1).
 - [x] **B12 Mensagem para si mesmo:** a conversa própria no topo dos contatos (como no app oficial).
-- [ ] **C24 Contato (vCard):** exibir e enviar contato.
-- [ ] **C25 Localização:** exibir (mapa estático ou link) e localização em tempo real como texto.
+- [x] **C24 Contato (vCard):** exibir e enviar contato.
+- [x] **C25 Localização:** exibir (link para o mapa) e localização em tempo real como a última posição.
 - [ ] **C31 Carregar histórico antigo:** pedir mais histórico ao celular.
 - [ ] **C19 Prévia de links:** gerar ao enviar (busca HTTP limitada no núcleo, respeitando K08) e exibir ao receber.
 

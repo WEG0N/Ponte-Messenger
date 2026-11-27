@@ -217,6 +217,8 @@ export const commands = {
 	contactInfo: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<ContactInfo_Serialize>("contact_info", { jid }, options),
 	/**  Galeria da conversa (contato ou grupo): 60 por página, mais novos primeiro. */
 	chatGallery: (chat: string, tab: GalleryTab, beforeMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GalleryEntry_Serialize[]>("chat_gallery", { chat, tab, beforeMs }, options),
+	/**  Compartilha contatos (C24): cada JID vira um cartão com o nome que aparece aqui e o número. */
+	sendContacts: (chat: string, jids: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("send_contacts", { chat, jids }, options),
 	/**  Cria e envia uma enquete; devolve o id da mensagem. */
 	sendPoll: (chat: string, question: string, options: string[], multiple: boolean, _options?: InvokeOptions) => __TAURI_INVOKE<string>("send_poll", { chat, question, options, multiple }, _options),
 	/**  Vota (ou muda o voto); lista vazia tira o voto. */
@@ -587,6 +589,31 @@ export type CallView_Serialize = {
 	outcome: CallOutcome,
 };
 
+export type Card = Card_Serialize | Card_Deserialize;
+
+/**  Telefone de um contato compartilhado; `wa` é o JID quando o número tem WhatsApp (o `waid` do vCard). */
+export type CardPhone = CardPhone_Serialize | CardPhone_Deserialize;
+
+/**  Telefone de um contato compartilhado; `wa` é o JID quando o número tem WhatsApp (o `waid` do vCard). */
+export type CardPhone_Deserialize = {
+	number: string,
+	wa?: string | null,
+};
+
+/**  Telefone de um contato compartilhado; `wa` é o JID quando o número tem WhatsApp (o `waid` do vCard). */
+export type CardPhone_Serialize = {
+	number: string,
+	wa: string | null,
+};
+
+export type Card_Deserialize = { kind: "contacts"; contacts: ContactCard_Deserialize[] } | {
+	kind: "location",
+} & LocationCard_Deserialize;
+
+export type Card_Serialize = { kind: "contacts"; contacts: ContactCard_Serialize[] } | {
+	kind: "location",
+} & LocationCard_Serialize;
+
 /**  Publicação de canal: a mensagem e o que é só de canal. */
 export type ChannelPostView = ChannelPostView_Serialize | ChannelPostView_Deserialize;
 
@@ -845,6 +872,18 @@ export type ConnectionState_Serialize =
 /**  Restrição temporária da conta imposta pelo WhatsApp (A07). */
 { kind: "temporarily_banned"; retry_in_secs: number | null };
 
+export type ContactCard = ContactCard_Serialize | ContactCard_Deserialize;
+
+export type ContactCard_Deserialize = {
+	name: string,
+	phones: CardPhone_Deserialize[],
+};
+
+export type ContactCard_Serialize = {
+	name: string,
+	phones: CardPhone_Serialize[],
+};
+
 export type ContactInfo = ContactInfo_Serialize | ContactInfo_Deserialize;
 
 export type ContactInfo_Deserialize = {
@@ -1094,6 +1133,30 @@ export type LastMessage_Serialize = {
 	failed: boolean,
 };
 
+export type LocationCard = LocationCard_Serialize | LocationCard_Deserialize;
+
+export type LocationCard_Deserialize = {
+	/**  Latitude em milionésimos de grau. */
+	lat_e6: number,
+	/**  Longitude em milionésimos de grau. */
+	lng_e6: number,
+	name?: string | null,
+	address?: string | null,
+	/**  Localização em tempo real (mostrada como a última posição recebida). */
+	live: boolean,
+};
+
+export type LocationCard_Serialize = {
+	/**  Latitude em milionésimos de grau. */
+	lat_e6: number,
+	/**  Longitude em milionésimos de grau. */
+	lng_e6: number,
+	name: string | null,
+	address: string | null,
+	/**  Localização em tempo real (mostrada como a última posição recebida). */
+	live: boolean,
+};
+
 export type LockMode = "off" | 
 /**  Windows Hello. */
 "hello" | 
@@ -1264,6 +1327,8 @@ export type MessageView_Deserialize = {
 	forwarded: boolean,
 	/**  Visualização única (C16): o conteúdo não aparece aqui. */
 	view_once: boolean,
+	/**  Contato compartilhado ou localização (C24, C25). */
+	card?: Card_Deserialize | null,
 	/**  Pessoas citadas com "@" (C10). */
 	mentions: MentionView[],
 	/**  Autor (em grupos e status). */
@@ -1296,6 +1361,8 @@ export type MessageView_Serialize = {
 	forwarded: boolean,
 	/**  Visualização única (C16): o conteúdo não aparece aqui. */
 	view_once: boolean,
+	/**  Contato compartilhado ou localização (C24, C25). */
+	card: Card_Serialize | null,
 	/**  Pessoas citadas com "@" (C10). */
 	mentions: MentionView[],
 	/**  Autor (em grupos e status). */
