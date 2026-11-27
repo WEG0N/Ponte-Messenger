@@ -5,7 +5,33 @@ import { mapUrl } from "../../lib/cards";
 import { t } from "../../lib/i18n";
 import { Avatar } from "./Avatar";
 
+/** Prévia de link (C19), acima do texto: miniatura, título, descrição e o site. Clicar abre no navegador. */
+export function LinkPreview({ url, title, description, thumb }: { url: string; title: string; description?: string | null; thumb?: string | null }) {
+  let host = url;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    /* fica o endereço inteiro */
+  }
+  return (
+    <button
+      type="button"
+      className="mb-1.5 flex w-full overflow-hidden rounded-lg bg-black/5 text-left hover:bg-black/10"
+      title={url}
+      onClick={() => void commands.openExternal(url).catch(() => {})}
+    >
+      {thumb && <img src={thumb} alt="" className="h-[72px] w-[72px] shrink-0 object-cover" />}
+      <span className="min-w-0 flex-1 px-2 py-1.5">
+        <span className="line-clamp-2 block text-[13px] font-semibold">{title}</span>
+        {description && <span className="line-clamp-2 block text-xs opacity-80">{description}</span>}
+        <span className="block truncate text-[11px] opacity-60">{host}</span>
+      </span>
+    </button>
+  );
+}
+
 export function CardBlock({ card, onOpenChat }: { card: Card; onOpenChat?: (jid: string) => void }) {
+  if (card.kind === "link") return null;
   if (card.kind === "location") {
     const url = mapUrl(card.lat_e6, card.lng_e6);
     return (

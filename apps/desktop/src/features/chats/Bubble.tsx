@@ -9,7 +9,7 @@ import { ForwardDialog } from "./ForwardDialog";
 import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { MediaBlock } from "./MediaBlock";
 import { PollBlock } from "./PollBlock";
-import { CardBlock } from "./CardBlock";
+import { CardBlock, LinkPreview } from "./CardBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
 import { errorText, t } from "../../lib/i18n";
@@ -205,6 +205,7 @@ export function Bubble({
               <div className="line-clamp-2 opacity-80">{m.quoted.preview ? plainText(m.quoted.preview) : t("Mensagem")}</div>
             </div>
           )}
+          {m.card?.kind === "link" && !m.revoked && <LinkPreview {...m.card} />}
           {m.media && !m.revoked && <MediaBlock chat={chat} m={m} onError={onError} />}
           {m.view_once && !m.revoked ? (
             <span className="inline-flex flex-col gap-0.5">
@@ -214,7 +215,7 @@ export function Bubble({
               </span>
               {!m.from_me && <span className="text-xs opacity-75">{t("Abra no celular para ver.")}</span>}
             </span>
-          ) : m.card && !m.revoked ? (
+          ) : m.card && m.card.kind !== "link" && !m.revoked ? (
             <CardBlock card={m.card} onOpenChat={onOpenChat} />
           ) : m.kind === "poll" && !m.revoked ? (
             <PollBlock chat={chat} id={m.id} fallback={m.body ?? null} onError={onError} />

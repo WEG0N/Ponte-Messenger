@@ -33,12 +33,36 @@ pub struct LocationCard {
     pub live: bool,
 }
 
+/// Prévia de link (C19): título, descrição e miniatura que vêm com a mensagem.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LinkCard {
+    pub url: String,
+    pub title: String,
+    pub description: Option<String>,
+    /// Miniatura em data URL (JPEG), se veio e é pequena.
+    pub thumb: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Card {
     Contacts { contacts: Vec<ContactCard> },
     Location(LocationCard),
+    Link(LinkCard),
+}
+
+/// Maior miniatura de prévia guardada (o WhatsApp manda umas poucas dezenas de KB).
+pub const MAX_LINK_THUMB: usize = 48 * 1024;
+
+/// Só endereços web de verdade viram prévia clicável.
+pub fn web_url(s: &str) -> Option<String> {
+    let t = s.trim();
+    let ok = (t.starts_with("https://") || t.starts_with("http://"))
+        && t.len() <= 2048
+        && !t.chars().any(|c| c.is_whitespace() || c.is_control());
+    ok.then(|| t.to_owned())
 }
 
 /// Máximo de contatos num cartão (o app oficial manda até 250; aqui basta um número que caiba numa bolha).

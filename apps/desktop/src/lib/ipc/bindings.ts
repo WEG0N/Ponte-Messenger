@@ -610,11 +610,15 @@ export type CardPhone_Serialize = {
 
 export type Card_Deserialize = { kind: "contacts"; contacts: ContactCard_Deserialize[] } | {
 	kind: "location",
-} & LocationCard_Deserialize;
+} & LocationCard_Deserialize | {
+	kind: "link",
+} & LinkCard_Deserialize;
 
 export type Card_Serialize = { kind: "contacts"; contacts: ContactCard_Serialize[] } | {
 	kind: "location",
-} & LocationCard_Serialize;
+} & LocationCard_Serialize | {
+	kind: "link",
+} & LinkCard_Serialize;
 
 /**  Publicação de canal: a mensagem e o que é só de canal. */
 export type ChannelPostView = ChannelPostView_Serialize | ChannelPostView_Deserialize;
@@ -1133,6 +1137,27 @@ export type LastMessage_Serialize = {
 	/**  Estado de entrega quando a última mensagem é desta conta. */
 	status: MessageStatus | null,
 	failed: boolean,
+};
+
+/**  Prévia de link (C19): título, descrição e miniatura que vêm com a mensagem. */
+export type LinkCard = LinkCard_Serialize | LinkCard_Deserialize;
+
+/**  Prévia de link (C19): título, descrição e miniatura que vêm com a mensagem. */
+export type LinkCard_Deserialize = {
+	url: string,
+	title: string,
+	description?: string | null,
+	/**  Miniatura em data URL (JPEG), se veio e é pequena. */
+	thumb?: string | null,
+};
+
+/**  Prévia de link (C19): título, descrição e miniatura que vêm com a mensagem. */
+export type LinkCard_Serialize = {
+	url: string,
+	title: string,
+	description: string | null,
+	/**  Miniatura em data URL (JPEG), se veio e é pequena. */
+	thumb: string | null,
 };
 
 export type LocationCard = LocationCard_Serialize | LocationCard_Deserialize;

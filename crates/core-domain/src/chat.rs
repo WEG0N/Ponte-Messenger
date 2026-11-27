@@ -536,6 +536,7 @@ impl std::fmt::Debug for SyncFact {
                     return write!(f, "Card(contatos: {})", contacts.len());
                 }
                 crate::card::Card::Location(_) => "Card(localização)",
+                crate::card::Card::Link(_) => "Card(link)",
             },
             Self::MessagePin { until_ms, .. } => return write!(f, "MessagePin({})", *until_ms > 0),
             Self::Expiring { secs, .. } => return write!(f, "Expiring({secs})"),

@@ -217,6 +217,42 @@ pub(crate) fn card_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncF
             address: l.address.clone().filter(|s| !s.trim().is_empty()),
             live: l.is_live == Some(true),
         })
+    } else if let Some(x) = b
+        .extended_text_message
+        .as_option()
+        .filter(|x| x.title.as_deref().is_some_and(|t| !t.trim().is_empty()))
+    {
+        use base64::Engine as _;
+        let url = x
+            .matched_text
+            .as_deref()
+            .and_then(card::web_url)
+            .or_else(|| x.text.as_deref().and_then(first_url))?;
+        Card::Link(card::LinkCard {
+            url,
+            title: x
+                .title
+                .clone()
+                .unwrap_or_default()
+                .chars()
+                .take(200)
+                .collect(),
+            description: x
+                .description
+                .clone()
+                .filter(|d| !d.trim().is_empty())
+                .map(|d| d.chars().take(300).collect()),
+            thumb: x
+                .jpeg_thumbnail
+                .as_deref()
+                .filter(|t| !t.is_empty() && t.len() <= card::MAX_LINK_THUMB)
+                .map(|t| {
+                    format!(
+                        "data:image/jpeg;base64,{}",
+                        base64::engine::general_purpose::STANDARD.encode(t)
+                    )
+                }),
+        })
     } else {
         let l = b.live_location_message.as_option()?;
         let (lat_e6, lng_e6) = card::degrees_e6(l.degrees_latitude?, l.degrees_longitude?)?;
@@ -233,6 +269,13 @@ pub(crate) fn card_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncF
         id: id.to_owned(),
         card,
     })
+}
+
+/// Primeiro endereço web do texto (para a prévia quando o link não veio marcado).
+fn first_url(text: &str) -> Option<String> {
+    text.split_whitespace()
+        .find(|w| w.starts_with("https://") || w.starts_with("http://"))
+        .and_then(ponte_core_domain::card::web_url)
 }
 
 /// Opções escolhidas num voto decifrado: os hashes (SHA-256 do nome) que batem com as opções da enquete.
@@ -1427,6 +1470,56 @@ mod tests {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
         m
+    }
+
+    #[test]
+    fn cards_from_messages() {
+        use ponte_core_domain::card::Card;
+        // Prévia de link (C19).
+        let mut m = wa::Message::default();
+        let mut x = wa::message::ExtendedTextMessage::default();
+        x.text = Some("olha https://exemplo.com.br/a".into());
+        x.matched_text = Some("https://exemplo.com.br/a".into());
+        x.title = Some("Exemplo".into());
+        x.description = Some("Uma página".into());
+        x.jpeg_thumbnail = Some(vec![1, 2, 3]);
+        m.extended_text_message = buffa::MessageField::some(x);
+        let Some(SyncFact::Card {
+            card: Card::Link(l),
+            ..
+        }) = card_fact(&m, "c", "i")
+        else {
+            panic!("esperava prévia de link");
+        };
+        assert_eq!(l.url, "https://exemplo.com.br/a");
+        assert_eq!(l.title, "Exemplo");
+        assert_eq!(l.thumb.as_deref(), Some("data:image/jpeg;base64,AQID"));
+        // Sem título, sem prévia; link que não é web, também não.
+        let mut m = wa::Message::default();
+        let mut x = wa::message::ExtendedTextMessage::default();
+        x.text = Some("https://exemplo.com.br".into());
+        m.extended_text_message = buffa::MessageField::some(x.clone());
+        assert!(card_fact(&m, "c", "i").is_none());
+        x.title = Some("T".into());
+        x.text = Some("javascript:alert(1)".into());
+        x.matched_text = Some("javascript:alert(1)".into());
+        m.extended_text_message = buffa::MessageField::some(x);
+        assert!(card_fact(&m, "c", "i").is_none());
+        // Localização.
+        let mut m = wa::Message::default();
+        let mut l = wa::message::LocationMessage::default();
+        l.degrees_latitude = Some(-23.5505);
+        l.degrees_longitude = Some(-46.6333);
+        l.name = Some("Sé".into());
+        m.location_message = buffa::MessageField::some(l);
+        let Some(SyncFact::Card {
+            card: Card::Location(p),
+            ..
+        }) = card_fact(&m, "c", "i")
+        else {
+            panic!("esperava localização");
+        };
+        assert_eq!((p.lat_e6, p.lng_e6), (-23_550_500, -46_633_300));
     }
 
     #[test]

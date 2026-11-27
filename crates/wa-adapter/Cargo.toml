@@ -12,6 +12,7 @@ publish.workspace = true
 testing = []
 
 [dependencies]
+base64 = "0.22"
 ponte-core-domain.workspace = true
 ponte-security.workspace = true
 whatsapp-rust.workspace = true
