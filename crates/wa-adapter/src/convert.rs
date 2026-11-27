@@ -278,6 +278,62 @@ fn first_url(text: &str) -> Option<String> {
         .and_then(ponte_core_domain::card::web_url)
 }
 
+/// O que o histórico traz junto da mensagem: reações, favorita e fixação.
+///
+/// A favorita entra com carimbo 1, para nunca passar por cima de uma ação mais nova vinda do app-state.
+pub(crate) fn history_extras(w: &wa::WebMessageInfo, m: &MessageRecord) -> Vec<SyncFact> {
+    let mut out = Vec::new();
+    for r in w.reactions.iter().take(100) {
+        let Some(k) = r.key.as_option() else {
+            continue;
+        };
+        let reactor = if k.from_me == Some(true) {
+            "me".to_owned()
+        } else if let Some(p) = k.participant.as_deref() {
+            strip_device(p)
+        } else if !m.chat.ends_with("@g.us") {
+            m.chat.clone()
+        } else {
+            continue;
+        };
+        out.push(SyncFact::Reaction {
+            chat: m.chat.clone(),
+            target_id: m.id.clone(),
+            reactor,
+            emoji: r.text.clone().filter(|t| !t.is_empty()),
+            at_ms: r.sender_timestamp_ms.unwrap_or(m.ts_ms),
+        });
+    }
+    if w.starred == Some(true) {
+        out.push(SyncFact::Starred {
+            chat: m.chat.clone(),
+            id: m.id.clone(),
+            starred: true,
+            at_ms: 1,
+        });
+    }
+    if let Some(p) = w.pin_in_chat.as_option()
+        && p.r#type == Some(wa::pin_in_chat::Type::PIN_FOR_ALL)
+    {
+        let at_ms = p
+            .sender_timestamp_ms
+            .or(p.server_timestamp_ms)
+            .unwrap_or(m.ts_ms);
+        let secs = p
+            .message_add_on_context_info
+            .as_option()
+            .and_then(|c| c.message_add_on_duration_in_secs)
+            .unwrap_or(604_800);
+        out.push(SyncFact::MessagePin {
+            chat: m.chat.clone(),
+            id: m.id.clone(),
+            until_ms: at_ms.saturating_add(i64::from(secs) * 1000),
+            at_ms,
+        });
+    }
+    out
+}
+
 /// Opções escolhidas num voto decifrado: os hashes (SHA-256 do nome) que batem com as opções da enquete.
 pub(crate) fn chosen_options(options: &[String], hashes: &[Vec<u8>]) -> Vec<String> {
     options
@@ -913,6 +969,9 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                 .as_option()
                 .and_then(|w| from_history_message(w, &chat))
             {
+                if let Some(w) = hm.message.as_option() {
+                    out.extend(history_extras(w, &m));
+                }
                 let mentions = hm
                     .message
                     .as_option()
@@ -1572,6 +1631,15 @@ mod tests {
         w.key = buffa::MessageField::some(key);
         w.message = buffa::MessageField::some(text_msg("olá"));
         w.message_timestamp = Some(1_700_000_050);
+        // Reação desta conta e favorita, que o histórico traz junto (Fase 14b).
+        let mut r = wa::Reaction::default();
+        let mut rk = wa::MessageKey::default();
+        rk.from_me = Some(true);
+        r.key = buffa::MessageField::some(rk);
+        r.text = Some("👍".into());
+        r.sender_timestamp_ms = Some(1_700_000_060_000);
+        w.reactions.push(r);
+        w.starred = Some(true);
         hm.message = buffa::MessageField::some(w);
         c.messages.push(hm);
         h.conversations.push(c);
@@ -1593,6 +1661,19 @@ mod tests {
             at_ms: 1_700_000_100_000
         }));
         assert!(facts.iter().any(|f| matches!(f, SyncFact::Message(m) if m.id == "ABC" && m.ts_ms == 1_700_000_050_000 && m.chat == chat)));
+        assert!(facts.contains(&SyncFact::Reaction {
+            chat: chat.into(),
+            target_id: "ABC".into(),
+            reactor: "me".into(),
+            emoji: Some("👍".into()),
+            at_ms: 1_700_000_060_000
+        }));
+        assert!(facts.contains(&SyncFact::Starred {
+            chat: chat.into(),
+            id: "ABC".into(),
+            starred: true,
+            at_ms: 1
+        }));
         assert!(
             facts
                 .iter()
