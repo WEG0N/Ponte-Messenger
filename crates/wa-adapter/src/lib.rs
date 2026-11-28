@@ -361,6 +361,10 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn own_profile(&self) -> Result<OwnProfile, EngineError>;
     /// Recado de um contato (E04), se a privacidade dele deixar ver.
     async fn contact_about(&self, jid: &str) -> Result<Option<String>, EngineError>;
+    /// Perfil comercial (E09), se a pessoa usa o WhatsApp Business; `None` para conta comum.
+    async fn business_profile(&self, _jid: &str) -> Result<Option<BusinessInfo>, EngineError> {
+        Ok(None)
+    }
     /// Cria uma enquete (C17) e a grava no banco local; devolve o id da mensagem. `selectable` = quantas opções cada
     /// pessoa pode marcar (1 = uma só; 0 = quantas quiser). Valide antes com [`validate_poll`].
     async fn create_poll(
@@ -663,6 +667,16 @@ impl std::fmt::Debug for ReadMark {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("ReadMark(<oculto>)")
     }
+}
+
+/// Perfil comercial (E09).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct BusinessInfo {
+    pub description: Option<String>,
+    pub categories: Vec<String>,
+    pub address: Option<String>,
+    pub email: Option<String>,
+    pub websites: Vec<String>,
 }
 
 /// Evento a criar (C18). Horários em ms.

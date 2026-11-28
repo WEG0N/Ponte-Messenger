@@ -2603,6 +2603,33 @@ impl WaEngine for WhatsAppRustEngine {
             .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn business_profile(
+        &self,
+        jid: &str,
+    ) -> Result<Option<crate::BusinessInfo>, EngineError> {
+        let j: Jid = jid.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let Some(p) = client
+            .get_business_profile(&j)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?
+        else {
+            return Ok(None);
+        };
+        let clean = |s: Option<String>| s.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+        Ok(Some(crate::BusinessInfo {
+            description: clean(Some(p.description)),
+            categories: p.categories.into_iter().map(|c| c.name).collect(),
+            address: clean(p.address),
+            email: clean(p.email),
+            websites: p
+                .website
+                .into_iter()
+                .filter_map(|w| ponte_core_domain::card::web_url(&w))
+                .collect(),
+        }))
+    }
+
     async fn contact_about(&self, jid: &str) -> Result<Option<String>, EngineError> {
         if !jid.ends_with("@s.whatsapp.net") {
             return Err(EngineError::InvalidChat);

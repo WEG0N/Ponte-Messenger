@@ -129,7 +129,9 @@
 
 ## Lote 3 — empresas e raros
 
-- [ ] **E09 Perfil comercial** (exibir) e **C26 Mensagens de empresas** (botões e listas).
+- [x] **E09 Perfil comercial** (exibir): nos dados do contato, a seção "Conta comercial" com descrição, categorias,
+  endereço, e-mail e sites.
+- [ ] **C26 Mensagens de empresas** (botões e listas).
 - [ ] **C32 Respostas rápidas e etiquetas** (Business).
 - [ ] **E08 Nomes de usuário** (exibir e buscar por usuário).
 - [ ] **C23 Tradução de mensagens** (local, se houver modelo livre adequado; senão, documentar).

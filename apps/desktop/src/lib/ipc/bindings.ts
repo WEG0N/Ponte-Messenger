@@ -525,6 +525,24 @@ export type BlockedView = {
 	name: string,
 };
 
+export type BusinessView = BusinessView_Serialize | BusinessView_Deserialize;
+
+export type BusinessView_Deserialize = {
+	description?: string | null,
+	categories: string[],
+	address?: string | null,
+	email?: string | null,
+	websites: string[],
+};
+
+export type BusinessView_Serialize = {
+	description: string | null,
+	categories: string[],
+	address: string | null,
+	email: string | null,
+	websites: string[],
+};
+
 /**  O que há neste computador e o que está escolhido. */
 export type CallDevices = CallDevices_Serialize | CallDevices_Deserialize;
 
@@ -998,6 +1016,8 @@ export type ContactInfo_Deserialize = {
 	/**  Recado; `None` se a pessoa não tem ou não deixa ver, ou sem conexão. */
 	about?: string | null,
 	groups: CommonGroupView[],
+	/**  Conta comercial (E09): descrição, categorias, endereço, e-mail e sites. */
+	business?: BusinessView_Deserialize | null,
 };
 
 export type ContactInfo_Serialize = {
@@ -1008,6 +1028,8 @@ export type ContactInfo_Serialize = {
 	/**  Recado; `None` se a pessoa não tem ou não deixa ver, ou sem conexão. */
 	about: string | null,
 	groups: CommonGroupView[],
+	/**  Conta comercial (E09): descrição, categorias, endereço, e-mail e sites. */
+	business: BusinessView_Serialize | null,
 };
 
 export type ContactView = ContactView_Serialize | ContactView_Deserialize;

@@ -127,7 +127,7 @@ Interface existente não conta como concluído.
 | E06 | Adicionar/editar contato pelo desktop | Salvar contato no WhatsApp | 🔎 | ? | Depende do protocolo | E01 | Confirmar | 🟨 salvar e renomear pelos dados do contato, sincronizado com o celular e a agenda dele (Fase 14b) |
 | E07 | Código de segurança | Ver número de segurança/QR para verificar criptografia | ✅ | ◐ (chaves de identidade) | Cálculo do número de segurança | security | Igual ao exibido no celular | ⬜ adiado: a biblioteca não calcula o número de segurança e calcular por conta própria arriscaria um código diferente do celular |
 | E08 | Nomes de usuário | Exibir/buscar por @username (em lançamento em 2026) | 🔎 | ❌ não encontrado | Acompanhar lib / contribuir upstream | — | Bloqueado até suporte na lib | ⬜ |
-| E09 | Perfil comercial | Exibir dados de empresa, verificação | ✅ | ✅ `BusinessStatusUpdate` | Painel | E04 | — | ⬜ |
+| E09 | Perfil comercial | Exibir dados de empresa, verificação | ✅ | ✅ `BusinessStatusUpdate` | Painel | E04 | — | 🟨 exibir: descrição, categorias, endereço, e-mail e sites nos dados do contato (Fase 14b) |
 | E10 | Denunciar | Denunciar contato/grupo/mensagem | ✅ | ? | Depende do protocolo | — | Confirmar | 🟨 mensagem, contato e grupo, com confirmação; denunciar e bloquear de uma vez (Fase 14b) |
 
 ## F. Grupos

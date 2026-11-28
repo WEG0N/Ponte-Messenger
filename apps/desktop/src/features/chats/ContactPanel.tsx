@@ -174,6 +174,28 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
               </form>
             )}
           </div>
+          {info.business && (
+            <section className="flex flex-col gap-1 rounded-xl bg-surface-2 p-3 text-sm" aria-label={t("Conta comercial")}>
+              <div className="text-xs font-semibold text-accent">{t("Conta comercial")}</div>
+              {info.business.categories.length > 0 && <div className="text-xs text-muted">{info.business.categories.join(" · ")}</div>}
+              {info.business.description && <p className="m-0 whitespace-pre-wrap">{info.business.description}</p>}
+              {info.business.address && (
+                <div>
+                  <span className="text-xs text-muted">{t("Endereço:")}</span> {info.business.address}
+                </div>
+              )}
+              {info.business.email && (
+                <div>
+                  <span className="text-xs text-muted">{t("E-mail:")}</span> {info.business.email}
+                </div>
+              )}
+              {info.business.websites.map((w) => (
+                <button key={w} type="button" className="self-start truncate text-left text-accent hover:underline" onClick={() => void commands.openExternal(w).catch(() => {})}>
+                  {w}
+                </button>
+              ))}
+            </section>
+          )}
           <section className="rounded-xl bg-surface-2 p-3 text-sm">
             <div className="text-xs text-muted">{t("Recado")}</div>
             <div>{info.about ?? t("Sem recado ou não visível")}</div>

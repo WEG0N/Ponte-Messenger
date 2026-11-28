@@ -22,6 +22,17 @@ pub struct ContactInfo {
     /// Recado; `None` se a pessoa não tem ou não deixa ver, ou sem conexão.
     pub about: Option<String>,
     pub groups: Vec<CommonGroupView>,
+    /// Conta comercial (E09): descrição, categorias, endereço, e-mail e sites.
+    pub business: Option<BusinessView>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct BusinessView {
+    pub description: Option<String>,
+    pub categories: Vec<String>,
+    pub address: Option<String>,
+    pub email: Option<String>,
+    pub websites: Vec<String>,
 }
 
 /// Denunciar (E10): `kind` "message" (a mensagem `id`), "contact" ou "group" (a conversa; vai junto a mensagem
@@ -133,10 +144,13 @@ pub(crate) async fn contact_info(
     if !jid.ends_with("@s.whatsapp.net") || ponte_core_domain::Jid::parse(&jid).is_err() {
         return Err("contato inválido".into());
     }
-    // Recado: melhor esforço (sem conexão ou privado, fica vazio).
-    let about = match engine(&core).await {
-        Ok(e) => e.contact_about(&jid).await.ok().flatten(),
-        Err(_) => None,
+    // Recado e perfil comercial: melhor esforço (sem conexão ou privado, ficam vazios).
+    let (about, business) = match engine(&core).await {
+        Ok(e) => (
+            e.contact_about(&jid).await.ok().flatten(),
+            e.business_profile(&jid).await.ok().flatten(),
+        ),
+        Err(_) => (None, None),
     };
     let j = jid.clone();
     let (name, groups) = with_db(&core, move |c| {
@@ -151,6 +165,13 @@ pub(crate) async fn contact_info(
         jid,
         name,
         about,
+        business: business.map(|b| BusinessView {
+            description: b.description,
+            categories: b.categories,
+            address: b.address,
+            email: b.email,
+            websites: b.websites,
+        }),
         groups: groups
             .into_iter()
             .map(|g| CommonGroupView {
