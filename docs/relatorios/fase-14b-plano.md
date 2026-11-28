@@ -81,7 +81,8 @@
 - [x] **D02 Álbuns:** fotos e vídeos do mesmo álbum aparecem juntos numa grade (2×2, "+N"); duas ou mais
   enviadas de uma vez vão como álbum (sem conexão para abrir o álbum, vão soltas).
 - [ ] **D13 Editor antes de enviar:** recortar, girar, desenhar e texto.
-- [ ] **D14 Câmera do PC:** tirar foto e gravar vídeo pela webcam (reaproveitando a captura das chamadas).
+- [x] **D14 Câmera do PC:** tirar foto e gravar vídeo (até 1 min, MP4 quando o WebView2 grava MP4) pela webcam;
+  vai para a prévia de envio. Falta conferir no celular que o vídeo toca (Fase 15).
 - [x] **D11 Criador de figurinhas:** a partir de uma imagem, com recorte (arrastar e aproximar) e texto, gerando
   WebP 512×512 de até 100 KB ("Criar figurinha" na aba de figurinhas).
 - [ ] **B09 Favoritos e B08 Listas personalizadas.**

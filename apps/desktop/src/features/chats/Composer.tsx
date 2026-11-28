@@ -10,6 +10,7 @@ import { AttachmentDialog } from "./AttachmentDialog";
 import { PollDialog } from "./PollDialog";
 import { ContactPickerDialog } from "./ContactPickerDialog";
 import { StickerMaker } from "./StickerMaker";
+import { CameraDialog } from "./CameraDialog";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -107,6 +108,7 @@ export function Composer({
   const [attachments, setAttachments] = useState<PreparedMedia[] | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [stickerMaker, setStickerMaker] = useState(false);
+  const [camera, setCamera] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
@@ -345,6 +347,15 @@ export function Composer({
         </div>
       )}
       {pollOpen && <PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} />}
+      {camera && (
+        <CameraDialog
+          onClose={() => setCamera(false)}
+          onCaptured={(p) => {
+            setCamera(false);
+            setAttachments([p]);
+          }}
+        />
+      )}
       {stickerMaker && (
         <StickerMaker
           chat={chat}
@@ -478,6 +489,17 @@ export function Composer({
             }
           >
             {preparing ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="attach" size={20} />}
+          </button>
+        )}
+        {!editing && (
+          <button
+            type="button"
+            aria-label={t("Câmera")}
+            title={t("Tirar foto ou gravar vídeo pela câmera")}
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => setCamera(true)}
+          >
+            <Icon name="camera" size={20} />
           </button>
         )}
         {!editing && (

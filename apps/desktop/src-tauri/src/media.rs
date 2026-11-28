@@ -388,7 +388,7 @@ pub fn prepare_bytes(
 ) -> Result<PreparedMedia, String> {
     use std::io::Write;
     if bytes.is_empty() || bytes.len() > 16 * 1024 * 1024 {
-        return Err("imagem colada vazia ou grande demais (até 16 MB)".into());
+        return Err("arquivo vazio ou grande demais (até 16 MB)".into());
     }
     let (kind, mime) = classify_path(Path::new(name));
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

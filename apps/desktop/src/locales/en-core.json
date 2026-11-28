@@ -1,4 +1,5 @@
 {
+ "arquivo vazio ou grande demais (até 16 MB)": "empty or too large file (up to 16 MB)",
  "um álbum tem de 2 a 30 fotos e vídeos": "an album has 2 to 30 photos and videos",
  "escolha pelo menos um contato": "choose at least one contact",
  "a descrição mudou em outro aparelho; abra de novo e tente outra vez": "the description changed on another device; open it again and retry",
@@ -71,7 +72,6 @@
  "identificador de conversa inválido": "invalid chat identifier",
  "identificador sem '@servidor'": "identifier without '@server'",
  "identificador vazio": "empty identifier",
- "imagem colada vazia ou grande demais (até 16 MB)": "pasted image empty or too large (up to 16 MB)",
  "isso não parece um link de canal": "that doesn't look like a channel link",
  "isso não parece um link de convite de grupo": "that doesn't look like a group invite link",
  "já existe uma chamada em andamento": "there is already a call in progress",

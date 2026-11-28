@@ -111,7 +111,7 @@ Interface existente não conta como concluído.
 | D11 | Criador de figurinhas | Criar figurinha a partir de imagem (recorte, texto) | 🔎 | 🧩 | Editor + conversão | D10, D13 | — | 🟨 recorte quadrado (arrastar, aproximar) e texto; WebP 512×512 até 100 KB pelo WebView2 (Fase 14b). Sem recorte de contorno |
 | D12 | Visualizador de mídia | Tela cheia, zoom, navegação, salvar, encaminhar, ir para mensagem | ✅ | 🧩 | — | D01–D03 | Navegação por teclado | 🟨 tela cheia para fotos, salvar (Fase 6a); zoom e navegação pendentes |
 | D13 | Editor antes de enviar | Cortar, girar, desenhar, texto, emoji | ✅ | 🧩 | Editor em canvas | D01 | Resultado idêntico ao preview | ⬜ |
-| D14 | Câmera do PC | Tirar foto/vídeo pela webcam | ✅ | 🧩 | Captura de câmera | J05 | — | ⬜ |
+| D14 | Câmera do PC | Tirar foto/vídeo pela webcam | ✅ | 🧩 | Captura de câmera | J05 | — | 🟨 foto e vídeo (até 1 min, MP4) pela webcam, para a prévia de envio (Fase 14b). Falta conferir o vídeo no celular |
 | D15 | Mídia, links e documentos | Galeria por conversa | ✅ | 🧩 | Índices por tipo | C30 | Carrega sob demanda | 🟨 galeria por conversa (contato e grupo): mídia, documentos e links, com paginação (Fase 14b) |
 | D16 | Download automático e armazenamento | Regras por tipo; mídia expirada pedida de novo ao celular | ✅ | ✅ (media reupload) | Gerenciador de armazenamento | L05 | Reupload funciona para mídia > 30 dias | ⬜ |
 
