@@ -1,7 +1,7 @@
 // Lista de conversas (B01, B07, B03): virtualizada, com busca, filtros, arquivadas e menu de ações.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { commands, events, type ChatFilter, type ChatList as Data, type ChatSummary, type SearchHit } from "../../lib/ipc/bindings";
+import { commands, events, type ChatFilter, type ChatList as Data, type ChatListView, type ChatSummary, type SearchHit } from "../../lib/ipc/bindings";
 import { formatChatTime, isMuted } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { activityLabel, useActivity } from "../../lib/activity";
@@ -260,13 +260,21 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
 
   // A lista vem aos pedaços: a primeira página e mais uma a cada vez que a rolagem chega ao fim.
   const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [filter, query]);
+  // Listas personalizadas (B08): uma lista escolhida filtra a lista de conversas.
+  const [lists, setLists] = useState<ChatListView[]>([]);
+  const [chatList, setChatList] = useState<string | null>(null);
+  const [newList, setNewList] = useState<string | null>(null);
+  useEffect(() => setLimit(PAGE), [filter, query, chatList]);
   const load = useCallback(() => {
     commands
-      .listChats(filter, query.trim() || null, limit)
+      .listChats(filter, query.trim() || null, limit, chatList)
       .then((d) => setData(d as Data))
       .catch((e: unknown) => setError(errorText(e)));
-  }, [filter, query, limit]);
+    void commands
+      .chatLists()
+      .then((l) => setLists(l as ChatListView[]))
+      .catch(() => {});
+  }, [filter, query, limit, chatList]);
   const more = () => {
     if (data && data.chats.length < data.total) setLimit((l) => l + PAGE);
   };
@@ -324,22 +332,97 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
           />
         </label>
         {!archived && (
-          <div className="flex gap-1.5" role="tablist">
+          <div className="flex gap-1.5 overflow-x-auto" role="tablist">
             {FILTERS.map((f) => (
               <button
                 key={f.id}
                 type="button"
                 role="tab"
-                aria-selected={filter === f.id}
-                className={`rounded-full px-3 py-1 text-[13px] transition-colors ${
-                  filter === f.id ? "bg-accent font-medium text-on-accent" : "bg-surface-2 text-muted hover:text-text"
+                aria-selected={filter === f.id && chatList == null}
+                className={`shrink-0 rounded-full px-3 py-1 text-[13px] transition-colors ${
+                  filter === f.id && chatList == null ? "bg-accent font-medium text-on-accent" : "bg-surface-2 text-muted hover:text-text"
                 }`}
-                onClick={() => setFilter(f.id)}
+                onClick={() => {
+                  setChatList(null);
+                  setFilter(f.id);
+                }}
               >
                 {f.label}
                 {f.id === "unread" && data && data.unread_chats > 0 ? ` ${data.unread_chats}` : ""}
               </button>
             ))}
+            {lists.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                role="tab"
+                aria-selected={chatList === l.id}
+                className={`shrink-0 rounded-full px-3 py-1 text-[13px] transition-colors ${
+                  chatList === l.id ? "bg-accent font-medium text-on-accent" : "bg-surface-2 text-muted hover:text-text"
+                }`}
+                onClick={() => {
+                  setFilter("all");
+                  setChatList(l.id);
+                }}
+              >
+                {l.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-label={t("Nova lista")}
+              title={t("Nova lista")}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted hover:text-text"
+              onClick={() => setNewList("")}
+            >
+              <Icon name="plus" size={14} />
+            </button>
+          </div>
+        )}
+        {newList != null && (
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void commands
+                .createChatList(newList)
+                .then((id) => {
+                  setNewList(null);
+                  setFilter("all");
+                  setChatList(id);
+                })
+                .catch((err: unknown) => setError(errorText(err)));
+            }}
+          >
+            <input
+              autoFocus
+              maxLength={40}
+              aria-label={t("Nome da lista")}
+              placeholder={t("Nome da lista (ex.: Família)")}
+              className="min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm outline-none focus:border-accent"
+              value={newList}
+              onChange={(e) => setNewList(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setNewList(null)}
+            />
+            <button type="submit" disabled={!newList.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
+              {t("Criar")}
+            </button>
+          </form>
+        )}
+        {chatList != null && (
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span>{t("Adicione conversas pelo menu de cada uma (⋮ → Listas).")}</span>
+            <button
+              type="button"
+              className="rounded px-1.5 py-0.5 text-danger hover:bg-surface-2"
+              onClick={() => {
+                const id = chatList;
+                setChatList(null);
+                void commands.deleteChatList(id).catch((err: unknown) => setError(errorText(err)));
+              }}
+            >
+              {t("Apagar lista")}
+            </button>
           </div>
         )}
         {progress != null && (

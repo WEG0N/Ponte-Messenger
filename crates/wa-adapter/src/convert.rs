@@ -1434,6 +1434,21 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
         action.unwrap_or(*ts).as_millis()
     }
     let f = match ev {
+        Event::LabelEditUpdate(u) => SyncFact::ListEdit {
+            id: u.label_id.clone(),
+            name: u.action.name.clone().unwrap_or_default(),
+            deleted: u.action.deleted.unwrap_or(false),
+            custom: u.action.r#type
+                == Some(wa::sync_action_value::label_edit_action::ListType::CUSTOM),
+            order: u.action.order_index.unwrap_or(0),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::LabelAssociationUpdate(u) => SyncFact::ListMember {
+            list: u.label_id.clone(),
+            chat: strip_device(&u.chat_jid.to_string()),
+            member: u.action.labeled.unwrap_or(false),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
         Event::FavoritesUpdate(u) => SyncFact::Favorites {
             chats: u
                 .action

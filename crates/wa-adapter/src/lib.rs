@@ -106,6 +106,17 @@ pub trait WaEngine: Send + Sync + 'static {
         scratch: &std::path::Path,
     ) -> Result<MediaRef, EngineError>;
     /// Envia a mensagem de mídia já no servidor, com o id dado (fila de saída, como o texto).
+    /// Cria ou renomeia uma lista de conversas (B08), sincronizada com o celular.
+    async fn save_chat_list(&self, id: &str, name: &str) -> Result<(), EngineError>;
+    /// Apaga a lista (B08); as conversas continuam.
+    async fn delete_chat_list(&self, id: &str) -> Result<(), EngineError>;
+    /// Põe ou tira a conversa da lista (B08).
+    async fn set_chat_list_member(
+        &self,
+        list: &str,
+        chat: &str,
+        member: bool,
+    ) -> Result<(), EngineError>;
     /// Conversas favoritas (B09): manda a lista inteira, na ordem, para o celular.
     async fn set_favorites(&self, chats: &[String]) -> Result<(), EngineError>;
     /// Abre um álbum (D02): manda a mensagem "pai" `id`, com quantas fotos e vídeos virão. As mídias seguem com

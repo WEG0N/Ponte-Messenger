@@ -1,7 +1,7 @@
 // Menu de ações de uma conversa (B02–B06). Cada item chama `chatAction` no núcleo, que envia ao WhatsApp
 // (sincroniza com o celular) e grava no banco local. Ações destrutivas pedem confirmação.
 import { useEffect, useRef, useState } from "react";
-import { commands, type ChatAction, type ChatSummary } from "../../lib/ipc/bindings";
+import { commands, type ChatAction, type ChatListView, type ChatSummary } from "../../lib/ipc/bindings";
 import { isMuted, MUTE_OPTIONS } from "../../lib/format";
 import { errorText, t } from "../../lib/i18n";
 
@@ -13,6 +13,14 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
   const [blocking, setBlocking] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // Listas personalizadas (B08): marcar em quais esta conversa está.
+  const [lists, setLists] = useState<ChatListView[]>([]);
+  useEffect(() => {
+    void commands
+      .chatLists()
+      .then((l) => setLists(l as ChatListView[]))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -120,6 +128,29 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
           >
             {chat.favorite ? t("Remover das favoritas") : t("Adicionar às favoritas")}
           </button>
+          {lists.map((l) => {
+            const on = l.chats.includes(chat.jid);
+            return (
+              <button
+                key={l.id}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={on}
+                className={item}
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  void commands
+                    .setChatInList(l.id, chat.jid, !on)
+                    .catch((e: unknown) => onError(errorText(e)))
+                    .finally(onClose);
+                }}
+              >
+                <span className="w-4 text-accent">{on ? "✓" : ""}</span>
+                {t("Lista: {0}", { 0: l.name })}
+              </button>
+            );
+          })}
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "archive", archived: !chat.archived })}>
             {chat.archived ? t("Desarquivar") : t("Arquivar")}
           </button>

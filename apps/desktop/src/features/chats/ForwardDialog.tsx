@@ -17,7 +17,7 @@ export function ForwardDialog({ chat, ids, onClose }: { chat: string; ids: strin
 
   useEffect(() => {
     void commands
-      .listChats("all", query.trim() || null, 200)
+      .listChats("all", query.trim() || null, 200, null)
       .then((l) => setChats((l as ChatList).chats))
       .catch((e: unknown) => setError(errorText(e)));
   }, [query]);

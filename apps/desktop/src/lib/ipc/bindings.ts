@@ -21,7 +21,7 @@ export const commands = {
 	 *  Lista de conversas (B01, B07): filtro, busca por nome e contadores de arquivadas e não lidas. `limit` corta
 	 *  a página (as primeiras, na ordem da lista); `total` diz quantas há.
 	 */
-	listChats: (filter: ChatFilter, query: string | null, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatList_Serialize>("list_chats", { filter, query, limit }, options),
+	listChats: (filter: ChatFilter, query: string | null, limit: number | null, chatList: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatList_Serialize>("list_chats", { filter, query, limit, chatList }, options),
 	/**  Mensagens sincronizadas de uma conversa (leitura). `before_ms` pagina para trás. */
 	chatMessages: (jid: string, beforeMs: number | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<MessageView_Serialize[]>("chat_messages", { jid, beforeMs, limit }, options),
 	/**  Contatos sincronizados do celular (E01, E02). */
@@ -134,6 +134,14 @@ export const commands = {
 	startAlbum: (jid: string, images: number, videos: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_album", { jid, images, videos }, options),
 	/**  Favoritas (B09): põe ou tira a conversa da lista, sincronizada com o celular (precisa de conexão). */
 	setFavorite: (jid: string, favorite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { jid, favorite }, options),
+	/**  Listas de conversas criadas pela pessoa (B08). */
+	chatLists: (options?: InvokeOptions) => __TAURI_INVOKE<ChatListView[]>("chat_lists", undefined, options),
+	/**  Cria uma lista de conversas (B08), sincronizada com o celular. Devolve o id. */
+	createChatList: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_chat_list", { name }, options),
+	/**  Apaga a lista (B08); as conversas continuam. */
+	deleteChatList: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_chat_list", { id }, options),
+	/**  Põe ou tira a conversa da lista (B08). */
+	setChatInList: (list: string, jid: string, member: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_in_list", { list, jid, member }, options),
 	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
 	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
 	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */
@@ -748,6 +756,13 @@ export type ChatFilter = "all" | "unread" | "groups" | "archived" |
 export type ChatKind = "direct" | "group" | "newsletter" | "broadcast" | "other";
 
 export type ChatList = ChatList_Serialize | ChatList_Deserialize;
+
+/**  Lista de conversas criada pela pessoa (B08), com quem está nela. */
+export type ChatListView = {
+	id: string,
+	name: string,
+	chats: string[],
+};
 
 export type ChatList_Deserialize = {
 	chats: ChatSummary_Deserialize[],

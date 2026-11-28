@@ -363,6 +363,23 @@ pub enum SyncFact {
         chat: String,
         id: String,
     },
+    /// Lista de conversas (B08; etiqueta do WhatsApp). `custom`: lista criada pela pessoa (as outras são as
+    /// embutidas do celular, como "Não lidas"). O mais recente vence.
+    ListEdit {
+        id: String,
+        name: String,
+        deleted: bool,
+        custom: bool,
+        order: i32,
+        at_ms: i64,
+    },
+    /// A conversa entrou (`member`) ou saiu da lista (B08). O mais recente vence.
+    ListMember {
+        list: String,
+        chat: String,
+        member: bool,
+        at_ms: i64,
+    },
     /// Conversas favoritas (B09), na ordem do celular. A lista inteira vem de uma vez; a mais recente vence.
     Favorites {
         chats: Vec<String>,
@@ -572,6 +589,8 @@ impl std::fmt::Debug for SyncFact {
             Self::ViewOnce { .. } => "ViewOnce",
             Self::Gif { .. } => "Gif",
             Self::AlbumItem { .. } => "AlbumItem",
+            Self::ListEdit { deleted, .. } => return write!(f, "ListEdit(apagada: {deleted})"),
+            Self::ListMember { member, .. } => return write!(f, "ListMember({member})"),
             Self::Favorites { chats, .. } => return write!(f, "Favorites({})", chats.len()),
             Self::RevokedByAdmin { .. } => "RevokedByAdmin",
             Self::GroupParent { .. } => "GroupParent",
@@ -642,6 +661,7 @@ impl SyncFact {
             | Self::ViewOnce { chat, .. }
             | Self::Gif { chat, .. }
             | Self::AlbumItem { chat, .. }
+            | Self::ListMember { chat, .. }
             | Self::MessagePin { chat, .. }
             | Self::Card { chat, .. }
             | Self::ChatTimer { chat, .. }
@@ -695,6 +715,7 @@ impl SyncFact {
             | Self::ChannelPost { .. }
             | Self::GroupParent { .. }
             | Self::CommunityName { .. }
+            | Self::ListEdit { .. }
             | Self::LidMapped { .. } => {}
         }
     }

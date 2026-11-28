@@ -199,6 +199,11 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
         // GIF (D04): a marca pode chegar antes ou depois do vídeo.
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::Gif { chat, id: format!("M{id}") }),
+        // Listas (B08): a lista e quem está nela; o mais recente vence.
+        1 => (prop::sample::select(vec!["1", "2"]), prop::sample::select(vec!["Família", "Trabalho"]), any::<bool>(), any::<bool>(), at())
+            .prop_map(|(id, n, deleted, custom, at_ms)| SyncFact::ListEdit { id: id.into(), name: n.into(), deleted, custom, order: 0, at_ms }),
+        1 => (prop::sample::select(vec!["1", "2"]), chat(), any::<bool>(), at())
+            .prop_map(|(l, chat, member, at_ms)| SyncFact::ListMember { list: l.into(), chat, member, at_ms }),
         // Favoritas (B09): a lista inteira; a mais recente vence.
         1 => (prop::sample::subsequence(&CHATS[..2], 0..=2), at())
             .prop_map(|(cs, at_ms)| SyncFact::Favorites { chats: cs.into_iter().map(str::to_owned).collect(), at_ms }),
@@ -255,6 +260,7 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
         out += &format!("{ch}: {:?}\n", messages(&mut c, ch, None, 500).unwrap());
     }
     out += &format!("contatos: {:?}\n", contacts(&mut c, None).unwrap());
+    out += &format!("listas: {:?}\n", ponte_sync::chat_lists(&mut c).unwrap());
     out += &format!("grupo: {:?}\n", group_view(&mut c, GROUP).unwrap());
     out += &format!(
         "status: {:?}\n",

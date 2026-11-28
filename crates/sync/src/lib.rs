@@ -178,6 +178,47 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<Text, _>(admin)
             .execute(c)?;
         }
+        SyncFact::ListEdit {
+            id,
+            name,
+            deleted,
+            custom,
+            order,
+            at_ms,
+        } => {
+            // O mais recente vence; no empate, a linha "maior" (mesmo resultado em qualquer ordem).
+            diesel::sql_query(
+                "INSERT INTO chat_lists (id, name, deleted, custom, ord, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (id) DO UPDATE SET name = excluded.name, deleted = excluded.deleted,
+                     custom = excluded.custom, ord = excluded.ord, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND (excluded.deleted, excluded.name, excluded.custom,
+                     excluded.ord) > (deleted, name, custom, ord))",
+            )
+            .bind::<Text, _>(id)
+            .bind::<Text, _>(name)
+            .bind::<Integer, _>(i32::from(*deleted))
+            .bind::<Integer, _>(i32::from(*custom))
+            .bind::<Integer, _>(*order)
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
+        SyncFact::ListMember {
+            list,
+            chat,
+            member,
+            at_ms,
+        } => {
+            diesel::sql_query(
+                "INSERT INTO chat_list_members (list, chat, member, at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (list, chat) DO UPDATE SET member = excluded.member, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND excluded.member > member)",
+            )
+            .bind::<Text, _>(list)
+            .bind::<Text, _>(chat)
+            .bind::<Integer, _>(i32::from(*member))
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
         SyncFact::Favorites { chats, at_ms } => {
             // A mais recente vence; no empate, a maior (mesmo resultado em qualquer ordem).
             let list = serde_json::to_string(chats).unwrap_or_else(|_| "[]".into());
@@ -820,6 +861,67 @@ pub enum ChatFilter {
     Archived,
     /// Favoritas (B09).
     Favorites,
+}
+
+/// Lista de conversas criada pela pessoa (B08), com quem está nela.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ChatListView {
+    pub id: String,
+    pub name: String,
+    pub chats: Vec<String>,
+}
+
+/// Listas criadas pela pessoa (B08), na ordem do celular.
+pub fn chat_lists(c: &mut SqliteConnection) -> R<Vec<ChatListView>> {
+    #[derive(QueryableByName)]
+    struct L {
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = Text)]
+        name: String,
+    }
+    #[derive(QueryableByName)]
+    struct M {
+        #[diesel(sql_type = Text)]
+        list: String,
+        #[diesel(sql_type = Text)]
+        chat: String,
+    }
+    let lists: Vec<L> = diesel::sql_query(
+        "SELECT id, name FROM chat_lists WHERE deleted = 0 AND custom = 1 ORDER BY ord, name, id",
+    )
+    .load(c)?;
+    let members: Vec<M> = diesel::sql_query(
+        "SELECT list, chat FROM chat_list_members WHERE member = 1 ORDER BY list, chat",
+    )
+    .load(c)?;
+    Ok(lists
+        .into_iter()
+        .map(|l| ChatListView {
+            chats: members
+                .iter()
+                .filter(|m| m.list == l.id)
+                .map(|m| m.chat.clone())
+                .collect(),
+            id: l.id,
+            name: l.name,
+        })
+        .collect())
+}
+
+/// Próximo id de lista livre (o WhatsApp numera as etiquetas).
+pub fn next_list_id(c: &mut SqliteConnection) -> R<String> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    let n: N = diesel::sql_query(
+        "SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) + 1 AS n FROM chat_lists WHERE id GLOB '[0-9]*'",
+    )
+    .get_result(c)?;
+    Ok(n.n.max(1).to_string())
 }
 
 /// Conversas favoritas (B09), na ordem do celular.
@@ -1758,7 +1860,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

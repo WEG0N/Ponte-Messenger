@@ -235,9 +235,20 @@ async fn list_chats(
     filter: ChatFilter,
     query: Option<String>,
     limit: Option<u32>,
+    chat_list: Option<String>,
 ) -> Result<ChatList, String> {
     with_db(&core, move |c| {
         let mut list = ponte_sync::list_chats(c, filter, query.as_deref())?;
+        // Lista personalizada (B08): só as conversas dela.
+        if let Some(id) = chat_list {
+            let members: std::collections::HashSet<String> = ponte_sync::chat_lists(c)?
+                .into_iter()
+                .find(|l| l.id == id)
+                .map(|l| l.chats.into_iter().collect())
+                .unwrap_or_default();
+            list.chats.retain(|s| members.contains(&s.jid));
+            list.total = u32::try_from(list.chats.len()).unwrap_or(u32::MAX);
+        }
         if let Some(n) = limit {
             list.chats
                 .truncate(usize::try_from(n).unwrap_or(usize::MAX));
@@ -828,6 +839,105 @@ pub struct MediaExtras {
     pub album: Option<String>,
 }
 
+/// Listas de conversas criadas pela pessoa (B08).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chat_lists(
+    core: State<'_, Core>,
+) -> Result<Vec<ponte_sync::ChatListView>, String> {
+    with_db(&core, ponte_sync::chat_lists).await
+}
+
+/// Cria uma lista de conversas (B08), sincronizada com o celular. Devolve o id.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn create_chat_list(
+    app: AppHandle,
+    core: State<'_, Core>,
+    name: String,
+) -> Result<String, String> {
+    let name = name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err("dê um nome de até 40 caracteres à lista".into());
+    }
+    let id = with_db(&core, ponte_sync::next_list_id).await?;
+    engine(&core)
+        .await?
+        .save_chat_list(&id, &name)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::ListEdit {
+        id: id.clone(),
+        name,
+        deleted: false,
+        custom: true,
+        order: 0,
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(id)
+}
+
+/// Apaga a lista (B08); as conversas continuam.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn delete_chat_list(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: String,
+) -> Result<(), String> {
+    let lists = with_db(&core, ponte_sync::chat_lists).await?;
+    let Some(l) = lists.into_iter().find(|l| l.id == id) else {
+        return Err("lista não encontrada".into());
+    };
+    engine(&core)
+        .await?
+        .delete_chat_list(&id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::ListEdit {
+        id,
+        name: l.name,
+        deleted: true,
+        custom: true,
+        order: 0,
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
+/// Põe ou tira a conversa da lista (B08).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_chat_in_list(
+    app: AppHandle,
+    core: State<'_, Core>,
+    list: String,
+    jid: String,
+    member: bool,
+) -> Result<(), String> {
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    engine(&core)
+        .await?
+        .set_chat_list_member(&list, &jid, member)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::ListMember {
+        list,
+        chat: jid,
+        member,
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
 /// Favoritas (B09): põe ou tira a conversa da lista, sincronizada com o celular (precisa de conexão).
 #[tauri::command]
 #[specta::specta]
@@ -1367,6 +1477,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::status::post_voice_status,
             start_album,
             set_favorite,
+            chat_lists,
+            create_chat_list,
+            delete_chat_list,
+            set_chat_in_list,
             crate::status::view_status,
             crate::status::reply_status,
             crate::status::react_status,

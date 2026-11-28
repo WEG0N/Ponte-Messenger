@@ -978,6 +978,50 @@ impl WaEngine for WhatsAppRustEngine {
         }
     }
 
+    async fn save_chat_list(&self, id: &str, name: &str) -> Result<(), EngineError> {
+        use waproto::whatsapp as wa;
+        let client = self.online().await?;
+        // Lista criada pela pessoa: etiqueta do tipo CUSTOM (as do WhatsApp Business ficam de fora).
+        let mut act = wa::sync_action_value::LabelEditAction::default();
+        act.name = Some(name.to_owned());
+        act.color = Some(0);
+        act.deleted = Some(false);
+        act.r#type = Some(wa::sync_action_value::label_edit_action::ListType::CUSTOM);
+        let mut value = wa::SyncActionValue::default();
+        value.label_edit_action = buffa::MessageField::some(act);
+        value.timestamp = Some(now_ms());
+        client
+            .send_app_state_action(&wacore::appstate::schemas::LABEL_EDIT, &[id], &value)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
+    async fn delete_chat_list(&self, id: &str) -> Result<(), EngineError> {
+        let client = self.online().await?;
+        client
+            .labels()
+            .delete_label(id)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
+    async fn set_chat_list_member(
+        &self,
+        list: &str,
+        chat: &str,
+        member: bool,
+    ) -> Result<(), EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let labels = client.labels();
+        if member {
+            labels.add_chat_label(list, &jid).await
+        } else {
+            labels.remove_chat_label(list, &jid).await
+        }
+        .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
     async fn set_favorites(&self, chats: &[String]) -> Result<(), EngineError> {
         use waproto::whatsapp as wa;
         let client = self.online().await?;

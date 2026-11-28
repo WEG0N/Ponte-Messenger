@@ -999,6 +999,23 @@ impl WaEngine for SimulatedEngine {
     }
 
     /// Simulado: segue o mesmo caminho do texto (ACK e recibos simulados).
+    async fn save_chat_list(&self, _id: &str, _name: &str) -> Result<(), EngineError> {
+        self.connected()
+    }
+
+    async fn delete_chat_list(&self, _id: &str) -> Result<(), EngineError> {
+        self.connected()
+    }
+
+    async fn set_chat_list_member(
+        &self,
+        _list: &str,
+        _chat: &str,
+        _member: bool,
+    ) -> Result<(), EngineError> {
+        self.connected()
+    }
+
     async fn set_favorites(&self, _chats: &[String]) -> Result<(), EngineError> {
         self.connected()
     }

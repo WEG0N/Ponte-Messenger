@@ -87,7 +87,8 @@
   WebP 512×512 de até 100 KB ("Criar figurinha" na aba de figurinhas).
 - [x] **B09 Favoritos:** filtro "Favoritas" e "Adicionar às favoritas" no menu da conversa, sincronizado com o
   celular (a lista inteira; a mais recente vence).
-- [ ] **B08 Listas personalizadas.**
+- [x] **B08 Listas personalizadas:** criar e apagar listas ("+" nos filtros), pôr e tirar conversas pelo menu
+  delas; sincronizadas com o celular como etiquetas do tipo lista.
 - [ ] **B10 Conversas trancadas:** pasta protegida pelo bloqueio do app.
 - [ ] **C18 Eventos:** exibir e responder; criar em grupos.
 - [ ] **E06 Adicionar e editar contato pelo desktop.**
