@@ -69,7 +69,7 @@
 - [x] "Apagada por um admin".
 - [x] Mídia nas publicações de canais: foto, vídeo, áudio e documento aparecem e baixam (vão sem cifra,
   conferidas pelo resumo do arquivo).
-- [ ] Foto da comunidade e criar grupo dentro da comunidade.
+- [x] Foto da comunidade e criar grupo dentro da comunidade (admins, na página da comunidade).
 - [x] Nome da comunidade na lista de conversas (aparece depois de abrir o grupo ou a página da comunidade).
 - [ ] Status: publicar de voz e tocar áudio; mudar a privacidade pelo Ponte; recibo de leitura respeitando K04.
 

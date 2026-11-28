@@ -272,6 +272,49 @@ async fn admin_check(core: &Core, community: &str) -> Result<bool, String> {
     Ok(info.my_role() == Some(ponte_core_domain::group::GroupRole::SuperAdmin))
 }
 
+/// Criar um grupo já dentro da comunidade (G03): só admins da comunidade. Devolve o JID do grupo novo.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn create_community_group(
+    app: AppHandle,
+    core: State<'_, Core>,
+    community: String,
+    name: String,
+) -> Result<String, String> {
+    use ponte_core_domain::group::SUBJECT_MAX;
+    is_group(&community)?;
+    let name = name.trim().to_owned();
+    if name.is_empty() {
+        return Err("dê um nome ao grupo".into());
+    }
+    if name.chars().count() > SUBJECT_MAX {
+        return Err(format!(
+            "nome longo demais (máximo de {SUBJECT_MAX} caracteres)"
+        ));
+    }
+    admin_check(&core, &community).await?;
+    GROUP_CREATE_DAY
+        .take(now_ms())
+        .map_err(|w| too_fast("Grupos e comunidades criados", w))?;
+    let info = engine(&core)
+        .await?
+        .create_community_group(&community, &name)
+        .await
+        .map_err(|e| e.to_string())?;
+    let jid = info.jid.clone();
+    let parent = SyncFact::GroupParent {
+        chat: jid.clone(),
+        parent: Some(community),
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| {
+        ponte_sync::apply(c, &[SyncFact::Group(info), parent])
+    })
+    .await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(jid)
+}
+
 /// Vincular um grupo (de que esta conta é admin) à comunidade (G03).
 #[tauri::command]
 #[specta::specta]

@@ -1117,6 +1117,16 @@ impl WaEngine for WhatsAppRustEngine {
     async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError> {
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
         let client = self.online().await?;
+        // Status com a confirmação de leitura desligada (K04): quem postou não fica sabendo que eu vi, como no
+        // app oficial (a biblioteca só faz isso nas conversas individuais).
+        if jid.is_status_broadcast()
+            && client
+                .persistence_manager()
+                .get_device_snapshot()
+                .read_receipts_disabled
+        {
+            return Ok(());
+        }
         // Em grupos, um recibo por autor.
         let mut by_sender: HashMap<Option<&str>, Vec<&str>> = HashMap::new();
         for m in messages {
@@ -1703,6 +1713,21 @@ impl WaEngine for WhatsAppRustEngine {
         let r = client
             .community()
             .create(opts)
+            .await
+            .map_err(community_error)?;
+        info_of(&client, &r.metadata).await
+    }
+
+    async fn create_community_group(
+        &self,
+        community: &str,
+        name: &str,
+    ) -> Result<GroupInfo, EngineError> {
+        let c = group_jid(community)?;
+        let client = self.online().await?;
+        let r = client
+            .community()
+            .create_subgroup(name.trim(), &[], c)
             .await
             .map_err(community_error)?;
         info_of(&client, &r.metadata).await

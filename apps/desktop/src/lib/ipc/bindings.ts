@@ -272,6 +272,8 @@ export const commands = {
 	listCommunities: (options?: InvokeOptions) => __TAURI_INVOKE<CommunityView_Serialize[]>("list_communities", undefined, options),
 	/**  Uma comunidade e os grupos dela (G01, G04). */
 	communityDetail: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<CommunityDetail_Serialize>("community_detail", { jid }, options),
+	/**  Criar um grupo já dentro da comunidade (G03): só admins da comunidade. Devolve o JID do grupo novo. */
+	createCommunityGroup: (community: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_community_group", { community, name }, options),
 	/**  Entrar num grupo da comunidade (G05). Com aprovação ligada, fica aguardando um admin. */
 	joinCommunityGroup: (community: string, group: string, options?: InvokeOptions) => __TAURI_INVOKE<JoinResult_Serialize>("join_community_group", { community, group }, options),
 	/**  Criar comunidade (G02). Devolve o JID dela. */

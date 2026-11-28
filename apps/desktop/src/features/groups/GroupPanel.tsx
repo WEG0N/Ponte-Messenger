@@ -654,7 +654,7 @@ export function GroupPanel({
 }
 
 /** Foto do grupo (F05): quem pode editar os dados troca ou tira; recorte quadrado como o da foto de perfil. */
-function GroupPhoto({ jid, title, canEdit }: { jid: string; title: string; canEdit: boolean }) {
+export function GroupPhoto({ jid, title, canEdit, size = 120 }: { jid: string; title: string; canEdit: boolean; size?: number }) {
   const file = useRef<HTMLInputElement>(null);
   const [photoKey, setPhotoKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -669,7 +669,7 @@ function GroupPhoto({ jid, title, canEdit }: { jid: string; title: string; canEd
   };
   return (
     <div className="flex flex-col items-center gap-1">
-      <Avatar key={photoKey} id={jid} name={title} size={120} group />
+      <Avatar key={photoKey} id={jid} name={title} size={size} group />
       {canEdit && (
         <div className="flex gap-1">
           <button type="button" disabled={busy} className="rounded-lg px-2 py-1 text-xs text-accent hover:bg-surface-2 disabled:opacity-50" onClick={() => file.current?.click()}>

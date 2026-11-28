@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { commands, type CommunityDetail, type CommunityView } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
+import { GroupPhoto } from "../groups/GroupPanel";
 import { errorText, t } from "../../lib/i18n";
 
 export function CommunityList({ selected, onSelect }: { selected: string | null; onSelect: (jid: string) => void }) {
@@ -110,6 +111,7 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<null | { title: string; text: string; label: string; run: () => Promise<unknown> }>(null);
   const [linking, setLinking] = useState(false);
+  const [newGroup, setNewGroup] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -144,7 +146,8 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
   return (
     <div className="flex h-full flex-col bg-bg">
       <header className="flex flex-col items-center gap-2 border-b border-border bg-surface px-6 pb-5 pt-8 text-center">
-        <Avatar id={d.jid} name={d.name} size={88} group />
+        {/* Foto da comunidade: admins trocam ou tiram, como num grupo. */}
+        <GroupPhoto jid={d.jid} title={d.name} canEdit={d.i_am_admin} size={88} />
         <h2 className="m-0 text-xl font-semibold">{d.name}</h2>
         <p className="m-0 text-sm text-muted">{t("Comunidade ·")} {d.groups.length} {d.groups.length === 1 ? "grupo" : "grupos"}</p>
         {d.description && <p className="m-0 max-w-xl whitespace-pre-wrap text-sm text-muted">{d.description}</p>}
@@ -204,6 +207,41 @@ export function CommunityPage({ jid, onOpenChat, onGone }: { jid: string; onOpen
 
         {d.i_am_admin && (
           <div className="mt-4">
+            {newGroup == null ? (
+              <button type="button" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-accent hover:bg-surface" onClick={() => setNewGroup("")}>
+                <Icon name="plus" size={16} /> {t("Criar grupo na comunidade")}
+              </button>
+            ) : (
+              <form
+                className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(
+                    commands.createCommunityGroup(d.jid, newGroup).then((g) => {
+                      setNewGroup(null);
+                      onOpenChat(g);
+                    }),
+                  );
+                }}
+              >
+                <input
+                  autoFocus
+                  maxLength={100}
+                  aria-label={t("Nome do grupo")}
+                  placeholder={t("Nome do grupo")}
+                  className="min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm outline-none focus:border-accent"
+                  value={newGroup}
+                  onChange={(e) => setNewGroup(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setNewGroup(null)}
+                />
+                <button type="button" className="rounded-lg px-3 py-1.5 text-sm hover:bg-surface-2" onClick={() => setNewGroup(null)}>
+                  {t("Cancelar")}
+                </button>
+                <button type="submit" disabled={busy || !newGroup.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
+                  {t("Criar")}
+                </button>
+              </form>
+            )}
             <button type="button" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-accent hover:bg-surface" onClick={() => setLinking((v) => !v)} aria-expanded={linking}>
               <Icon name="plus" size={16} /> {t("Vincular um grupo meu")}
             </button>

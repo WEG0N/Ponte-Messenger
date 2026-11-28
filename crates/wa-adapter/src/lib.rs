@@ -221,6 +221,12 @@ pub trait WaEngine: Send + Sync + 'static {
         name: &str,
         description: Option<&str>,
     ) -> Result<GroupInfo, EngineError>;
+    /// Criar um grupo já dentro da comunidade (G03), só com esta conta. Devolve o retrato do grupo novo.
+    async fn create_community_group(
+        &self,
+        community: &str,
+        name: &str,
+    ) -> Result<GroupInfo, EngineError>;
     /// Vincular um grupo meu à comunidade (G03).
     async fn link_community_group(&self, community: &str, group: &str) -> Result<(), EngineError>;
     /// Desvincular um grupo da comunidade (G03).

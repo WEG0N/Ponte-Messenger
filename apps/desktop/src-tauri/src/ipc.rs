@@ -1353,6 +1353,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::calls::list_calls,
             crate::communities::list_communities,
             crate::communities::community_detail,
+            crate::communities::create_community_group,
             crate::communities::join_community_group,
             crate::communities::create_community,
             crate::communities::link_community_group,

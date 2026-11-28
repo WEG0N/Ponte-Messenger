@@ -1607,6 +1607,14 @@ impl WaEngine for SimulatedEngine {
         Ok(info)
     }
 
+    async fn create_community_group(
+        &self,
+        _community: &str,
+        name: &str,
+    ) -> Result<GroupInfo, EngineError> {
+        Ok(self.create_group(name, &[]).await?.0)
+    }
+
     async fn link_community_group(&self, _community: &str, group: &str) -> Result<(), EngineError> {
         self.connected()?;
         let g = self.group_info(group).await?;
