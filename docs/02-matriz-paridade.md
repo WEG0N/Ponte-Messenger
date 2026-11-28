@@ -244,7 +244,7 @@ Interface existente não conta como concluído.
 | M03 | Bandeja do sistema | Ícone com contador, menu, fechar para bandeja | ✅ | 🧩 | **Destruir o WebView ao ir para a bandeja** (economia de RAM) | perf | RAM na bandeja < 60 MB | 🟨 bandeja com contagem na dica, menu, fechar para a bandeja com o WebView destruído: 11 MB (Fase 7) |
 | M04 | Atalhos globais | Ex.: mostrar/ocultar app | 🔎 | 🧩 | Plugin global-shortcut, configurável | L08 | — | ⬜ |
 | M05 | Arrastar e soltar | Do Explorer para a conversa; da conversa para o Explorer | ✅ | 🧩 | — | C27 | — | ⬜ |
-| M06 | Compartilhar do Windows | Destino do "Compartilhar" do Windows | 🔎 | 🧩 | Exige pacote MSIX (share target) | M10 | Confirmar | ⬜ |
+| M06 | Compartilhar do Windows | Destino do "Compartilhar" do Windows | 🔎 | 🧩 | Exige pacote MSIX (share target) | M10 | Confirmar | 🟨 "Enviar para" do Windows (atalho do usuário, opção nas configurações); arquivos vão para a prévia da conversa escolhida. Painel Compartilhar exigiria MSIX (Fase 14b) |
 | M07 | Instância única | Segundo clique foca a janela existente | ✅ | 🧩 | single-instance | — | — | 🟨 instância única: segundo clique foca a janela (Fase 2) |
 | M08 | Não perturbe | Respeitar o modo Foco do Windows | ✅ | 🧩 | — | M01 | — | 🟨 silenciar avisos por um tempo nas configurações; o modo Foco do Windows segura os avisos sozinho (Fase 14b) |
 | M09 | Atualização automática | Assinada, em segundo plano | ✅ (Store) | 🧩 | Updater assinado + canal estável/beta | Fase 14 | Assinatura inválida → recusa | ⬜ |

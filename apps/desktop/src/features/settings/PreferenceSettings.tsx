@@ -1,6 +1,7 @@
 // Preferências deste computador: notificações por tipo, prévia e som (L02); Enter envia e corretor (L04); tamanho
 // da interface (L03); iniciar com o Windows (L10). Valem na hora.
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { commands } from "../../lib/ipc/bindings";
 import type { Preferences_Serialize as Preferences } from "../../lib/ipc/bindings";
 import { usePreferences, ZOOM_OPTIONS } from "../../lib/prefs";
 import { ShortcutsDialog } from "../shortcuts/ShortcutsDialog";
@@ -149,11 +150,48 @@ export function ZoomSetting() {
   );
 }
 
+/** "Enviar para" do Windows (M06): o atalho do Ponte na pasta do usuário. */
+function SendToSetting() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void commands
+      .sendToEnabled()
+      .then(setOn)
+      .catch(() => setOn(false));
+  }, []);
+  return (
+    <>
+      <label className="flex items-center justify-between gap-3">
+        <span>
+          <span className="block">{t("Mostrar no \"Enviar para\" do Windows")}</span>
+          <span className="text-xs text-muted">{t("Clique com o botão direito num arquivo → Enviar para → Ponte Messenger.")}</span>
+        </span>
+        <input
+          type="checkbox"
+          checked={on ?? false}
+          disabled={on == null}
+          onChange={(e) => {
+            const v = e.target.checked;
+            setError(null);
+            void commands
+              .setSendTo(v)
+              .then(() => setOn(v))
+              .catch((err: unknown) => setError(errorText(err)));
+          }}
+        />
+      </label>
+      {error && <p className="m-0 text-xs text-danger">{error}</p>}
+    </>
+  );
+}
+
 export function StartupSettings() {
   const [p, save, error] = useSaver();
   return (
     <div className={card}>
       <Toggle label={t("Abrir com o Windows")} k="start_with_windows" p={p} save={save} />
+      <SendToSetting />
       <Toggle label={t("Procurar atualizações sozinho")} hint={t("Uma vez por dia; nada é instalado sem você pedir.")} k="auto_update" p={p} save={save} />
       <Toggle label={t("Abrir só na bandeja")} hint={t("Ao abrir com o Windows, a janela fica fechada até clicar no ícone.")} k="start_minimized" p={p} save={save} disabled={!p.start_with_windows} />
       {error && <p className="m-0 text-xs text-danger">{error}</p>}

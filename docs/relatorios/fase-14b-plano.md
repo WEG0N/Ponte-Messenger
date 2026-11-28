@@ -104,7 +104,9 @@
 - [x] **M08 Não perturbe:** nas configurações de avisos, silenciar mensagens e chamadas por 1 h, 8 h, até
   amanhã ou até desligar (a janela da chamada aparece mesmo assim). O modo Foco do Windows já segura os avisos
   do sistema sozinho.
-- [ ] **M06 Compartilhar do Windows:** destino de compartilhamento ou "Enviar para".
+- [x] **M06 Compartilhar do Windows:** "Enviar para" (opção nas configurações cria o atalho do usuário): os arquivos
+  abrem a escolha da conversa e caem na prévia de envio, também com o app já aberto. O painel "Compartilhar"
+  do Windows exigiria empacotar o app como MSIX; fica de fora.
 - [ ] **M04 Atalhos globais**, com o app em segundo plano.
 - [ ] **Pendências de avisos e configurações:**
   - foto do remetente no aviso;

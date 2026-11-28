@@ -12,6 +12,7 @@ import { ContactPickerDialog } from "./ContactPickerDialog";
 import { StickerMaker } from "./StickerMaker";
 import { CameraDialog } from "./CameraDialog";
 import { EventDialog } from "./EventBlock";
+import { takeSharedFor } from "./ShareDialog";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -173,6 +174,12 @@ export function Composer({
     }
   }
   const [preparing, setPreparing] = useState(false);
+  // Arquivos vindos do "Enviar para" do Windows (M06) para esta conversa: direto para a prévia de envio.
+  useEffect(() => {
+    const p = takeSharedFor(chat);
+    if (p.length > 0) void attach(p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat]);
 
   async function attach(paths: string[]) {
     if (paths.length === 0) return;

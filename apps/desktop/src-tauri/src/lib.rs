@@ -26,6 +26,7 @@ mod prefs;
 mod privacy;
 mod profile;
 mod session;
+mod share;
 mod status;
 mod stickers;
 mod storage;
@@ -74,6 +75,8 @@ pub struct Core {
     pub notify_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<notify::ToastAction>>>,
     /// Conversa a abrir quando a janela terminar de carregar (clique num aviso com a janela fechada).
     pub pending_open: Mutex<Option<String>>,
+    /// Arquivos vindos do "Enviar para" do Windows (M06), esperando a escolha da conversa.
+    pub pending_share: Mutex<Vec<String>>,
     /// Mensagem de voz sendo gravada (uma por vez).
     pub voice: Mutex<Option<voice::VoiceRecorder>>,
     pub smoke_out: Option<PathBuf>,
@@ -113,6 +116,7 @@ fn boot_core(app: &AppHandle) -> Core {
         unread_toasts: Mutex::new(std::collections::HashMap::new()),
         notify_tx: Mutex::new(None),
         pending_open: Mutex::new(None),
+        pending_share: Mutex::new(Vec::new()),
         smoke_out: std::env::var_os("PONTE_SMOKE_OUT").map(PathBuf::from),
         _telemetry: Mutex::new(Some(telemetry)),
     }
@@ -687,8 +691,10 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            open_window(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            open_window(app);
+            // "Enviar para" com o app já aberto (M06).
+            share::receive(app, share::shared_files(&args));
         }))
         .invoke_handler(specta.invoke_handler())
         .on_window_event(|window, event| {
@@ -770,9 +776,12 @@ pub fn run() {
                     tracing::error!(erro = %err, "motor não iniciou");
                 }
             });
-            if !std::env::args().any(|a| a == "--minimized") {
+            let args: Vec<String> = std::env::args().collect();
+            let shared = share::shared_files(&args);
+            if !args.iter().any(|a| a == "--minimized") || !shared.is_empty() {
                 open_window(app.handle());
             }
+            share::receive(app.handle(), shared);
             tracing::info!(ms = uptime_ms(), "marco: janela criada");
             Ok(())
         })

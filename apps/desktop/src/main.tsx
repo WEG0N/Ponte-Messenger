@@ -17,6 +17,7 @@ import { isMuted } from "./lib/format";
 import { Pairing } from "./features/pairing/Pairing";
 import { ChatList } from "./features/chats/ChatList";
 import { Conversation, type PrivateReply } from "./features/chats/Conversation";
+import { ShareDialog } from "./features/chats/ShareDialog";
 import type { StatusTarget } from "./features/status/StatusList";
 import { CallOverlay } from "./features/calls/CallOverlay";
 import { AppearancePicker } from "./features/settings/AppearancePicker";
@@ -233,6 +234,20 @@ function Workspace({
   const [pane, setPane] = useState<Pane>("chats");
   const [statusTarget, setStatusTarget] = useState<StatusTarget | null>(null);
   const [community, setCommunity] = useState<string | null>(null);
+  // "Enviar para" do Windows (M06): arquivos esperando a escolha da conversa.
+  const [shared, setShared] = useState<string[] | null>(null);
+  useEffect(() => {
+    const take = () =>
+      void commands
+        .takeSharedFiles()
+        .then((p) => p.length > 0 && setShared(p))
+        .catch(() => {});
+    take();
+    const un = events.sharedFilesEvent.listen(() => take());
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
 
   // Clique num aviso do Windows: abre a conversa (também quando a janela acabou de abrir por causa dele).
   useEffect(() => {
@@ -411,6 +426,16 @@ function Workspace({
       </section>
       </div>
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
+      {shared && (
+        <ShareDialog
+          paths={shared}
+          onClose={() => setShared(null)}
+          onPick={(jid) => {
+            setShared(null);
+            void openByJid(jid);
+          }}
+        />
+      )}
     </div>
   );
 }

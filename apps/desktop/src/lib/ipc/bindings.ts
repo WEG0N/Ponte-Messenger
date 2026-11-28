@@ -64,6 +64,12 @@ export const commands = {
 	setActiveChat: (jid: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_active_chat", { jid }, options),
 	/**  Conversa pedida por um aviso antes de a janela abrir (a interface abre ao iniciar). */
 	takePendingOpen: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_pending_open", undefined, options),
+	/**  Arquivos esperando a escolha da conversa (e esquece). */
+	takeSharedFiles: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("take_shared_files", undefined, options),
+	/**  O Ponte aparece no "Enviar para". */
+	sendToEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("send_to_enabled", undefined, options),
+	/**  Põe ou tira o Ponte do "Enviar para" (só para este usuário). */
+	setSendTo: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_send_to", { on }, options),
 	/**  Imagem colada (C27): prepara como um arquivo escolhido. */
 	prepareMediaBytes: (name: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media_bytes", { name, bytes }, options),
 	/**  Áudio capturado (PCM 16 bits, 48 kHz, mono), em pedaços de ~100 ms. */
@@ -367,6 +373,7 @@ export const events = {
 	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
 	preferencesEvent: makeEvent<PreferencesEvent_Serialize, PreferencesEvent_Deserialize>("preferences-event"),
 	sessionWipedEvent: makeEvent<SessionWipedEvent, SessionWipedEvent>("session-wiped-event"),
+	sharedFilesEvent: makeEvent<SharedFilesEvent, SharedFilesEvent>("shared-files-event"),
 	transcriptionStateEvent: makeEvent<TranscriptionStateEvent_Serialize, TranscriptionStateEvent_Deserialize>("transcription-state-event"),
 	updateAvailableEvent: makeEvent<UpdateAvailableEvent_Serialize, UpdateAvailableEvent_Deserialize>("update-available-event"),
 	updateProgressEvent: makeEvent<UpdateProgressEvent_Serialize, UpdateProgressEvent_Deserialize>("update-progress-event"),
@@ -1854,6 +1861,9 @@ export type SearchHit = {
 
 /**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */
 export type SessionWipedEvent = null;
+
+/**  Arquivos chegaram pelo "Enviar para": a interface pega com `take_shared_files`. */
+export type SharedFilesEvent = null;
 
 /**  Um status como a interface mostra: a mensagem (texto ou mídia) e o que é só de status. */
 export type StatusItem = StatusItem_Serialize | StatusItem_Deserialize;
