@@ -1280,6 +1280,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::groups::group_requests,
             crate::status::status_overview,
             crate::status::status_privacy,
+            crate::status::set_status_privacy,
             crate::status::view_status,
             crate::status::reply_status,
             crate::status::react_status,

@@ -483,6 +483,8 @@ pub struct SimulatedEngine {
     follows: Arc<Mutex<Vec<String>>>,
     /// Comunidades criadas aqui (JID, nome).
     communities: Arc<Mutex<Vec<(String, String)>>>,
+    /// Privacidade do status escolhida (I06).
+    audience: Arc<Mutex<ponte_core_domain::status::StatusAudience>>,
     calls: SimCalls,
     /// Privacidade e bloqueados do simulado (começam com os padrões do app oficial).
     privacy: Mutex<
@@ -516,6 +518,9 @@ impl SimulatedEngine {
                 "120363777000000002@newsletter".into(),
             ])),
             communities: Arc::default(),
+            audience: Arc::new(Mutex::new(
+                ponte_core_domain::status::StatusAudience::Contacts,
+            )),
             calls: Arc::default(),
             privacy: Mutex::new({
                 use ponte_wa_adapter::{PrivacyChoice as C, PrivacyKey as K};
@@ -1290,7 +1295,26 @@ impl WaEngine for SimulatedEngine {
     async fn status_audience(
         &self,
     ) -> Result<Option<ponte_core_domain::status::StatusAudience>, EngineError> {
-        Ok(Some(ponte_core_domain::status::StatusAudience::Contacts))
+        Ok(Some(
+            self.audience
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone(),
+        ))
+    }
+
+    async fn set_status_audience(
+        &self,
+        audience: &ponte_core_domain::status::StatusAudience,
+    ) -> Result<(), EngineError> {
+        self.connected()?;
+        if *audience == ponte_core_domain::status::StatusAudience::Unsupported {
+            return Err(EngineError::Rejected(
+                "opção de privacidade inválida".into(),
+            ));
+        }
+        *self.audience.lock().unwrap_or_else(|p| p.into_inner()) = audience.clone();
+        Ok(())
     }
 
     /// Simulado: grava o status como meu e, pouco depois, metade dos destinatários "vê".

@@ -1119,7 +1119,7 @@ impl WaEngine for WhatsAppRustEngine {
         let client = self.online().await?;
         // Status com a confirmação de leitura desligada (K04): quem postou não fica sabendo que eu vi, como no
         // app oficial (a biblioteca só faz isso nas conversas individuais).
-        if jid.is_status_broadcast()
+        if chat == "status@broadcast"
             && client
                 .persistence_manager()
                 .get_device_snapshot()
@@ -1444,18 +1444,70 @@ impl WaEngine for WhatsAppRustEngine {
         let Some(a) = client.status().audience() else {
             return Ok(None);
         };
-        let jids = || {
-            a.user_jid
-                .iter()
-                .map(|j| convert::strip_device(j))
-                .collect()
-        };
+        // O celular guarda as pessoas pelo LID; o núcleo e a interface usam o número quando conhecido.
+        let mut jids = Vec::new();
+        for j in &a.user_jid {
+            let j = convert::strip_device(j);
+            match j.parse::<Jid>() {
+                Ok(jid) => jids.push(pn_of(&client, &jid).await),
+                Err(_) => jids.push(j),
+            }
+        }
         Ok(Some(match a.mode.and_then(|m| m.as_known()) {
             Some(M::CONTACTS) => A::Contacts,
-            Some(M::DENY_LIST) => A::Except(jids()),
-            Some(M::ALLOW_LIST) => A::Only(jids()),
+            Some(M::DENY_LIST) => A::Except(jids),
+            Some(M::ALLOW_LIST) => A::Only(jids),
             _ => A::Unsupported,
         }))
+    }
+
+    async fn set_status_audience(
+        &self,
+        audience: &ponte_core_domain::status::StatusAudience,
+    ) -> Result<(), EngineError> {
+        use ponte_core_domain::status::StatusAudience as A;
+        use wa::sync_action_value::status_privacy_action::StatusDistributionMode as M;
+        use waproto::whatsapp as wa;
+        let (mode, jids) = match audience {
+            A::Contacts => (M::CONTACTS, &[][..]),
+            A::Except(j) => (M::DENY_LIST, j.as_slice()),
+            A::Only(j) => (M::ALLOW_LIST, j.as_slice()),
+            A::Unsupported => {
+                return Err(EngineError::Rejected(
+                    "opção de privacidade inválida".into(),
+                ));
+            }
+        };
+        let client = self.online().await?;
+        // Como o celular: as pessoas vão pelo LID quando ele é conhecido.
+        let mut users = Vec::new();
+        for j in jids {
+            let Ok(jid) = j.parse::<Jid>() else {
+                return Err(EngineError::InvalidChat);
+            };
+            match client.get_lid_pn_entry(&jid).await {
+                Ok(Some(e)) => users.push(format!("{}@lid", e.lid)),
+                _ => users.push(j.clone()),
+            }
+        }
+        let mut act = wa::sync_action_value::StatusPrivacyAction::default();
+        act.mode = Some(mode.into());
+        act.user_jid = users;
+        let mut value = wa::SyncActionValue::default();
+        value.status_privacy = buffa::MessageField::some(act.clone());
+        value.timestamp = Some(now_ms());
+        client
+            .send_app_state_action(&wacore::appstate::schemas::STATUS_PRIVACY, &[], &value)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        // O servidor não devolve a própria mudança: grava aqui, para o próximo status já sair para o público novo.
+        client
+            .persistence_manager()
+            .process_command(wacore::store::commands::DeviceCommand::SetStatusPrivacy(
+                act,
+            ))
+            .await;
+        Ok(())
     }
 
     async fn post_status(

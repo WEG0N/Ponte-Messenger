@@ -1,7 +1,8 @@
 // Aba Status (I01): meu status, recentes, vistos e silenciados (últimas 24 horas). O anel em volta da foto fica
 // destacado enquanto houver status não visto.
 import { useEffect, useState } from "react";
-import { commands, events, type ChannelView, type StatusOverview, type StatusPerson } from "../../lib/ipc/bindings";
+import { commands, events, type ChannelView, type StatusOverview, type StatusPerson, type StatusPrivacyView } from "../../lib/ipc/bindings";
+import { StatusPrivacyDialog } from "./StatusPrivacyDialog";
 import { FollowChannelDialog } from "../channels/FollowChannelDialog";
 import { formatChatTime } from "../../lib/format";
 import { splitPeople } from "../../lib/statusLook";
@@ -23,7 +24,8 @@ function Ring({ id, name, unseen, size = 46, mine = false }: { id: string; name:
 
 export function StatusList({ selected, onOpen }: { selected: StatusTarget | null; onOpen: (t: StatusTarget) => void }) {
   const [data, setData] = useState<StatusOverview | null>(null);
-  const [privacy, setPrivacy] = useState<string | null>(null);
+  const [privacy, setPrivacy] = useState<StatusPrivacyView | null>(null);
+  const [editingPrivacy, setEditingPrivacy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMuted, setShowMuted] = useState(false);
   const [channels, setChannels] = useState<ChannelView[]>([]);
@@ -50,7 +52,7 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
         .then((o) => setData(o as StatusOverview))
         .catch((e: unknown) => setError(errorText(e)));
     load();
-    void commands.statusPrivacy().then((p) => setPrivacy(p ?? null)).catch(() => {});
+    void commands.statusPrivacy().then((p) => setPrivacy((p as StatusPrivacyView | null) ?? null)).catch(() => {});
     const un = events.chatsChangedEvent.listen(() => load());
     return () => {
       void un.then((f) => f());
@@ -159,10 +161,25 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
       )}
       <p className="m-0 flex items-start gap-2 border-t border-border px-4 py-3 text-xs text-muted">
         <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
-        <span>
-          {t("Quem vê seus status:")} {privacy ?? t("ainda não sincronizado")}{t(". Para mudar, use o celular (Status → Privacidade).")}
+        <span className="flex-1">
+          {t("Quem vê seus status:")} {privacy?.label ?? t("ainda não sincronizado")}
         </span>
+        {privacy && (
+          <button type="button" className="shrink-0 rounded px-1 text-accent hover:underline" onClick={() => setEditingPrivacy(true)}>
+            {t("Mudar")}
+          </button>
+        )}
       </p>
+      {editingPrivacy && (
+        <StatusPrivacyDialog
+          current={privacy}
+          onClose={() => setEditingPrivacy(false)}
+          onSaved={(p) => {
+            setPrivacy(p);
+            setEditingPrivacy(false);
+          }}
+        />
+      )}
     </div>
   );
 }

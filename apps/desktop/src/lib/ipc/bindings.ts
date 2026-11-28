@@ -122,7 +122,9 @@ export const commands = {
 	/**  Status das últimas 24 horas (I01). */
 	statusOverview: (options?: InvokeOptions) => __TAURI_INVOKE<StatusOverview_Serialize>("status_overview", undefined, options),
 	/**  Quem vê meus status, como o celular sincronizou (I06). `None`: ainda não veio do celular. */
-	statusPrivacy: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("status_privacy", undefined, options),
+	statusPrivacy: (options?: InvokeOptions) => __TAURI_INVOKE<StatusPrivacyView | null>("status_privacy", undefined, options),
+	/**  Muda quem vê meus status (I06): "contacts", "except" (todos os contatos menos `jids`) ou "only" (só `jids`). */
+	setStatusPrivacy: (mode: string, jids: string[], options?: InvokeOptions) => __TAURI_INVOKE<StatusPrivacyView>("set_status_privacy", { mode, jids }, options),
 	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
 	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
 	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */
@@ -1787,6 +1789,14 @@ export type StatusPerson_Serialize = {
 	all_viewed: boolean,
 	muted: boolean,
 	last_ms: number | null,
+};
+
+/**  Privacidade do status para a interface (I06): o texto, o modo e as pessoas da lista. */
+export type StatusPrivacyView = {
+	label: string,
+	/**  "contacts", "except", "only" ou "other" (modo do celular que o Ponte não muda). */
+	mode: string,
+	jids: string[],
 };
 
 /**  Quem viu um status meu (I07). */

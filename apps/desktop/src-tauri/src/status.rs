@@ -4,7 +4,7 @@
 //! (`ponte_core_domain::status::recipients`); sem a privacidade conhecida, nada é publicado.
 
 use ponte_core_domain::chat::{MessageKind, MessageRecord, Quote, SyncFact};
-use ponte_core_domain::status::{STATUS_TEXT_MAX, recipients};
+use ponte_core_domain::status::{STATUS_TEXT_MAX, StatusAudience, recipients};
 use ponte_sync::{STATUS_CHAT, StatusOverview};
 use ponte_wa_adapter::{EngineError, ReadMark, StatusPost, now_ms};
 use serde::{Deserialize, Serialize};
@@ -22,16 +22,74 @@ pub(crate) async fn status_overview(core: State<'_, Core>) -> Result<StatusOverv
     with_db(&core, |c| ponte_sync::status_overview(c, now_ms())).await
 }
 
+/// Privacidade do status para a interface (I06): o texto, o modo e as pessoas da lista.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct StatusPrivacyView {
+    pub label: String,
+    /// "contacts", "except", "only" ou "other" (modo do celular que o Ponte não muda).
+    pub mode: String,
+    pub jids: Vec<String>,
+}
+
+impl From<&StatusAudience> for StatusPrivacyView {
+    fn from(a: &StatusAudience) -> Self {
+        let (mode, jids) = match a {
+            StatusAudience::Contacts => ("contacts", vec![]),
+            StatusAudience::Except(j) => ("except", j.clone()),
+            StatusAudience::Only(j) => ("only", j.clone()),
+            StatusAudience::Unsupported => ("other", vec![]),
+        };
+        Self {
+            label: a.label(),
+            mode: mode.into(),
+            jids,
+        }
+    }
+}
+
 /// Quem vê meus status, como o celular sincronizou (I06). `None`: ainda não veio do celular.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn status_privacy(core: State<'_, Core>) -> Result<Option<String>, String> {
+pub(crate) async fn status_privacy(
+    core: State<'_, Core>,
+) -> Result<Option<StatusPrivacyView>, String> {
     Ok(engine(&core)
         .await?
         .status_audience()
         .await
         .map_err(|e| e.to_string())?
-        .map(|a| a.label()))
+        .as_ref()
+        .map(StatusPrivacyView::from))
+}
+
+/// Muda quem vê meus status (I06): "contacts", "except" (todos os contatos menos `jids`) ou "only" (só `jids`).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_status_privacy(
+    core: State<'_, Core>,
+    mode: String,
+    jids: Vec<String>,
+) -> Result<StatusPrivacyView, String> {
+    if jids.len() > 5_000
+        || jids
+            .iter()
+            .any(|j| !j.ends_with("@s.whatsapp.net") || ponte_core_domain::Jid::parse(j).is_err())
+    {
+        return Err("contato inválido".into());
+    }
+    let audience = match mode.as_str() {
+        "contacts" => StatusAudience::Contacts,
+        "except" => StatusAudience::Except(jids),
+        "only" if !jids.is_empty() => StatusAudience::Only(jids),
+        "only" => return Err("escolha pelo menos um contato".into()),
+        _ => return Err("opção de privacidade inválida".into()),
+    };
+    engine(&core)
+        .await?
+        .set_status_audience(&audience)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(StatusPrivacyView::from(&audience))
 }
 
 /// Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou.

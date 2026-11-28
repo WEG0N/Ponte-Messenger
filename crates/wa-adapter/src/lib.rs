@@ -164,6 +164,11 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn status_audience(
         &self,
     ) -> Result<Option<ponte_core_domain::status::StatusAudience>, EngineError>;
+    /// Muda a privacidade do status (I06), sincronizada com o celular.
+    async fn set_status_audience(
+        &self,
+        audience: &ponte_core_domain::status::StatusAudience,
+    ) -> Result<(), EngineError>;
     /// Publica um status (I05) com o id dado, para os destinatários dados (calculados pelo núcleo).
     async fn post_status(
         &self,

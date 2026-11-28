@@ -6,10 +6,32 @@ import { errorText, plural, t } from "../../lib/i18n";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 
-export function ContactPickerDialog({ chat, onClose, onSent }: { chat: string; onClose: () => void; onSent: () => void }) {
+/**
+ * Escolher contatos. Sem `onSubmit`, envia os escolhidos como cartões de contato em `chat` (C24); com `onSubmit`,
+ * devolve a escolha (por exemplo, a lista da privacidade do status).
+ */
+export function ContactPickerDialog({
+  chat = "",
+  onClose,
+  onSent,
+  title,
+  action,
+  initial = [],
+  allowEmpty = false,
+  onSubmit,
+}: {
+  chat?: string;
+  onClose: () => void;
+  onSent?: () => void;
+  title?: string;
+  action?: string;
+  initial?: string[];
+  allowEmpty?: boolean;
+  onSubmit?: (jids: string[]) => Promise<unknown>;
+}) {
   const [query, setQuery] = useState("");
   const [list, setList] = useState<ContactView[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,18 +51,17 @@ export function ContactPickerDialog({ chat, onClose, onSent }: { chat: string; o
   function send() {
     setBusy(true);
     setError(null);
-    void commands
-      .sendContacts(chat, picked)
-      .then(onSent)
+    void (onSubmit ? onSubmit(picked) : commands.sendContacts(chat, picked))
+      .then(() => onSent?.())
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false));
   }
 
   return (
-    <div role="dialog" aria-label={t("Enviar contato")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+    <div role="dialog" aria-label={title ?? t("Enviar contato")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
       <div className="flex max-h-[80vh] w-full max-w-md flex-col gap-3 rounded-2xl bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="m-0 text-lg font-semibold">{t("Enviar contato")}</h2>
+          <h2 className="m-0 text-lg font-semibold">{title ?? t("Enviar contato")}</h2>
           <button type="button" aria-label={t("Fechar")} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-2" onClick={onClose} disabled={busy}>
             <Icon name="close" size={18} />
           </button>
@@ -83,10 +104,10 @@ export function ContactPickerDialog({ chat, onClose, onSent }: { chat: string; o
           <button
             type="button"
             className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
-            disabled={busy || picked.length === 0}
+            disabled={busy || (!allowEmpty && picked.length === 0)}
             onClick={send}
           >
-            <Icon name="send" size={16} /> {t("Enviar")}
+            {!onSubmit && <Icon name="send" size={16} />} {action ?? t("Enviar")}
           </button>
         </div>
       </div>
