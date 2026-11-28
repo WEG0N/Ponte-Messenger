@@ -106,6 +106,8 @@ pub trait WaEngine: Send + Sync + 'static {
         scratch: &std::path::Path,
     ) -> Result<MediaRef, EngineError>;
     /// Envia a mensagem de mídia já no servidor, com o id dado (fila de saída, como o texto).
+    /// Conversas favoritas (B09): manda a lista inteira, na ordem, para o celular.
+    async fn set_favorites(&self, chats: &[String]) -> Result<(), EngineError>;
     /// Abre um álbum (D02): manda a mensagem "pai" `id`, com quantas fotos e vídeos virão. As mídias seguem com
     /// o vínculo (`SyncSink::album_of`).
     async fn send_album(

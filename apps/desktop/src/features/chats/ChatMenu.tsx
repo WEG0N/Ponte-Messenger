@@ -105,6 +105,21 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "pin", pinned: !chat.pinned })}>
             {chat.pinned ? t("Desafixar conversa") : t("Fixar conversa")}
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={item}
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void commands
+                .setFavorite(chat.jid, !chat.favorite)
+                .catch((e: unknown) => onError(errorText(e)))
+                .finally(onClose);
+            }}
+          >
+            {chat.favorite ? t("Remover das favoritas") : t("Adicionar às favoritas")}
+          </button>
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "archive", archived: !chat.archived })}>
             {chat.archived ? t("Desarquivar") : t("Arquivar")}
           </button>

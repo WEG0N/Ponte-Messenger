@@ -18,6 +18,7 @@ const FILTERS: { id: ChatFilter; label: string }[] = [
   { id: "all", label: t("Tudo") },
   { id: "unread", label: t("Não lidas") },
   { id: "groups", label: t("Grupos") },
+  { id: "favorites", label: t("Favoritas") },
 ];
 
 function preview(c: ChatSummary): string {

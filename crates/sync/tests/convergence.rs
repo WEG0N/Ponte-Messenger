@@ -199,6 +199,9 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
         // GIF (D04): a marca pode chegar antes ou depois do vídeo.
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::Gif { chat, id: format!("M{id}") }),
+        // Favoritas (B09): a lista inteira; a mais recente vence.
+        1 => (prop::sample::subsequence(&CHATS[..2], 0..=2), at())
+            .prop_map(|(cs, at_ms)| SyncFact::Favorites { chats: cs.into_iter().map(str::to_owned).collect(), at_ms }),
         // Álbum (D02): o vínculo pode chegar antes da foto; repetido com outro álbum, o menor vence.
         1 => (chat(), 0u8..6, prop::sample::select(vec!["A1", "A2"]))
             .prop_map(|(chat, id, a)| SyncFact::AlbumItem { chat, id: format!("M{id}"), album: a.into() }),
@@ -241,6 +244,7 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
         ChatFilter::Unread,
         ChatFilter::Groups,
         ChatFilter::Archived,
+        ChatFilter::Favorites,
     ] {
         out += &format!(
             "{filter:?}: {:?}\n",

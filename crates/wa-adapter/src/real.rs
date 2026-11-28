@@ -978,6 +978,27 @@ impl WaEngine for WhatsAppRustEngine {
         }
     }
 
+    async fn set_favorites(&self, chats: &[String]) -> Result<(), EngineError> {
+        use waproto::whatsapp as wa;
+        let client = self.online().await?;
+        let mut act = wa::sync_action_value::FavoritesAction::default();
+        act.favorites = chats
+            .iter()
+            .map(|c| {
+                let mut f = wa::sync_action_value::favorites_action::Favorite::default();
+                f.id = Some(c.clone());
+                f
+            })
+            .collect();
+        let mut value = wa::SyncActionValue::default();
+        value.favorites_action = buffa::MessageField::some(act);
+        value.timestamp = Some(now_ms());
+        client
+            .send_app_state_action(&wacore::appstate::schemas::FAVORITES, &[], &value)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
     async fn send_album(
         &self,
         chat: &str,

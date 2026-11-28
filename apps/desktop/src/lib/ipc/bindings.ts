@@ -132,6 +132,8 @@ export const commands = {
 	 *  (`MediaExtras::album`). Precisa de conexão; sem ela, a interface manda as mídias soltas.
 	 */
 	startAlbum: (jid: string, images: number, videos: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_album", { jid, images, videos }, options),
+	/**  Favoritas (B09): põe ou tira a conversa da lista, sincronizada com o celular (precisa de conexão). */
+	setFavorite: (jid: string, favorite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { jid, favorite }, options),
 	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
 	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
 	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */
@@ -738,7 +740,9 @@ export type ChatAction_Serialize = { kind: "pin"; pinned: boolean } | { kind: "a
 /**  `until_ms = None`: silenciar para sempre; `Some(0)`: reativar o som. */
 { kind: "mute"; until_ms: number | null } | { kind: "mark_read"; read: boolean } | { kind: "delete" } | { kind: "clear" };
 
-export type ChatFilter = "all" | "unread" | "groups" | "archived";
+export type ChatFilter = "all" | "unread" | "groups" | "archived" | 
+/**  Favoritas (B09). */
+"favorites";
 
 /**  Tipo de conversa, derivado do servidor do identificador. */
 export type ChatKind = "direct" | "group" | "newsletter" | "broadcast" | "other";
@@ -777,6 +781,8 @@ export type ChatSummary_Deserialize = {
 	muted_until_ms: number | null,
 	/**  Nome da comunidade de que o grupo faz parte (G01), quando conhecido. */
 	community?: string | null,
+	/**  Está nas favoritas (B09). */
+	favorite: boolean,
 };
 
 export type ChatSummary_Serialize = {
@@ -793,6 +799,8 @@ export type ChatSummary_Serialize = {
 	muted_until_ms: number | null,
 	/**  Nome da comunidade de que o grupo faz parte (G01), quando conhecido. */
 	community: string | null,
+	/**  Está nas favoritas (B09). */
+	favorite: boolean,
 };
 
 /**  Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo). */

@@ -85,7 +85,9 @@
   vai para a prévia de envio. Falta conferir no celular que o vídeo toca (Fase 15).
 - [x] **D11 Criador de figurinhas:** a partir de uma imagem, com recorte (arrastar e aproximar) e texto, gerando
   WebP 512×512 de até 100 KB ("Criar figurinha" na aba de figurinhas).
-- [ ] **B09 Favoritos e B08 Listas personalizadas.**
+- [x] **B09 Favoritos:** filtro "Favoritas" e "Adicionar às favoritas" no menu da conversa, sincronizado com o
+  celular (a lista inteira; a mais recente vence).
+- [ ] **B08 Listas personalizadas.**
 - [ ] **B10 Conversas trancadas:** pasta protegida pelo bloqueio do app.
 - [ ] **C18 Eventos:** exibir e responder; criar em grupos.
 - [ ] **E06 Adicionar e editar contato pelo desktop.**

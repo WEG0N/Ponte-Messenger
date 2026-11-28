@@ -1434,6 +1434,16 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
         action.unwrap_or(*ts).as_millis()
     }
     let f = match ev {
+        Event::FavoritesUpdate(u) => SyncFact::Favorites {
+            chats: u
+                .action
+                .favorites
+                .iter()
+                .filter_map(|f| f.id.as_deref())
+                .map(strip_device)
+                .collect(),
+            at_ms: u.timestamp.as_millis(),
+        },
         Event::PinUpdate(u) => SyncFact::Pinned {
             chat: strip_device(&u.jid.to_string()),
             pinned: u.action.pinned.unwrap_or(false),

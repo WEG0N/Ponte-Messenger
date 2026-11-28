@@ -176,6 +176,11 @@ fn merge(c: &mut SqliteConnection, lid: &str, pn: &str) -> R<()> {
             .bind::<Text, _>(lid)
             .execute(c)?;
     }
+    // Favoritas (B09): o LID na lista vira o número.
+    diesel::sql_query("UPDATE favorites SET list = REPLACE(list, ?1, ?2)")
+        .bind::<Text, _>(format!("\"{lid}\""))
+        .bind::<Text, _>(format!("\"{pn}\""))
+        .execute(c)?;
     // A pessoa em outras conversas (autor nos grupos, citações, votos, participantes, chamadas).
     for sql in [
         "UPDATE messages SET sender = ?1 WHERE sender = ?2",

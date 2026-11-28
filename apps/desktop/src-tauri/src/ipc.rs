@@ -828,6 +828,37 @@ pub struct MediaExtras {
     pub album: Option<String>,
 }
 
+/// Favoritas (B09): põe ou tira a conversa da lista, sincronizada com o celular (precisa de conexão).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_favorite(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    favorite: bool,
+) -> Result<(), String> {
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    let mut list = with_db(&core, ponte_sync::favorites).await?;
+    list.retain(|j| *j != jid);
+    if favorite {
+        list.push(jid);
+    }
+    engine(&core)
+        .await?
+        .set_favorites(&list)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::Favorites {
+        chats: list,
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
 /// Abre um álbum (D02) para mandar várias fotos e vídeos juntos: devolve o id que vai em cada mídia
 /// (`MediaExtras::album`). Precisa de conexão; sem ela, a interface manda as mídias soltas.
 #[tauri::command]
@@ -1335,6 +1366,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::status::set_status_privacy,
             crate::status::post_voice_status,
             start_album,
+            set_favorite,
             crate::status::view_status,
             crate::status::reply_status,
             crate::status::react_status,

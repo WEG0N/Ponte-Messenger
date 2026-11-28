@@ -999,6 +999,10 @@ impl WaEngine for SimulatedEngine {
     }
 
     /// Simulado: segue o mesmo caminho do texto (ACK e recibos simulados).
+    async fn set_favorites(&self, _chats: &[String]) -> Result<(), EngineError> {
+        self.connected()
+    }
+
     async fn send_album(
         &self,
         _chat: &str,

@@ -51,7 +51,7 @@ Interface existente não conta como concluído.
 | B06 | Apagar / limpar conversa | Apagar conversa ou só mensagens (manter favoritas opcional) | ✅ | ✅ `DeleteChatUpdate`, `ClearChatUpdate` | Limpeza de mídia associada | D16 | Sincroniza; mídia removida do disco | 🟨 implementado (Fase 4); limpeza de mídia na Fase 6; validação real na Fase 15 |
 | B07 | Filtros | Tudo · Não lidas · Favoritos · Grupos | ✅ | 🧩 (dados locais) | Consultas indexadas | B01, B09 | Troca de filtro < 50 ms | 🟨 Tudo/Não lidas/Grupos (Fase 4); Favoritos depende de B09 |
 | B08 | Listas personalizadas | Criar listas próprias de conversas | 🔎 | ? | Depende de existir sincronização no protocolo | B07 | Confirmar oficial + protocolo | ⬜ |
-| B09 | Favoritos | Contatos/grupos favoritos | ✅ | ✅ `FavoritesUpdate` | — | B07 | Sincroniza | ⬜ |
+| B09 | Favoritos | Contatos/grupos favoritos | ✅ | ✅ `FavoritesUpdate` | — | B07 | Sincroniza | 🟨 filtro e menu, sincronizados com o celular pela ação "favorites" (Fase 14b) |
 | B10 | Conversas trancadas | Pasta de conversas trancadas com código secreto | 🔎 | ✅ `LockChatUpdate` (estado) | Desbloqueio com código secreto | K10 | Confirmar comportamento no desktop | ⬜ |
 | B11 | Rascunhos | Texto não enviado preservado por conversa | ✅ | 🧩 | Persistência local | C01 | Rascunho sobrevive a reinício | 🟨 rascunho por conversa, sobrevive a reinício (Fase 5) |
 | B12 | Mensagem para si mesmo | Conversa com o próprio número | ✅ | ✅ | Destaque na lista | C01 | Envio e sync com celular | 🟨 "Você (mensagem para você)" no topo dos contatos abre a conversa com o próprio número, e a lista mostra esse nome (Fase 14b); conferir com o celular na Fase 15 |

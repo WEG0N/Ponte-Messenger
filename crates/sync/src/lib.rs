@@ -178,6 +178,18 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<Text, _>(admin)
             .execute(c)?;
         }
+        SyncFact::Favorites { chats, at_ms } => {
+            // A mais recente vence; no empate, a maior (mesmo resultado em qualquer ordem).
+            let list = serde_json::to_string(chats).unwrap_or_else(|_| "[]".into());
+            diesel::sql_query(
+                "INSERT INTO favorites (id, list, at) VALUES (1, ?1, ?2)
+                 ON CONFLICT (id) DO UPDATE SET list = excluded.list, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND excluded.list > list)",
+            )
+            .bind::<Text, _>(list)
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
         SyncFact::AlbumItem { chat, id, album } => {
             // O álbum de uma mensagem não muda; o menor vence (mesmo resultado em qualquer ordem).
             if !gone(c, chat, id)? {
@@ -806,6 +818,22 @@ pub enum ChatFilter {
     Unread,
     Groups,
     Archived,
+    /// Favoritas (B09).
+    Favorites,
+}
+
+/// Conversas favoritas (B09), na ordem do celular.
+pub fn favorites(c: &mut SqliteConnection) -> R<Vec<String>> {
+    #[derive(QueryableByName)]
+    struct L {
+        #[diesel(sql_type = Text)]
+        list: String,
+    }
+    let l: Option<L> = diesel::sql_query("SELECT list FROM favorites WHERE id = 1")
+        .get_result(c)
+        .optional()?;
+    Ok(l.and_then(|l| serde_json::from_str(&l.list).ok())
+        .unwrap_or_default())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -837,6 +865,8 @@ pub struct ChatSummary {
     pub muted_until_ms: f64,
     /// Nome da comunidade de que o grupo faz parte (G01), quando conhecido.
     pub community: Option<String>,
+    /// Está nas favoritas (B09).
+    pub favorite: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1020,6 +1050,7 @@ fn summary(r: ChatRow) -> (ChatSummary, i64) {
         archived: r.archived == 1,
         muted_until_ms: r.muted_until as f64,
         community: r.community.filter(|n| !n.trim().is_empty()),
+        favorite: false,
         jid: r.jid,
     };
     (s, r.pinned_at)
@@ -1033,8 +1064,10 @@ pub fn list_chats(
 ) -> R<ChatList> {
     let rows: Vec<ChatRow> = diesel::sql_query(CHAT_SELECT.as_str()).load(c)?;
     let mut all: Vec<(ChatSummary, i64)> = rows.into_iter().map(summary).collect();
+    let favs: std::collections::HashSet<String> = favorites(c)?.into_iter().collect();
     for (s, _) in &mut all {
         system_preview(c, s);
+        s.favorite = favs.contains(&s.jid);
     }
     let archived_count = all.iter().filter(|(s, _)| s.archived).count() as u32;
     let unread_chats = all
@@ -1050,6 +1083,7 @@ pub fn list_chats(
             ChatFilter::All => !s.archived,
             ChatFilter::Unread => !s.archived && (s.unread > 0 || s.marked_unread),
             ChatFilter::Groups => !s.archived && s.kind == ChatKind::Group,
+            ChatFilter::Favorites => !s.archived && s.favorite,
             ChatFilter::Archived => s.archived,
         };
         by_filter
@@ -1724,7 +1758,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

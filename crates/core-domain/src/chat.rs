@@ -363,6 +363,11 @@ pub enum SyncFact {
         chat: String,
         id: String,
     },
+    /// Conversas favoritas (B09), na ordem do celular. A lista inteira vem de uma vez; a mais recente vence.
+    Favorites {
+        chats: Vec<String>,
+        at_ms: i64,
+    },
     /// A foto ou o vídeo `id` faz parte do álbum `album` (D02): aparecem juntos.
     AlbumItem {
         chat: String,
@@ -567,6 +572,7 @@ impl std::fmt::Debug for SyncFact {
             Self::ViewOnce { .. } => "ViewOnce",
             Self::Gif { .. } => "Gif",
             Self::AlbumItem { .. } => "AlbumItem",
+            Self::Favorites { chats, .. } => return write!(f, "Favorites({})", chats.len()),
             Self::RevokedByAdmin { .. } => "RevokedByAdmin",
             Self::GroupParent { .. } => "GroupParent",
             Self::CommunityName { .. } => "CommunityName",
@@ -677,6 +683,11 @@ impl SyncFact {
                 }
             }
             Self::Call(r) => f(&mut r.peer),
+            Self::Favorites { chats, .. } => {
+                for c in chats {
+                    f(c);
+                }
+            }
             Self::StatusViewed { .. }
             | Self::StatusStyle { .. }
             | Self::Channel(_)
