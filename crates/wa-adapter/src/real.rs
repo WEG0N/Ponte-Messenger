@@ -978,6 +978,17 @@ impl WaEngine for WhatsAppRustEngine {
         }
     }
 
+    async fn save_contact(&self, jid: &str, full_name: &str) -> Result<(), EngineError> {
+        let j: Jid = jid.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let first = full_name.split_whitespace().next().map(str::to_owned);
+        client
+            .chat_actions()
+            .save_contact(&j, Some(full_name.to_owned()), first, true)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
     async fn save_chat_list(&self, id: &str, name: &str) -> Result<(), EngineError> {
         use waproto::whatsapp as wa;
         let client = self.online().await?;

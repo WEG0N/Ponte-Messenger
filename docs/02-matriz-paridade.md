@@ -124,8 +124,8 @@ Interface existente não conta como concluído.
 | E03 | Fotos de perfil | Exibir e atualizar ao mudar | ✅ | ✅ `PictureUpdate` | Cache com expiração, lazy load | D | Não baixa foto fora da tela | 🟨 miniatura da foto de perfil sob demanda, cifrada, cache de 24 h, atualiza quando muda (Fase 6c) |
 | E04 | Dados do contato | Recado, número, mídia/grupos em comum, mensagens temporárias, bloquear, denunciar | ✅ | ✅ `UserAboutUpdate` | Painel lateral | E01 | — | 🟨 painel do contato: foto, nome, número, recado do servidor, mídia/links/documentos, grupos em comum e bloquear (Fase 14b); temporárias e denunciar pendentes |
 | E05 | Bloquear/desbloquear | A partir da conversa e da lista de bloqueados | ✅ | ✅ (blocking) | — | K07 | Sincroniza | 🟨 bloquear pelo menu da conversa e pela lista de bloqueados, que vem do servidor (Fase 11a); validação real na Fase 15 |
-| E06 | Adicionar/editar contato pelo desktop | Salvar contato no WhatsApp | 🔎 | ? | Depende do protocolo | E01 | Confirmar | ⬜ |
-| E07 | Código de segurança | Ver número de segurança/QR para verificar criptografia | ✅ | ◐ (chaves de identidade) | Cálculo do número de segurança | security | Igual ao exibido no celular | ⬜ |
+| E06 | Adicionar/editar contato pelo desktop | Salvar contato no WhatsApp | 🔎 | ? | Depende do protocolo | E01 | Confirmar | 🟨 salvar e renomear pelos dados do contato, sincronizado com o celular e a agenda dele (Fase 14b) |
+| E07 | Código de segurança | Ver número de segurança/QR para verificar criptografia | ✅ | ◐ (chaves de identidade) | Cálculo do número de segurança | security | Igual ao exibido no celular | ⬜ adiado: a biblioteca não calcula o número de segurança e calcular por conta própria arriscaria um código diferente do celular |
 | E08 | Nomes de usuário | Exibir/buscar por @username (em lançamento em 2026) | 🔎 | ❌ não encontrado | Acompanhar lib / contribuir upstream | — | Bloqueado até suporte na lib | ⬜ |
 | E09 | Perfil comercial | Exibir dados de empresa, verificação | ✅ | ✅ `BusinessStatusUpdate` | Painel | E04 | — | ⬜ |
 | E10 | Denunciar | Denunciar contato/grupo/mensagem | ✅ | ? | Depende do protocolo | — | Confirmar | ⬜ |

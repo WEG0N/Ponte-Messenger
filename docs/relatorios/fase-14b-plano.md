@@ -91,8 +91,11 @@
   delas; sincronizadas com o celular como etiquetas do tipo lista.
 - [ ] **B10 Conversas trancadas:** pasta protegida pelo bloqueio do app.
 - [ ] **C18 Eventos:** exibir e responder; criar em grupos.
-- [ ] **E06 Adicionar e editar contato pelo desktop.**
-- [ ] **E07 Código de segurança:** número e QR para conferir.
+- [x] **E06 Adicionar e editar contato pelo desktop:** "Salvar como contato" / "Editar nome" nos dados do
+  contato; o nome vai também para a agenda do celular.
+- [ ] **E07 Código de segurança:** adiado. A biblioteca não calcula o número de segurança, e calcular por
+  conta própria arriscaria mostrar um código diferente do celular (falsa confiança ou falso alarme), além de
+  esbarrar na regra de não implementar criptografia própria. Fica até a biblioteca oferecer.
 - [ ] **E10 Denunciar** (contato, grupo e mensagem).
 - [ ] **M08 Não perturbe:** conferir o modo Foco do Windows e silenciar tudo por um tempo.
 - [ ] **M06 Compartilhar do Windows:** destino de compartilhamento ou "Enviar para".

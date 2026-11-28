@@ -95,9 +95,15 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
   const [info, setInfo] = useState<ContactInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [blocking, setBlocking] = useState(false);
+  // Salvar ou renomear o contato (E06).
+  const [naming, setNaming] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const load = () => void commands.contactInfo(jid).then(setInfo).catch((e: unknown) => setError(errorText(e)));
   useEffect(() => {
     setInfo(null);
-    void commands.contactInfo(jid).then(setInfo).catch((e: unknown) => setError(errorText(e)));
+    setNaming(null);
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jid]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -118,8 +124,53 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
         <div className="flex flex-col gap-4 px-4 pb-6">
           <div className="flex flex-col items-center gap-1 text-center">
             <Avatar id={info.jid} name={info.name} size={96} />
-            <div className="mt-2 text-lg font-semibold">{info.name}</div>
-            <div className="text-sm text-muted">{info.phone}</div>
+            {naming == null ? (
+              <>
+                <div className="mt-2 text-lg font-semibold">{info.name}</div>
+                <div className="text-sm text-muted">{info.phone}</div>
+                <button type="button" className="mt-1 rounded-lg px-2 py-1 text-xs text-accent hover:bg-surface-2" onClick={() => setNaming(info.name === info.phone ? "" : info.name)}>
+                  {info.name === info.phone ? t("Salvar como contato") : t("Editar nome")}
+                </button>
+              </>
+            ) : (
+              <form
+                className="mt-2 flex w-full flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setSaving(true);
+                  setError(null);
+                  void commands
+                    .saveContact(jid, naming)
+                    .then(() => {
+                      setNaming(null);
+                      load();
+                    })
+                    .catch((err: unknown) => setError(errorText(err)))
+                    .finally(() => setSaving(false));
+                }}
+              >
+                <input
+                  autoFocus
+                  maxLength={100}
+                  aria-label={t("Nome do contato")}
+                  placeholder={t("Nome do contato")}
+                  className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm outline-none focus:border-accent"
+                  value={naming}
+                  onChange={(e) => setNaming(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setNaming(null)}
+                />
+                <p className="m-0 text-xs text-muted">{t("O nome também vai para a agenda do celular.")}</p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="rounded-lg px-3 py-1.5 text-sm hover:bg-surface-2" onClick={() => setNaming(null)}>
+                    {t("Cancelar")}
+                  </button>
+                  <button type="submit" disabled={saving || !naming.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
+                    {t("Salvar")}
+                  </button>
+                </div>
+                {error && <p className="m-0 text-xs text-danger">{error}</p>}
+              </form>
+            )}
           </div>
           <section className="rounded-xl bg-surface-2 p-3 text-sm">
             <div className="text-xs text-muted">{t("Recado")}</div>

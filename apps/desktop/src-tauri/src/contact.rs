@@ -24,6 +24,39 @@ pub struct ContactInfo {
     pub groups: Vec<CommonGroupView>,
 }
 
+/// Salva ou renomeia o contato (E06): o nome vai para o celular (e para a agenda dele) e já aparece aqui.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_contact(
+    app: tauri::AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    name: String,
+) -> Result<(), String> {
+    use tauri_specta::Event as _;
+    if !jid.ends_with("@s.whatsapp.net") || ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err("contato inválido".into());
+    }
+    let name = name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 100 {
+        return Err("dê um nome de até 100 caracteres ao contato".into());
+    }
+    engine(&core)
+        .await?
+        .save_contact(&jid, &name)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = ponte_core_domain::chat::SyncFact::ContactName {
+        jid,
+        first_name: name.split_whitespace().next().map(str::to_owned),
+        full_name: Some(name),
+        at_ms: ponte_wa_adapter::now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = crate::ipc::ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
 /// Formata o número do JID para leitura ("+55 11 99999-0000" no Brasil; senão, "+" e os dígitos).
 pub fn display_phone(jid: &str) -> String {
     let d: String = jid

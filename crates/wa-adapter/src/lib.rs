@@ -106,6 +106,8 @@ pub trait WaEngine: Send + Sync + 'static {
         scratch: &std::path::Path,
     ) -> Result<MediaRef, EngineError>;
     /// Envia a mensagem de mídia já no servidor, com o id dado (fila de saída, como o texto).
+    /// Salva ou renomeia um contato (E06), também na agenda do celular.
+    async fn save_contact(&self, jid: &str, full_name: &str) -> Result<(), EngineError>;
     /// Cria ou renomeia uma lista de conversas (B08), sincronizada com o celular.
     async fn save_chat_list(&self, id: &str, name: &str) -> Result<(), EngineError>;
     /// Apaga a lista (B08); as conversas continuam.

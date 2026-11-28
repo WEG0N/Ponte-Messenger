@@ -134,6 +134,8 @@ export const commands = {
 	startAlbum: (jid: string, images: number, videos: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_album", { jid, images, videos }, options),
 	/**  Favoritas (B09): põe ou tira a conversa da lista, sincronizada com o celular (precisa de conexão). */
 	setFavorite: (jid: string, favorite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { jid, favorite }, options),
+	/**  Salva ou renomeia o contato (E06): o nome vai para o celular (e para a agenda dele) e já aparece aqui. */
+	saveContact: (jid: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_contact", { jid, name }, options),
 	/**  Listas de conversas criadas pela pessoa (B08). */
 	chatLists: (options?: InvokeOptions) => __TAURI_INVOKE<ChatListView[]>("chat_lists", undefined, options),
 	/**  Cria uma lista de conversas (B08), sincronizada com o celular. Devolve o id. */
