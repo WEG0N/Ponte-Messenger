@@ -1,4 +1,8 @@
 {
+ "abra as conversas trancadas primeiro": "open the locked chats first",
+ "conversa trancada: abra as conversas trancadas primeiro": "locked chat: open the locked chats first",
+ "o bloqueio do app não é por senha": "the app lock does not use a password",
+ "sem Windows Hello: ligue o bloqueio do app com senha para abrir as conversas trancadas": "no Windows Hello: turn on the app lock with a password to open locked chats",
  "denúncia inválida": "invalid report",
  "não há mensagem recebida para acompanhar a denúncia": "there is no received message to go with the report",
  "dê um nome de até 100 caracteres ao contato": "give the contact a name of up to 100 characters",

@@ -296,13 +296,32 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
   }, [load]);
 
   const archived = filter === "archived";
+  // Conversas trancadas (B10): a pasta abre com o Windows Hello ou a senha do app e fecha ao sair dela.
+  const locked = filter === "locked";
+  const [unlocking, setUnlocking] = useState(false);
+  const [password, setPassword] = useState("");
+  const leave = () => {
+    if (locked) void commands.closeLockedChats().catch(() => {});
+    setFilter("all");
+  };
+  const openLocked = (pw: string | null) =>
+    void commands
+      .openLockedChats(pw)
+      .then((ok) => {
+        if (!ok) return setError(t("Não foi possível confirmar que é você."));
+        setUnlocking(false);
+        setPassword("");
+        setChatList(null);
+        setFilter("locked");
+      })
+      .catch((e: unknown) => setError(errorText(e)));
   return (
     <div className="flex h-full flex-col" onKeyDown={onArrows}>
       <header className="flex flex-col gap-3 px-4 pb-2 pt-5">
-        {archived ? (
-          <button type="button" className="flex items-center gap-2 self-start text-xl font-semibold" onClick={() => setFilter("all")}>
+        {archived || locked ? (
+          <button type="button" className="flex items-center gap-2 self-start text-xl font-semibold" onClick={leave}>
             <Icon name="back" size={20} />
-            {t("Arquivadas")}
+            {archived ? t("Arquivadas") : t("Conversas trancadas")}
           </button>
         ) : (
           <div className="flex items-center justify-between">
@@ -331,7 +350,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        {!archived && (
+        {!archived && !locked && (
           <div className="flex gap-1.5 overflow-x-auto" role="tablist">
             {FILTERS.map((f) => (
               <button
@@ -436,7 +455,49 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
       </header>
       {newChat && <NewChat onOpen={onOpen} onClose={() => setNewChat(false)} />}
       {searching && <SearchResults chats={data?.chats ?? []} hits={hits} onOpen={onOpen} onOpenJid={openJid} />}
-      {!searching && !archived && data && data.archived_count > 0 && (
+      {!searching && !archived && !locked && data && data.locked_count > 0 && (
+        <div className="px-2">
+          {!unlocking ? (
+            <button type="button" className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm hover:bg-surface-2" onClick={() => setUnlocking(true)}>
+              <span className="flex h-12 w-12 items-center justify-center text-accent">
+                <Icon name="lock" size={22} />
+              </span>
+              <span className="flex-1 font-medium">{t("Conversas trancadas")}</span>
+              <span className="text-xs text-muted">{data.locked_count}</span>
+            </button>
+          ) : (
+            <form
+              className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                openLocked(password || null);
+              }}
+            >
+              <span className="font-medium">{t("Confirme que é você")}</span>
+              <button type="button" className="self-start rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent" onClick={() => openLocked(null)}>
+                {t("Usar o Windows Hello")}
+              </button>
+              <input
+                type="password"
+                aria-label={t("Senha do app")}
+                placeholder={t("ou a senha do app")}
+                className="rounded-lg border border-border bg-surface px-3 py-1.5 outline-none focus:border-accent"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <div className="flex justify-end gap-2">
+                <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface" onClick={() => (setUnlocking(false), setPassword(""))}>
+                  {t("Cancelar")}
+                </button>
+                <button type="submit" disabled={!password} className="rounded-lg px-3 py-1.5 font-medium text-accent hover:bg-surface disabled:opacity-50">
+                  {t("Abrir")}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+      {!searching && !archived && !locked && data && data.archived_count > 0 && (
         <div className="px-2">
           <button
             type="button"
@@ -454,7 +515,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
       {error && <p className="px-4 text-sm text-danger">{error}</p>}
       {!searching && data && data.chats.length === 0 && (
         <p className="px-6 py-10 text-center text-sm text-muted">
-          {query ? t("Nenhuma conversa encontrada.") : archived ? t("Nenhuma conversa arquivada.") : t("Suas conversas aparecem aqui depois da sincronização.")}
+          {query ? t("Nenhuma conversa encontrada.") : archived ? t("Nenhuma conversa arquivada.") : locked ? t("Nenhuma conversa trancada.") : t("Suas conversas aparecem aqui depois da sincronização.")}
         </p>
       )}
       {!searching && data && data.chats.length > 0 && (

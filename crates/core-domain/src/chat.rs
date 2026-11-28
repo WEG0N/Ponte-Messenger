@@ -380,6 +380,13 @@ pub enum SyncFact {
         member: bool,
         at_ms: i64,
     },
+    /// Conversa trancada (B10): fica numa pasta à parte, aberta com o Windows Hello ou a senha do app. O mais
+    /// recente vence.
+    ChatLocked {
+        chat: String,
+        locked: bool,
+        at_ms: i64,
+    },
     /// Conversas favoritas (B09), na ordem do celular. A lista inteira vem de uma vez; a mais recente vence.
     Favorites {
         chats: Vec<String>,
@@ -589,6 +596,7 @@ impl std::fmt::Debug for SyncFact {
             Self::ViewOnce { .. } => "ViewOnce",
             Self::Gif { .. } => "Gif",
             Self::AlbumItem { .. } => "AlbumItem",
+            Self::ChatLocked { locked, .. } => return write!(f, "ChatLocked({locked})"),
             Self::ListEdit { deleted, .. } => return write!(f, "ListEdit(apagada: {deleted})"),
             Self::ListMember { member, .. } => return write!(f, "ListMember({member})"),
             Self::Favorites { chats, .. } => return write!(f, "Favorites({})", chats.len()),
@@ -662,6 +670,7 @@ impl SyncFact {
             | Self::Gif { chat, .. }
             | Self::AlbumItem { chat, .. }
             | Self::ListMember { chat, .. }
+            | Self::ChatLocked { chat, .. }
             | Self::MessagePin { chat, .. }
             | Self::Card { chat, .. }
             | Self::ChatTimer { chat, .. }

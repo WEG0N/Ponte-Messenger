@@ -151,6 +151,21 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
               </button>
             );
           })}
+          <button
+            type="button"
+            role="menuitem"
+            className={item}
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void commands
+                .setChatLocked(chat.jid, !chat.locked)
+                .catch((e: unknown) => onError(errorText(e)))
+                .finally(onClose);
+            }}
+          >
+            {chat.locked ? t("Destrancar conversa") : t("Trancar conversa")}
+          </button>
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "archive", archived: !chat.archived })}>
             {chat.archived ? t("Desarquivar") : t("Arquivar")}
           </button>

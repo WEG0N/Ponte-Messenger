@@ -130,6 +130,8 @@ pub trait WaEngine: Send + Sync + 'static {
         chat: &str,
         member: bool,
     ) -> Result<(), EngineError>;
+    /// Tranca ou destranca a conversa (B10), sincronizado com o celular.
+    async fn set_chat_locked(&self, chat: &str, locked: bool) -> Result<(), EngineError>;
     /// Conversas favoritas (B09): manda a lista inteira, na ordem, para o celular.
     async fn set_favorites(&self, chats: &[String]) -> Result<(), EngineError>;
     /// Abre um álbum (D02): manda a mensagem "pai" `id`, com quantas fotos e vídeos virão. As mídias seguem com

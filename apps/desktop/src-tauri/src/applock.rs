@@ -63,6 +63,63 @@ static ATTEMPTS: Mutex<Option<Attempts>> = Mutex::new(None);
 pub const IDLE_OPTIONS: [u32; 5] = [0, 1, 5, 15, 60];
 
 /// Travado agora (a mídia e os avisos consultam).
+/// Pasta das conversas trancadas aberta nesta sessão (B10). Fecha quando o app trava.
+static LOCKED_CHATS_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// As conversas trancadas podem ser mostradas agora.
+pub fn locked_chats_open() -> bool {
+    LOCKED_CHATS_OPEN.load(Ordering::Relaxed) && !is_locked()
+}
+
+/// Abre a pasta das trancadas (B10): com a senha do app, se o bloqueio é por senha, ou com o Windows Hello.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn open_locked_chats(
+    app: AppHandle,
+    core: State<'_, Core>,
+    password: Option<String>,
+) -> Result<bool, String> {
+    throttled()?;
+    let ok = match password {
+        Some(pw) => {
+            let f = read(&core.dir);
+            let Some(hash) = f.hash.filter(|_| f.mode == LockMode::Password) else {
+                return Err("o bloqueio do app não é por senha".into());
+            };
+            tauri::async_runtime::spawn_blocking(move || applock::verify_password(&hash, &pw))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        None => {
+            if !hello_available().await {
+                return Err(
+                    "sem Windows Hello: ligue o bloqueio do app com senha para abrir as conversas trancadas"
+                        .into(),
+                );
+            }
+            hello_verify(&app).await?
+        }
+    };
+    if ok {
+        LOCKED_CHATS_OPEN.store(true, Ordering::Relaxed);
+    } else {
+        ATTEMPTS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get_or_insert_with(Attempts::default)
+            .failed(now());
+    }
+    Ok(ok)
+}
+
+/// Fecha a pasta das trancadas (B10).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn close_locked_chats() -> Result<(), String> {
+    LOCKED_CHATS_OPEN.store(false, Ordering::Relaxed);
+    Ok(())
+}
+
 pub fn is_locked() -> bool {
     LOCKED.load(Ordering::Relaxed)
 }
@@ -106,6 +163,7 @@ pub fn on_window_closed(app: &AppHandle) {
     let core = app.state::<Core>();
     if read(&core.dir).mode != LockMode::Off {
         LOCKED.store(true, Ordering::Relaxed);
+        LOCKED_CHATS_OPEN.store(false, Ordering::Relaxed);
     }
 }
 
@@ -295,6 +353,7 @@ pub(crate) async fn lock_now(app: AppHandle, core: State<'_, Core>) -> Result<()
         return Err("o bloqueio do app está desligado".into());
     }
     LOCKED.store(true, Ordering::Relaxed);
+    LOCKED_CHATS_OPEN.store(false, Ordering::Relaxed);
     emit(&app).await;
     Ok(())
 }

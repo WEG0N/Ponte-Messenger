@@ -1449,6 +1449,11 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
             member: u.action.labeled.unwrap_or(false),
             at_ms: at(&u.timestamp, &u.action_timestamp),
         },
+        Event::LockChatUpdate(u) => SyncFact::ChatLocked {
+            chat: strip_device(&u.jid.to_string()),
+            locked: u.action.locked.unwrap_or(false),
+            at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
         Event::FavoritesUpdate(u) => SyncFact::Favorites {
             chats: u
                 .action

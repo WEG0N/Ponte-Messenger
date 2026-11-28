@@ -28,6 +28,9 @@ pub enum ToastAction {
     },
 }
 
+/// "Conversa" dos avisos de conversas trancadas (B10): o clique só abre o app.
+pub const LOCKED_CHAT: &str = "trancada@ponte";
+
 /// Conteúdo de um aviso.
 pub struct Toast {
     pub chat: String,

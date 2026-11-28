@@ -1071,6 +1071,18 @@ impl WaEngine for WhatsAppRustEngine {
         .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn set_chat_locked(&self, chat: &str, locked: bool) -> Result<(), EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let a = client.chat_actions();
+        if locked {
+            a.lock_chat(&jid).await
+        } else {
+            a.unlock_chat(&jid).await
+        }
+        .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
     async fn set_favorites(&self, chats: &[String]) -> Result<(), EngineError> {
         use waproto::whatsapp as wa;
         let client = self.online().await?;

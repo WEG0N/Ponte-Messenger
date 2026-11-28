@@ -467,7 +467,13 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
         for m in &last.mentions {
             preview = preview.replace(&format!("@{}", m.token), &format!("@{}", m.name));
         }
-        let body = if s.kind == ponte_core_domain::chat::ChatKind::Group {
+        // Trancada (B10): o aviso não diz de quem nem o quê, e não abre a conversa.
+        if s.locked {
+            preview = ui_lang::tr("Nova mensagem").into();
+        }
+        let body = if s.locked {
+            preview
+        } else if s.kind == ponte_core_domain::chat::ChatKind::Group {
             format!(
                 "{}: {preview}",
                 last.sender_name.as_deref().unwrap_or(ui_lang::tr("Alguém"))
@@ -483,8 +489,16 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
         #[cfg(windows)]
         if let Some(tx) = tx {
             let toast = notify::Toast {
-                chat,
-                title: s.title,
+                chat: if s.locked {
+                    notify::LOCKED_CHAT.into()
+                } else {
+                    chat
+                },
+                title: if s.locked {
+                    "Ponte Messenger".into()
+                } else {
+                    s.title
+                },
                 body: prefs::toast_body(&prefs, body),
                 count,
                 silent: !prefs.notify_sound,
@@ -501,6 +515,7 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
 async fn on_toast(app: AppHandle, act: notify::ToastAction) {
     use notify::ToastAction as A;
     match act {
+        A::Open { chat } if chat == notify::LOCKED_CHAT => open_window(&app),
         A::Open { chat } => {
             *app.state::<Core>()
                 .pending_open
@@ -508,6 +523,9 @@ async fn on_toast(app: AppHandle, act: notify::ToastAction) {
                 .unwrap_or_else(|p| p.into_inner()) = Some(chat.clone());
             open_window(&app);
             let _ = ipc::OpenChatEvent { jid: chat }.emit(&app);
+        }
+        A::Reply { chat, .. } | A::Read { chat } if chat == notify::LOCKED_CHAT => {
+            open_window(&app)
         }
         A::Reply { chat, text } => {
             if let Err(e) = ipc::send_text(

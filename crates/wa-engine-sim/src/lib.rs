@@ -1032,6 +1032,10 @@ impl WaEngine for SimulatedEngine {
         self.connected()
     }
 
+    async fn set_chat_locked(&self, _chat: &str, _locked: bool) -> Result<(), EngineError> {
+        self.connected()
+    }
+
     async fn set_favorites(&self, _chats: &[String]) -> Result<(), EngineError> {
         self.connected()
     }

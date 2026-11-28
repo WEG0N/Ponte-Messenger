@@ -137,7 +137,7 @@ pub fn unmapped_lids(c: &mut SqliteConnection, limit: i64) -> R<Vec<String>> {
 }
 
 /// Tabelas ligadas a uma conversa que só mudam de dono (na colisão, fica a linha que já estava no número).
-const MOVED: [&str; 18] = [
+const MOVED: [&str; 19] = [
     "messages",
     "message_rowids",
     "media",
@@ -151,6 +151,7 @@ const MOVED: [&str; 18] = [
     "message_gifs",
     "message_albums",
     "chat_list_members",
+    "chat_locks",
     "message_cards",
     "action_queue",
     "message_admin_revokes",

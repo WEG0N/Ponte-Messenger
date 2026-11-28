@@ -237,6 +237,9 @@ async fn list_chats(
     limit: Option<u32>,
     chat_list: Option<String>,
 ) -> Result<ChatList, String> {
+    if filter == ChatFilter::Locked && !crate::applock::locked_chats_open() {
+        return Err("abra as conversas trancadas primeiro".into());
+    }
     with_db(&core, move |c| {
         let mut list = ponte_sync::list_chats(c, filter, query.as_deref())?;
         // Lista personalizada (B08): só as conversas dela.
@@ -452,6 +455,12 @@ async fn open_chat_inner(
         crate::limits::NEW_CHATS_HOUR
             .take(now)
             .map_err(|w| crate::limits::too_fast("Conversas novas", w))?;
+    }
+    let j2 = jid.clone();
+    if !crate::applock::locked_chats_open()
+        && with_db(core, ponte_sync::locked_chats).await?.contains(&j2)
+    {
+        return Err("conversa trancada: abra as conversas trancadas primeiro".into());
     }
     let summary = with_db(core, move |c| {
         if ponte_sync::chat_summary(c, &jid)?.is_none() {
@@ -931,6 +940,36 @@ pub(crate) async fn set_chat_in_list(
         list,
         chat: jid,
         member,
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
+/// Tranca ou destranca a conversa (B10), sincronizado com o celular. Destrancar só com a pasta aberta.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_chat_locked(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    locked: bool,
+) -> Result<(), String> {
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    if !locked && !crate::applock::locked_chats_open() {
+        return Err("abra as conversas trancadas primeiro".into());
+    }
+    engine(&core)
+        .await?
+        .set_chat_locked(&jid, locked)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::ChatLocked {
+        chat: jid,
+        locked,
         at_ms: now_ms(),
     };
     with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
@@ -1477,6 +1516,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::status::post_voice_status,
             start_album,
             set_favorite,
+            set_chat_locked,
+            crate::applock::open_locked_chats,
+            crate::applock::close_locked_chats,
             crate::contact::save_contact,
             crate::contact::report,
             chat_lists,

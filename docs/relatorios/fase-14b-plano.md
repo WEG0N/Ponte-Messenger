@@ -89,7 +89,9 @@
   celular (a lista inteira; a mais recente vence).
 - [x] **B08 Listas personalizadas:** criar e apagar listas ("+" nos filtros), pôr e tirar conversas pelo menu
   delas; sincronizadas com o celular como etiquetas do tipo lista.
-- [ ] **B10 Conversas trancadas:** pasta protegida pelo bloqueio do app.
+- [x] **B10 Conversas trancadas:** "Trancar conversa" no menu; as trancadas saem da lista, da contagem e da busca
+  e ficam na pasta "Conversas trancadas", aberta com o Windows Hello ou a senha do app (fecha ao sair e quando o
+  app trava). O aviso de uma trancada não diz de quem nem o quê. Sincroniza com o celular.
 - [ ] **C18 Eventos:** exibir e responder; criar em grupos.
 - [x] **E06 Adicionar e editar contato pelo desktop:** "Salvar como contato" / "Editar nome" nos dados do
   contato; o nome vai também para a agenda do celular.

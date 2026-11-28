@@ -219,6 +219,21 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<BigInt, _>(*at_ms)
             .execute(c)?;
         }
+        SyncFact::ChatLocked {
+            chat,
+            locked,
+            at_ms,
+        } => {
+            diesel::sql_query(
+                "INSERT INTO chat_locks (chat, locked, at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (chat) DO UPDATE SET locked = excluded.locked, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND excluded.locked > locked)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Integer, _>(i32::from(*locked))
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
         SyncFact::Favorites { chats, at_ms } => {
             // A mais recente vence; no empate, a maior (mesmo resultado em qualquer ordem).
             let list = serde_json::to_string(chats).unwrap_or_else(|_| "[]".into());
@@ -861,6 +876,19 @@ pub enum ChatFilter {
     Archived,
     /// Favoritas (B09).
     Favorites,
+    /// Trancadas (B10).
+    Locked,
+}
+
+/// Conversas trancadas (B10).
+pub fn locked_chats(c: &mut SqliteConnection) -> R<std::collections::HashSet<String>> {
+    #[derive(QueryableByName)]
+    struct J {
+        #[diesel(sql_type = Text)]
+        chat: String,
+    }
+    let rows: Vec<J> = diesel::sql_query("SELECT chat FROM chat_locks WHERE locked = 1").load(c)?;
+    Ok(rows.into_iter().map(|r| r.chat).collect())
 }
 
 /// Lista de conversas criada pela pessoa (B08), com quem está nela.
@@ -1000,6 +1028,8 @@ pub struct ChatSummary {
     pub community: Option<String>,
     /// Está nas favoritas (B09).
     pub favorite: bool,
+    /// Trancada (B10): só aparece na pasta das trancadas.
+    pub locked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1010,6 +1040,8 @@ pub struct ChatList {
     pub total: u32,
     pub archived_count: u32,
     pub unread_chats: u32,
+    /// Quantas trancadas (B10), para a entrada da pasta.
+    pub locked_count: u32,
 }
 
 #[derive(QueryableByName)]
@@ -1184,6 +1216,7 @@ fn summary(r: ChatRow) -> (ChatSummary, i64) {
         muted_until_ms: r.muted_until as f64,
         community: r.community.filter(|n| !n.trim().is_empty()),
         favorite: false,
+        locked: false,
         jid: r.jid,
     };
     (s, r.pinned_at)
@@ -1198,9 +1231,16 @@ pub fn list_chats(
     let rows: Vec<ChatRow> = diesel::sql_query(CHAT_SELECT.as_str()).load(c)?;
     let mut all: Vec<(ChatSummary, i64)> = rows.into_iter().map(summary).collect();
     let favs: std::collections::HashSet<String> = favorites(c)?.into_iter().collect();
+    let locked = locked_chats(c)?;
     for (s, _) in &mut all {
         system_preview(c, s);
         s.favorite = favs.contains(&s.jid);
+        s.locked = locked.contains(&s.jid);
+    }
+    let locked_count = all.iter().filter(|(s, _)| s.locked).count() as u32;
+    // Trancadas (B10) ficam fora de tudo, menos da própria pasta.
+    if filter != ChatFilter::Locked {
+        all.retain(|(s, _)| !s.locked);
     }
     let archived_count = all.iter().filter(|(s, _)| s.archived).count() as u32;
     let unread_chats = all
@@ -1217,6 +1257,7 @@ pub fn list_chats(
             ChatFilter::Unread => !s.archived && (s.unread > 0 || s.marked_unread),
             ChatFilter::Groups => !s.archived && s.kind == ChatKind::Group,
             ChatFilter::Favorites => !s.archived && s.favorite,
+            ChatFilter::Locked => s.locked,
             ChatFilter::Archived => s.archived,
         };
         by_filter
@@ -1239,6 +1280,7 @@ pub fn list_chats(
         chats: all.into_iter().map(|(s, _)| s).collect(),
         archived_count,
         unread_chats,
+        locked_count,
     })
 }
 
@@ -1891,7 +1933,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM chat_locks; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 
@@ -2268,8 +2310,11 @@ pub fn search_messages(
     .bind::<Nullable<Text>, _>(chat)
     .bind::<BigInt, _>(i64::from(limit.min(200)))
     .load(c)?;
+    // Trancadas (B10) não aparecem na busca.
+    let locked = locked_chats(c)?;
     Ok(rows
         .into_iter()
+        .filter(|r| !locked.contains(&r.chat))
         .map(|r| SearchHit {
             chat_title: r
                 .title
@@ -2307,6 +2352,7 @@ pub fn chat_summary(c: &mut SqliteConnection, chat: &str) -> R<Option<ChatSummar
     Ok(rows.into_iter().next().map(|r| {
         let mut s = summary(r).0;
         system_preview(c, &mut s);
+        s.locked = locked_chats(c).is_ok_and(|l| l.contains(&s.jid));
         s
     }))
 }

@@ -204,6 +204,8 @@ fn fact() -> impl Strategy<Value = SyncFact> {
             .prop_map(|(id, n, deleted, custom, at_ms)| SyncFact::ListEdit { id: id.into(), name: n.into(), deleted, custom, order: 0, at_ms }),
         1 => (prop::sample::select(vec!["1", "2"]), chat(), any::<bool>(), at())
             .prop_map(|(l, chat, member, at_ms)| SyncFact::ListMember { list: l.into(), chat, member, at_ms }),
+        // Trancada (B10): o mais recente vence; trancadas saem das outras listas.
+        1 => (chat(), any::<bool>(), at()).prop_map(|(chat, locked, at_ms)| SyncFact::ChatLocked { chat, locked, at_ms }),
         // Favoritas (B09): a lista inteira; a mais recente vence.
         1 => (prop::sample::subsequence(&CHATS[..2], 0..=2), at())
             .prop_map(|(cs, at_ms)| SyncFact::Favorites { chats: cs.into_iter().map(str::to_owned).collect(), at_ms }),
@@ -250,6 +252,7 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
         ChatFilter::Groups,
         ChatFilter::Archived,
         ChatFilter::Favorites,
+        ChatFilter::Locked,
     ] {
         out += &format!(
             "{filter:?}: {:?}\n",

@@ -134,6 +134,12 @@ export const commands = {
 	startAlbum: (jid: string, images: number, videos: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_album", { jid, images, videos }, options),
 	/**  Favoritas (B09): põe ou tira a conversa da lista, sincronizada com o celular (precisa de conexão). */
 	setFavorite: (jid: string, favorite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { jid, favorite }, options),
+	/**  Tranca ou destranca a conversa (B10), sincronizado com o celular. Destrancar só com a pasta aberta. */
+	setChatLocked: (jid: string, locked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_locked", { jid, locked }, options),
+	/**  Abre a pasta das trancadas (B10): com a senha do app, se o bloqueio é por senha, ou com o Windows Hello. */
+	openLockedChats: (password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_locked_chats", { password }, options),
+	/**  Fecha a pasta das trancadas (B10). */
+	closeLockedChats: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_locked_chats", undefined, options),
 	/**  Salva ou renomeia o contato (E06): o nome vai para o celular (e para a agenda dele) e já aparece aqui. */
 	saveContact: (jid: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_contact", { jid, name }, options),
 	/**
@@ -758,7 +764,9 @@ export type ChatAction_Serialize = { kind: "pin"; pinned: boolean } | { kind: "a
 
 export type ChatFilter = "all" | "unread" | "groups" | "archived" | 
 /**  Favoritas (B09). */
-"favorites";
+"favorites" | 
+/**  Trancadas (B10). */
+"locked";
 
 /**  Tipo de conversa, derivado do servidor do identificador. */
 export type ChatKind = "direct" | "group" | "newsletter" | "broadcast" | "other";
@@ -778,6 +786,8 @@ export type ChatList_Deserialize = {
 	total: number,
 	archived_count: number,
 	unread_chats: number,
+	/**  Quantas trancadas (B10), para a entrada da pasta. */
+	locked_count: number,
 };
 
 export type ChatList_Serialize = {
@@ -786,6 +796,8 @@ export type ChatList_Serialize = {
 	total: number,
 	archived_count: number,
 	unread_chats: number,
+	/**  Quantas trancadas (B10), para a entrada da pasta. */
+	locked_count: number,
 };
 
 export type ChatSummary = ChatSummary_Serialize | ChatSummary_Deserialize;
@@ -806,6 +818,8 @@ export type ChatSummary_Deserialize = {
 	community?: string | null,
 	/**  Está nas favoritas (B09). */
 	favorite: boolean,
+	/**  Trancada (B10): só aparece na pasta das trancadas. */
+	locked: boolean,
 };
 
 export type ChatSummary_Serialize = {
@@ -824,6 +838,8 @@ export type ChatSummary_Serialize = {
 	community: string | null,
 	/**  Está nas favoritas (B09). */
 	favorite: boolean,
+	/**  Trancada (B10): só aparece na pasta das trancadas. */
+	locked: boolean,
 };
 
 /**  Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo). */
