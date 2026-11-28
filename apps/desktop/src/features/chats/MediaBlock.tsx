@@ -45,7 +45,28 @@ function Waveform({ samples, onOut }: { samples: number[] | null; onOut: boolean
   );
 }
 
-export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView; onError: (e: string) => void }) {
+/** Álbum (D02): até 4 itens numa grade 2×2; o quarto mostra quantos faltam. */
+export function AlbumGrid({ chat, items, onError }: { chat: string; items: MessageView[]; onError: (e: string) => void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, 4);
+  const rest = items.length - 4;
+  return (
+    <div className="mb-1 grid w-[300px] grid-cols-2 gap-1" role="group" aria-label={t("Álbum com {0} itens", { 0: items.length })}>
+      {shown.map((x, i) => (
+        <div key={x.id} className="relative aspect-square overflow-hidden rounded-lg">
+          <MediaBlock chat={chat} m={x} onError={onError} tile />
+          {!all && i === 3 && rest > 0 && (
+            <button type="button" className="absolute inset-0 flex items-center justify-center bg-black/55 text-2xl font-semibold text-white" onClick={() => setAll(true)}>
+              +{rest}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m: MessageView; onError: (e: string) => void; tile?: boolean }) {
   const media = m.media!;
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -101,7 +122,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
     const sticker = media.kind === "sticker";
     const w = sticker ? 160 : Math.min(320, Math.round(260 * Math.min(Math.max(ratio, 0.6), 1.6)));
     return (
-      <div ref={ref} className={`relative mb-1 overflow-hidden ${sticker ? "" : "rounded-xl bg-black/10"}`} style={{ width: w, aspectRatio: sticker ? "1" : String(ratio) }}>
+      <div ref={ref} className={tile ? "relative h-full w-full bg-black/10" : `relative mb-1 overflow-hidden ${sticker ? "" : "rounded-xl bg-black/10"}`} style={tile ? undefined : { width: w, aspectRatio: sticker ? "1" : String(ratio) }}>
         {media.thumbnail && !url && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
         {url && (
           <button type="button" className="absolute inset-0" aria-label={t("Abrir imagem")} onClick={() => !sticker && setViewer(true)}>
@@ -143,7 +164,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
 
   if (media.kind === "video") {
     return (
-      <div className="relative mb-1 overflow-hidden rounded-xl bg-black" style={{ width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
+      <div className={tile ? "relative h-full w-full bg-black" : "relative mb-1 overflow-hidden rounded-xl bg-black"} style={tile ? undefined : { width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
         {url ? (
           <video src={url} controls autoPlay className="h-full w-full" />
         ) : (

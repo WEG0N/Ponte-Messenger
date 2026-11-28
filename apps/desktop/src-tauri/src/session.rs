@@ -69,6 +69,11 @@ impl SyncSink for DbSink {
         }
     }
 
+    fn album_of(&self, chat: &str, id: &str) -> Option<String> {
+        let mut conn = self.0.conn().ok()?;
+        ponte_sync::album_of(&mut conn, chat, id).ok()?
+    }
+
     fn is_gif(&self, chat: &str, id: &str) -> bool {
         let Ok(mut conn) = self.0.conn() else {
             return false;

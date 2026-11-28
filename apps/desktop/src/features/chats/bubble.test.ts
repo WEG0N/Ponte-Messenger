@@ -20,6 +20,7 @@ const base: MessageView = {
   forwarded: false,
   view_once: false,
   gif: false,
+  album: null,
   card: null,
   mentions: [],
   sender: null,

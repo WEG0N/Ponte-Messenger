@@ -1,5 +1,5 @@
 // Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView } from "../../lib/ipc/bindings";
 import { memberSummary, sendBlockedReason } from "../../lib/group";
@@ -13,6 +13,7 @@ import { Bubble } from "./Bubble";
 import { Composer } from "./Composer";
 import { ForwardDialog } from "./ForwardDialog";
 import { canForwardAll, copyText, inOrder, starTarget } from "../../lib/selection";
+import { albumRuns } from "../../lib/albums";
 import { timerLabel, useChatTimer } from "./ChatTimer";
 import { errorText, plural, t } from "../../lib/i18n";
 
@@ -62,6 +63,7 @@ export function Conversation({
   }, [chat.jid, isGroup]);
 
   const [msgs, setMsgs] = useState<MessageView[]>([]);
+  const albums = useMemo(() => albumRuns(msgs), [msgs]);
   const [hasMore, setHasMore] = useState(true);
   // Histórico antigo (C31): o pedido ao celular vale uma vez por abertura da conversa.
   const [olderAsked, setOlderAsked] = useState(false);
@@ -341,6 +343,9 @@ export function Conversation({
             const idx = i - firstIndex;
             const prev = idx > 0 ? msgs[idx - 1] : undefined;
             const showDay = !prev || !sameDay(prev.ts_ms, m.ts_ms);
+            // Álbum (D02): o primeiro item mostra a grade; os seguintes ficam dentro dela.
+            const slot = albums.get(idx);
+            if (slot && "hidden" in slot) return <div className="h-px" />;
             return (
               <div className={`px-[6%] ${prev && prev.from_me === m.from_me && !showDay ? "pt-0.5" : "pt-2"}`}>
                 {showDay && (
@@ -369,6 +374,7 @@ export function Conversation({
                   selecting={selecting}
                   selected={selected.has(m.id)}
                   onToggleSelect={toggleSelect}
+                  album={slot && "members" in slot ? slot.members : undefined}
                   onEdit={(x) => {
                     setReplyTo(null);
                     setEditing(x);

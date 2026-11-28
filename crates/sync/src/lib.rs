@@ -178,6 +178,19 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<Text, _>(admin)
             .execute(c)?;
         }
+        SyncFact::AlbumItem { chat, id, album } => {
+            // O álbum de uma mensagem não muda; o menor vence (mesmo resultado em qualquer ordem).
+            if !gone(c, chat, id)? {
+                diesel::sql_query(
+                    "INSERT INTO message_albums (chat, id, album) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (chat, id) DO UPDATE SET album = excluded.album WHERE excluded.album < album",
+                )
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .bind::<Text, _>(album)
+                .execute(c)?;
+            }
+        }
         SyncFact::Gif { chat, id } => {
             if !gone(c, chat, id)? {
                 diesel::sql_query("INSERT OR IGNORE INTO message_gifs (chat, id) VALUES (?, ?)")
@@ -742,6 +755,7 @@ fn drop_interactions(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
         "DELETE FROM message_forwarded WHERE chat = ? AND id = ?",
         "DELETE FROM message_view_once WHERE chat = ? AND id = ?",
         "DELETE FROM message_gifs WHERE chat = ? AND id = ?",
+        "DELETE FROM message_albums WHERE chat = ? AND id = ?",
         "DELETE FROM message_pins WHERE chat = ? AND id = ?",
         "DELETE FROM message_cards WHERE chat = ? AND id = ?",
         "DELETE FROM reactions WHERE chat = ? AND target_id = ?",
@@ -1114,6 +1128,8 @@ pub struct MessageView {
     pub view_once: bool,
     /// O vídeo é um GIF (D04): toca em loop, sem som.
     pub gif: bool,
+    /// Álbum de que a foto ou o vídeo faz parte (D02).
+    pub album: Option<String>,
     /// Contato compartilhado ou localização (C24, C25).
     pub card: Option<ponte_core_domain::card::Card>,
     /// Pessoas citadas com "@" (C10).
@@ -1230,6 +1246,8 @@ struct MsgRow {
     #[diesel(sql_type = BigInt)]
     gif: i64,
     #[diesel(sql_type = Nullable<Text>)]
+    album: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
     card: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
     revoked_by: Option<String>,
@@ -1263,6 +1281,23 @@ pub fn message_card(
             .get_result(c)
             .optional()?;
     Ok(r.and_then(|r| serde_json::from_str(&r.card).ok()))
+}
+
+/// Álbum da mensagem a enviar (D02): o motor a manda como parte dele.
+pub fn album_of(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<String>> {
+    #[derive(QueryableByName)]
+    struct A {
+        #[diesel(sql_type = Text)]
+        album: String,
+    }
+    Ok(
+        diesel::sql_query("SELECT album FROM message_albums WHERE chat = ? AND id = ?")
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .get_result::<A>(c)
+            .optional()?
+            .map(|a| a.album),
+    )
 }
 
 /// O vídeo a enviar é um GIF (D04): o motor o envia para tocar em loop.
@@ -1348,7 +1383,7 @@ pub fn messages(
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
                 md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local,
-                (fw.id IS NOT NULL) AS fwd, (vo.id IS NOT NULL) AS vo, (gf.id IS NOT NULL) AS gif, cd.card,
+                (fw.id IS NOT NULL) AS fwd, (vo.id IS NOT NULL) AS vo, (gf.id IS NOT NULL) AS gif, al.album, cd.card,
                 CASE WHEN ar.admin = 'me' THEN 'me'
                      ELSE COALESCE(ac.full_name, ac.first_name, ac.push_name, ar.admin) END AS revoked_by
          FROM messages m
@@ -1356,6 +1391,7 @@ pub fn messages(
          LEFT JOIN message_forwarded fw ON fw.chat = m.chat AND fw.id = m.id
          LEFT JOIN message_view_once vo ON vo.chat = m.chat AND vo.id = m.id
          LEFT JOIN message_gifs gf ON gf.chat = m.chat AND gf.id = m.id
+         LEFT JOIN message_albums al ON al.chat = m.chat AND al.id = m.id
          LEFT JOIN message_cards cd ON cd.chat = m.chat AND cd.id = m.id
          LEFT JOIN message_admin_revokes ar ON ar.chat = m.chat AND ar.id = m.id
          LEFT JOIN contacts ac ON ac.jid = ar.admin
@@ -1480,6 +1516,7 @@ pub fn messages(
                 forwarded: r.fwd == 1,
                 view_once: r.vo == 1,
                 gif: r.gif == 1,
+                album: r.album,
                 card: if revoked {
                     None
                 } else {
@@ -1687,7 +1724,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

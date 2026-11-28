@@ -824,6 +824,32 @@ pub struct MediaExtras {
     pub duration_secs: Option<u32>,
     /// Visualização única (C16), só para foto ou vídeo.
     pub view_once: bool,
+    /// Álbum aberto com `start_album` (D02), para foto ou vídeo.
+    pub album: Option<String>,
+}
+
+/// Abre um álbum (D02) para mandar várias fotos e vídeos juntos: devolve o id que vai em cada mídia
+/// (`MediaExtras::album`). Precisa de conexão; sem ela, a interface manda as mídias soltas.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_album(
+    core: State<'_, Core>,
+    jid: String,
+    images: u32,
+    videos: u32,
+) -> Result<String, String> {
+    if ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    if images + videos < 2 || images + videos > 30 {
+        return Err("um álbum tem de 2 a 30 fotos e vídeos".into());
+    }
+    let eng = engine(&core).await?;
+    let id = eng.new_message_id().await.map_err(|e| e.to_string())?;
+    eng.send_album(&jid, &id, images, videos)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(id)
 }
 
 /// Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface.
@@ -847,6 +873,7 @@ pub(crate) async fn send_media(
         height,
         duration_secs,
         view_once,
+        album,
     } = extras;
     if view_once
         && !matches!(
@@ -894,7 +921,7 @@ pub(crate) async fn send_media(
         sidecar: None,
         key_timestamp: None,
     };
-    let (file, gif) = (prepared.file, prepared.gif);
+    let (file, gif, kind) = (prepared.file, prepared.gif, prepared.kind);
     with_db(&core, move |c| {
         let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())?;
@@ -907,6 +934,22 @@ pub(crate) async fn send_media(
                     chat: j.clone(),
                     id: i.clone(),
                     mentions,
+                }],
+            )?;
+        }
+        if let Some(album) = album.filter(|_| {
+            matches!(
+                kind,
+                ponte_core_domain::chat::MessageKind::Image
+                    | ponte_core_domain::chat::MessageKind::Video
+            )
+        }) {
+            ponte_sync::apply(
+                c,
+                &[SyncFact::AlbumItem {
+                    chat: j.clone(),
+                    id: i.clone(),
+                    album,
                 }],
             )?;
         }
@@ -1291,6 +1334,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::status::status_privacy,
             crate::status::set_status_privacy,
             crate::status::post_voice_status,
+            start_album,
             crate::status::view_status,
             crate::status::reply_status,
             crate::status::react_status,

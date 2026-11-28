@@ -111,6 +111,13 @@ export function AttachmentDialog({
     setBusy(true);
     setError(null);
     try {
+      // Duas ou mais fotos e vídeos vão como álbum (D02); sem conexão para abrir o álbum, vão soltos.
+      const images = items.filter((it) => it.kind === "image" && !it.gif).length;
+      const videos = items.filter((it) => it.kind === "video" && !it.gif).length;
+      const album =
+        !(canViewOnce && viewOnce) && images + videos >= 2 && images + videos === items.length
+          ? await commands.startAlbum(chat, images, videos).catch(() => null)
+          : null;
       for (const [i, it] of items.entries()) {
         const m = await readMeta(it);
         await commands.sendMedia(
@@ -119,7 +126,7 @@ export function AttachmentDialog({
           i === 0 && caption.trim() ? caption.trim() : null,
           i === 0 ? (replyTo?.id ?? null) : null,
           i === 0 ? replyChat : null,
-          { thumbnail: m.thumbnail, width: m.width, height: m.height, duration_secs: m.duration, view_once: canViewOnce && viewOnce },
+          { thumbnail: m.thumbnail, width: m.width, height: m.height, duration_secs: m.duration, view_once: canViewOnce && viewOnce, album },
         );
       }
       onSent();

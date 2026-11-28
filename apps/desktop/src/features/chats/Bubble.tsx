@@ -7,7 +7,7 @@ import { plainText } from "../../lib/formatting";
 import { Icon, type IconName } from "../../ui/Icon";
 import { ForwardDialog } from "./ForwardDialog";
 import { ReceiptsDialog } from "../groups/ReceiptsDialog";
-import { MediaBlock } from "./MediaBlock";
+import { AlbumGrid, MediaBlock } from "./MediaBlock";
 import { PollBlock } from "./PollBlock";
 import { CardBlock, LinkPreview } from "./CardBlock";
 import { RichText } from "./RichText";
@@ -71,6 +71,7 @@ export function Bubble({
   selecting = false,
   selected = false,
   onToggleSelect,
+  album,
 }: {
   m: MessageView;
   chat: string;
@@ -90,6 +91,8 @@ export function Bubble({
   selecting?: boolean;
   selected?: boolean;
   onToggleSelect?: (m: MessageView) => void;
+  /** Álbum (D02): esta mensagem abre a grade com todos os itens. */
+  album?: MessageView[];
   onError: (e: string) => void;
   onReply: (m: MessageView) => void;
   onEdit: (m: MessageView) => void;
@@ -206,7 +209,7 @@ export function Bubble({
             </div>
           )}
           {m.card?.kind === "link" && !m.revoked && <LinkPreview {...m.card} />}
-          {m.media && !m.revoked && <MediaBlock chat={chat} m={m} onError={onError} />}
+          {m.media && !m.revoked && (album ? <AlbumGrid chat={chat} items={album} onError={onError} /> : <MediaBlock chat={chat} m={m} onError={onError} />)}
           {m.view_once && !m.revoked ? (
             <span className="inline-flex flex-col gap-0.5">
               <span className="inline-flex items-center gap-1.5 font-medium">

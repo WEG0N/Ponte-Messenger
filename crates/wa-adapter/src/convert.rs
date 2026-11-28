@@ -183,6 +183,26 @@ pub(crate) fn expiring_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<S
     })
 }
 
+/// A mensagem faz parte de um álbum (D02): o app oficial embrulha cada foto ou vídeo do álbum e aponta para a
+/// mensagem "pai" na associação. `msg` é a mensagem como veio (antes de desembrulhar).
+pub(crate) fn album_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
+    use wa::message_association::AssociationType;
+    let a = msg
+        .message_context_info
+        .as_option()?
+        .message_association
+        .as_option()?;
+    if a.association_type != Some(AssociationType::MEDIA_ALBUM) {
+        return None;
+    }
+    let album = a.parent_message_key.as_option()?.id.clone()?;
+    Some(SyncFact::AlbumItem {
+        chat: chat.to_owned(),
+        id: id.to_owned(),
+        album,
+    })
+}
+
 /// O vídeo da mensagem é um GIF (D04): o app oficial manda GIF como vídeo com `gif_playback`.
 pub(crate) fn gif_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
     if msg.is_view_once() {
@@ -449,6 +469,9 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         out.push(f);
     }
     if let Some(f) = gif_fact(&m.message, &chat, &info.id) {
+        out.push(f);
+    }
+    if let Some(f) = album_fact(&m.message, &chat, &info.id) {
         out.push(f);
     }
     if m.message.is_view_once() {
@@ -1104,6 +1127,14 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                 {
                     out.push(f);
                 }
+                if let Some(f) = hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .and_then(|msg| album_fact(msg, &m.chat, &m.id))
+                {
+                    out.push(f);
+                }
                 if hm
                     .message
                     .as_option()
@@ -1476,6 +1507,21 @@ mod tests {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
         m
+    }
+
+    #[test]
+    fn album_children_point_to_the_parent() {
+        let mut key = wa::MessageKey::default();
+        key.id = Some("PAI".into());
+        key.from_me = Some(false);
+        let mut img = wa::Message::default();
+        img.image_message = buffa::MessageField::some(wa::message::ImageMessage::default());
+        let child = wacore::proto_helpers::wrap_as_album_child(img.clone(), key);
+        assert!(matches!(
+            album_fact(&child, "c", "F1"),
+            Some(SyncFact::AlbumItem { album, .. }) if album == "PAI"
+        ));
+        assert!(album_fact(&img, "c", "F1").is_none());
     }
 
     #[test]

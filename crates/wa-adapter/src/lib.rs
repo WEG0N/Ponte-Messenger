@@ -106,6 +106,15 @@ pub trait WaEngine: Send + Sync + 'static {
         scratch: &std::path::Path,
     ) -> Result<MediaRef, EngineError>;
     /// Envia a mensagem de mídia já no servidor, com o id dado (fila de saída, como o texto).
+    /// Abre um álbum (D02): manda a mensagem "pai" `id`, com quantas fotos e vídeos virão. As mídias seguem com
+    /// o vínculo (`SyncSink::album_of`).
+    async fn send_album(
+        &self,
+        chat: &str,
+        id: &str,
+        images: u32,
+        videos: u32,
+    ) -> Result<(), EngineError>;
     async fn send_media(
         &self,
         chat: &str,
@@ -635,6 +644,10 @@ pub trait SyncSink: Send + Sync + 'static {
     /// O vídeo a enviar é um GIF (D04).
     fn is_gif(&self, _chat: &str, _id: &str) -> bool {
         false
+    }
+    /// Álbum da mensagem a enviar (D02).
+    fn album_of(&self, _chat: &str, _id: &str) -> Option<String> {
+        None
     }
     /// Temporizador das mensagens temporárias da conversa (C15), para as mensagens enviadas saírem com o prazo.
     fn chat_timer(&self, _chat: &str) -> u32 {

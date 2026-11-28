@@ -999,6 +999,16 @@ impl WaEngine for SimulatedEngine {
     }
 
     /// Simulado: segue o mesmo caminho do texto (ACK e recibos simulados).
+    async fn send_album(
+        &self,
+        _chat: &str,
+        _id: &str,
+        _images: u32,
+        _videos: u32,
+    ) -> Result<(), EngineError> {
+        self.connected()
+    }
+
     async fn send_media(
         &self,
         chat: &str,

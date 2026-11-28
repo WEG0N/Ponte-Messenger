@@ -949,6 +949,17 @@ impl WaEngine for WhatsAppRustEngine {
         {
             msg = view_once_message(msg);
         }
+        let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
+        if matches!(media.kind, MessageKind::Image | MessageKind::Video)
+            && let Ok(Some(album)) = tokio::task::spawn_blocking(move || s.album_of(&c, &i)).await
+        {
+            // Álbum (D02): a mídia vai embrulhada, apontando para a mensagem "pai".
+            let mut key = waproto::whatsapp::MessageKey::default();
+            key.remote_jid = Some(chat.to_owned());
+            key.from_me = Some(true);
+            key.id = Some(album);
+            msg = wacore::proto_helpers::wrap_as_album_child(msg, key);
+        }
         self.inflight
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -965,6 +976,28 @@ impl WaEngine for WhatsAppRustEngine {
                 Err(send_error(e))
             }
         }
+    }
+
+    async fn send_album(
+        &self,
+        chat: &str,
+        id: &str,
+        images: u32,
+        videos: u32,
+    ) -> Result<(), EngineError> {
+        use waproto::whatsapp as wa;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let mut a = wa::message::AlbumMessage::default();
+        a.expected_image_count = Some(images);
+        a.expected_video_count = Some(videos);
+        let mut msg = wa::Message::default();
+        msg.album_message = buffa::MessageField::some(a);
+        let req = whatsapp_rust::SendRequest::new(&jid, msg)
+            .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
+        client.send(req).await.map(|_| ()).map_err(send_error)
     }
 
     async fn send_forward(

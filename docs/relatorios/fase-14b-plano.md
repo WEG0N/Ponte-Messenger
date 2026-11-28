@@ -78,7 +78,8 @@
 
 - [x] **D04 GIFs:** receber e reproduzir (loop, sem som), e enviar GIF do disco (convertido em MP4 pelo
   Windows, como o app oficial manda). Sem busca em serviços de terceiros.
-- [ ] **D02 Álbuns:** agrupar fotos seguidas e enviar várias como álbum.
+- [x] **D02 Álbuns:** fotos e vídeos do mesmo álbum aparecem juntos numa grade (2×2, "+N"); duas ou mais
+  enviadas de uma vez vão como álbum (sem conexão para abrir o álbum, vão soltas).
 - [ ] **D13 Editor antes de enviar:** recortar, girar, desenhar e texto.
 - [ ] **D14 Câmera do PC:** tirar foto e gravar vídeo pela webcam (reaproveitando a captura das chamadas).
 - [ ] **D11 Criador de figurinhas:** a partir de uma imagem, com recorte e texto, gerando WebP 512×512.

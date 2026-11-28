@@ -363,6 +363,12 @@ pub enum SyncFact {
         chat: String,
         id: String,
     },
+    /// A foto ou o vídeo `id` faz parte do álbum `album` (D02): aparecem juntos.
+    AlbumItem {
+        chat: String,
+        id: String,
+        album: String,
+    },
     /// Foto ou vídeo de visualização única (C16): o conteúdo nunca é guardado nem mostrado aqui (abre só no celular).
     ViewOnce {
         chat: String,
@@ -560,6 +566,7 @@ impl std::fmt::Debug for SyncFact {
             Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
             Self::ViewOnce { .. } => "ViewOnce",
             Self::Gif { .. } => "Gif",
+            Self::AlbumItem { .. } => "AlbumItem",
             Self::RevokedByAdmin { .. } => "RevokedByAdmin",
             Self::GroupParent { .. } => "GroupParent",
             Self::CommunityName { .. } => "CommunityName",
@@ -628,6 +635,7 @@ impl SyncFact {
             | Self::Poll { chat, .. }
             | Self::ViewOnce { chat, .. }
             | Self::Gif { chat, .. }
+            | Self::AlbumItem { chat, .. }
             | Self::MessagePin { chat, .. }
             | Self::Card { chat, .. }
             | Self::ChatTimer { chat, .. }

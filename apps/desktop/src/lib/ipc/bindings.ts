@@ -127,6 +127,11 @@ export const commands = {
 	setStatusPrivacy: (mode: string, jids: string[], options?: InvokeOptions) => __TAURI_INVOKE<StatusPrivacyView>("set_status_privacy", { mode, jids }, options),
 	/**  Status de voz (I05): termina a gravação em andamento (a mesma das mensagens de voz) e publica. */
 	postVoiceStatus: (options?: InvokeOptions) => __TAURI_INVOKE<null>("post_voice_status", undefined, options),
+	/**
+	 *  Abre um álbum (D02) para mandar várias fotos e vídeos juntos: devolve o id que vai em cada mídia
+	 *  (`MediaExtras::album`). Precisa de conexão; sem ela, a interface manda as mídias soltas.
+	 */
+	startAlbum: (jid: string, images: number, videos: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_album", { jid, images, videos }, options),
 	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
 	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
 	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */
@@ -1239,6 +1244,8 @@ export type MediaExtras_Deserialize = {
 	duration_secs?: number | null,
 	/**  Visualização única (C16), só para foto ou vídeo. */
 	view_once: boolean,
+	/**  Álbum aberto com `start_album` (D02), para foto ou vídeo. */
+	album?: string | null,
 };
 
 /**  O que a interface mede no arquivo antes de enviar, e as opções de envio. */
@@ -1250,6 +1257,8 @@ export type MediaExtras_Serialize = {
 	duration_secs: number | null,
 	/**  Visualização única (C16), só para foto ou vídeo. */
 	view_once: boolean,
+	/**  Álbum aberto com `start_album` (D02), para foto ou vídeo. */
+	album: string | null,
 };
 
 /**  Mídia como a interface mostra: dados para o espaço reservado e a miniatura; o arquivo vem por `media_url`. */
@@ -1380,6 +1389,8 @@ export type MessageView_Deserialize = {
 	view_once: boolean,
 	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
 	gif: boolean,
+	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
+	album?: string | null,
 	/**  Contato compartilhado ou localização (C24, C25). */
 	card?: Card_Deserialize | null,
 	/**  Pessoas citadas com "@" (C10). */
@@ -1416,6 +1427,8 @@ export type MessageView_Serialize = {
 	view_once: boolean,
 	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
 	gif: boolean,
+	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
+	album: string | null,
 	/**  Contato compartilhado ou localização (C24, C25). */
 	card: Card_Serialize | null,
 	/**  Pessoas citadas com "@" (C10). */
