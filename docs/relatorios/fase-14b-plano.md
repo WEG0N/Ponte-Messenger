@@ -112,11 +112,11 @@
 - [ ] **Pendências de avisos e configurações:**
   - foto do remetente no aviso;
   - abrir o app fechado por um aviso antigo (ativador COM no instalador);
-  - papel de parede;
-  - substituição de emoji;
+  - [feito] papel de parede (seis tons, claros e escuros);
+  - [feito] substituição de emoji (":)" e espaço vira 🙂; liga e desliga);
   - download automático (D16) e mídia expirada no servidor;
-  - teste de microfone e câmera;
-  - editar a lista "Meus contatos, exceto…".
+  - [feito] teste de microfone e câmera (prévia e nível, nas configurações de conversa);
+  - [feito] editar a lista "Meus contatos, exceto…" (privacidade do status).
 - [ ] **Pendências de chamadas:**
   - trocar dispositivo durante a chamada;
   - indicador de quem fala;

@@ -1,6 +1,6 @@
 // Preferências deste computador: notificações por tipo, prévia e som (L02); Enter envia e corretor (L04); tamanho
 // da interface (L03); iniciar com o Windows (L10). Valem na hora.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands } from "../../lib/ipc/bindings";
 import type { Preferences_Serialize as Preferences } from "../../lib/ipc/bindings";
 import { usePreferences, ZOOM_OPTIONS } from "../../lib/prefs";
@@ -94,14 +94,109 @@ export function NotificationSettings() {
   );
 }
 
+const WALLPAPERS: { id: string; label: string }[] = [
+  { id: "default", label: t("Padrão do tema") },
+  { id: "sage", label: t("Sálvia") },
+  { id: "sand", label: t("Areia") },
+  { id: "sky", label: t("Céu") },
+  { id: "rose", label: t("Rosa") },
+  { id: "slate", label: t("Ardósia") },
+];
+
+/** Teste de microfone e câmera: prévia da câmera e o nível do microfone, sem gravar nada. */
+function DeviceTest() {
+  const [on, setOn] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (!on) return;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let raf = 0;
+    let alive = true;
+    setError(null);
+    void navigator.mediaDevices
+      .getUserMedia({ audio: true, video: true })
+      .catch(() => navigator.mediaDevices.getUserMedia({ audio: true }))
+      .then((s) => {
+        if (!alive) return s.getTracks().forEach((tr) => tr.stop());
+        stream = s;
+        if (video.current && s.getVideoTracks().length > 0) {
+          video.current.srcObject = s;
+          void video.current.play().catch(() => {});
+        }
+        ctx = new AudioContext();
+        const an = ctx.createAnalyser();
+        an.fftSize = 512;
+        ctx.createMediaStreamSource(s).connect(an);
+        const buf = new Uint8Array(an.fftSize);
+        const tick = () => {
+          an.getByteTimeDomainData(buf);
+          let peak = 0;
+          for (const b of buf) peak = Math.max(peak, Math.abs(b - 128));
+          setLevel(Math.min(1, peak / 100));
+          raf = requestAnimationFrame(tick);
+        };
+        tick();
+      })
+      .catch((e: unknown) => alive && setError(String(e).includes("NotAllowed") ? t("Sem acesso ao microfone ou à câmera.") : errorText(e)));
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      stream?.getTracks().forEach((tr) => tr.stop());
+      void ctx?.close();
+    };
+  }, [on]);
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => setOn((v) => !v)}>
+        {on ? t("Parar o teste de microfone e câmera") : t("Testar microfone e câmera")}
+      </button>
+      {on && (
+        <div className="flex items-center gap-3">
+          <video ref={video} muted playsInline className="h-24 w-32 -scale-x-100 rounded-lg bg-black object-cover" />
+          <div className="flex flex-1 flex-col gap-1">
+            <span className="text-xs text-muted">{t("Fale algo: a barra mostra o microfone.")}</span>
+            <div className="h-2 overflow-hidden rounded-full bg-surface" role="meter" aria-label={t("Nível do microfone")} aria-valuenow={Math.round(level * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-2 rounded-full bg-accent transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
+            </div>
+          </div>
+        </div>
+      )}
+      {error && <p className="m-0 text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
 export function ChatSettings() {
-  const [p, save, error] = useSaver();
+  const [p, save, error, saveAll] = useSaver();
   const [keys, setKeys] = useState(false);
   return (
     <div className={card}>
       {keys && <ShortcutsDialog onClose={() => setKeys(false)} />}
       <Toggle label={t("Enter envia a mensagem")} hint={p.enter_sends ? t("Shift+Enter quebra a linha.") : t("Ctrl+Enter envia; Enter quebra a linha.")} k="enter_sends" p={p} save={save} />
       <Toggle label={t("Corretor ortográfico")} k="spellcheck" p={p} save={save} />
+      <Toggle label={t("Trocar texto por emoji")} hint={t("Ao digitar, \":)\" e espaço vira 🙂.")} k="emoji_replace" p={p} save={save} />
+      <div className="flex items-center justify-between gap-3">
+        <span>{t("Papel de parede")}</span>
+        <div className="flex gap-1.5" role="radiogroup" aria-label={t("Papel de parede")}>
+          {WALLPAPERS.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              role="radio"
+              aria-checked={p.wallpaper === w.id}
+              aria-label={w.label}
+              title={w.label}
+              data-wallpaper={w.id}
+              className={`h-7 w-7 rounded-full border-2 ${w.id === "default" ? "bg-chat" : ""} ${p.wallpaper === w.id ? "border-accent" : "border-border"}`}
+              onClick={() => saveAll({ ...p, wallpaper: w.id })}
+            />
+          ))}
+        </div>
+      </div>
+      <DeviceTest />
       <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => setKeys(true)}>
         {t("Ver atalhos de teclado (Ctrl+/)")}
       </button>

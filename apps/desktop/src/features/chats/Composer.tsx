@@ -13,6 +13,7 @@ import { StickerMaker } from "./StickerMaker";
 import { CameraDialog } from "./CameraDialog";
 import { EventDialog } from "./EventBlock";
 import { takeSharedFor } from "./ShareDialog";
+import { replaceEmojiShortcut } from "../../lib/emojiReplace";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -564,12 +565,21 @@ export function Composer({
           aria-label={t("Mensagem")}
           className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:text-muted"
           onChange={(e) => {
-            setText(e.target.value);
-            setCaret(e.target.selectionStart ?? e.target.value.length);
+            let value = e.target.value;
+            let at = e.target.selectionStart ?? value.length;
+            // ":)" seguido de espaço vira 🙂 (configuração).
+            const r = prefs.emoji_replace ? replaceEmojiShortcut(value, at) : null;
+            if (r) {
+              value = r.text;
+              at = r.caret;
+              requestAnimationFrame(() => ref.current?.setSelectionRange(at, at));
+            }
+            setText(value);
+            setCaret(at);
             setMentionClosed(false);
             setPick(0);
-            if (!editing) latest.current = e.target.value;
-            if (e.target.value && !editing) typing();
+            if (!editing) latest.current = value;
+            if (value && !editing) typing();
           }}
           onPaste={(e) => {
             // Imagem colada da área de transferência (C27): vai para a prévia de envio.

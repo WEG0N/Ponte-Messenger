@@ -47,7 +47,14 @@ pub struct Preferences {
     pub dnd_until_ms: f64,
     /// Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04).
     pub global_shortcut: bool,
+    /// Trocar texto por emoji ao digitar (":)" vira 🙂).
+    pub emoji_replace: bool,
+    /// Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`.
+    pub wallpaper: String,
 }
+
+/// Papéis de parede aceitos (a interface tem as cores de cada tema).
+pub const WALLPAPERS: [&str; 6] = ["default", "sage", "sand", "sky", "rose", "slate"];
 
 impl Default for Preferences {
     fn default() -> Self {
@@ -65,6 +72,8 @@ impl Default for Preferences {
             auto_update: true,
             dnd_until_ms: 0.0,
             global_shortcut: false,
+            emoji_replace: true,
+            wallpaper: "default".into(),
         }
     }
 }
@@ -73,6 +82,9 @@ impl Preferences {
     /// Corrige valores fora da faixa (arquivo editado à mão, versão antiga).
     pub fn sanitized(mut self) -> Self {
         self.zoom = self.zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        if !WALLPAPERS.contains(&self.wallpaper.as_str()) {
+            "default".clone_into(&mut self.wallpaper);
+        }
         self
     }
 }

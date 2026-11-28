@@ -14,6 +14,7 @@ import { Composer } from "./Composer";
 import { ForwardDialog } from "./ForwardDialog";
 import { canForwardAll, copyText, inOrder, starTarget } from "../../lib/selection";
 import { albumRuns } from "../../lib/albums";
+import { usePreferences } from "../../lib/prefs";
 import { timerLabel, useChatTimer } from "./ChatTimer";
 import { errorText, plural, t } from "../../lib/i18n";
 
@@ -64,6 +65,7 @@ export function Conversation({
 
   const [msgs, setMsgs] = useState<MessageView[]>([]);
   const albums = useMemo(() => albumRuns(msgs), [msgs]);
+  const [prefs] = usePreferences();
   const [hasMore, setHasMore] = useState(true);
   // Histórico antigo (C31): o pedido ao celular vale uma vez por abertura da conversa.
   const [olderAsked, setOlderAsked] = useState(false);
@@ -214,7 +216,7 @@ export function Conversation({
 
   return (
     <div className="flex h-full">
-    <div className="flex h-full min-w-0 flex-1 flex-col bg-chat">
+    <div className="flex h-full min-w-0 flex-1 flex-col bg-chat" data-wallpaper={prefs.wallpaper}>
       <header className="flex h-16 shrink-0 items-center border-b border-border bg-surface px-3">
         <button
           type="button"

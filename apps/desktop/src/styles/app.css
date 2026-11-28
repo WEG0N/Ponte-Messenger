@@ -257,3 +257,15 @@ button {
   background: hsl(var(--h) 26% 24%);
   color: hsl(var(--h) 55% 82%);
 }
+
+/* Papel de parede da conversa (configuração): tons claros e escuros; "default" usa o fundo da paleta. */
+[data-wallpaper="sage"] { background-color: #dfe9df; }
+[data-wallpaper="sand"] { background-color: #efe6d4; }
+[data-wallpaper="sky"] { background-color: #dce8f0; }
+[data-wallpaper="rose"] { background-color: #f2e2e2; }
+[data-wallpaper="slate"] { background-color: #e1e4e8; }
+:root[data-theme="dark"] [data-wallpaper="sage"] { background-color: #18241d; }
+:root[data-theme="dark"] [data-wallpaper="sand"] { background-color: #262118; }
+:root[data-theme="dark"] [data-wallpaper="sky"] { background-color: #172129; }
+:root[data-theme="dark"] [data-wallpaper="rose"] { background-color: #281c1e; }
+:root[data-theme="dark"] [data-wallpaper="slate"] { background-color: #1c1f23; }

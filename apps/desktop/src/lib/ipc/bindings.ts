@@ -1656,6 +1656,10 @@ export type Preferences_Deserialize = {
 	dnd_until_ms?: number | null,
 	/**  Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04). */
 	global_shortcut?: boolean,
+	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
+	emoji_replace?: boolean,
+	/**  Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`. */
+	wallpaper?: string,
 };
 
 export type Preferences_Serialize = {
@@ -1688,6 +1692,10 @@ export type Preferences_Serialize = {
 	dnd_until_ms: number | null,
 	/**  Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04). */
 	global_shortcut: boolean,
+	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
+	emoji_replace: boolean,
+	/**  Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`. */
+	wallpaper: string,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */
