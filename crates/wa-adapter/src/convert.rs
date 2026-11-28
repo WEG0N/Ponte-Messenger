@@ -498,6 +498,15 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
 
 /// Mídia da mensagem (imagem, vídeo, áudio, voz, documento, figurinha). Visualização única nunca é guardada (C16).
 pub(crate) fn media_of(msg: &wa::Message) -> Option<MediaRef> {
+    media_parts(msg).filter(|m| !m.media_key.is_empty() && !m.file_enc_sha256.is_empty())
+}
+
+/// Mídia de uma publicação de canal: vai sem cifra (sem chave), conferida pelo resumo do arquivo.
+pub(crate) fn channel_media_of(msg: &wa::Message) -> Option<MediaRef> {
+    media_parts(msg).filter(|m| m.media_key.is_empty() && !m.file_sha256.is_empty())
+}
+
+fn media_parts(msg: &wa::Message) -> Option<MediaRef> {
     if msg.is_view_once() {
         return None;
     }
@@ -520,9 +529,9 @@ pub(crate) fn media_of(msg: &wa::Message) -> Option<MediaRef> {
         Some(MediaRef {
             kind,
             direct_path: path.clone().filter(|p| !p.is_empty())?,
-            media_key: key.clone().filter(|k| !k.is_empty())?,
-            file_enc_sha256: enc.clone()?,
-            file_sha256: sha.clone()?,
+            media_key: key.clone().unwrap_or_default(),
+            file_enc_sha256: enc.clone().unwrap_or_default(),
+            file_sha256: sha.clone().unwrap_or_default(),
             file_length: len.unwrap_or(0),
             mimetype: mime.clone(),
             file_name: name,
@@ -808,6 +817,13 @@ pub(crate) fn channel_post_facts(
         kind,
         text,
     })];
+    if let Some(media) = p.message.as_ref().and_then(channel_media_of) {
+        out.push(SyncFact::Media {
+            chat: chat.to_owned(),
+            id: id.clone(),
+            media,
+        });
+    }
     out.push(SyncFact::ChannelPost {
         chat: chat.to_owned(),
         id: id.clone(),
@@ -1437,6 +1453,29 @@ mod tests {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
         m
+    }
+
+    #[test]
+    fn channel_media_goes_without_key_and_chat_media_needs_one() {
+        let mut img = wa::message::ImageMessage::default();
+        img.direct_path = Some("/m1/v/t24/abc".into());
+        img.file_sha256 = Some(vec![1; 32]);
+        img.file_length = Some(1234);
+        img.caption = Some("foto do canal".into());
+        let mut m = wa::Message::default();
+        m.image_message = buffa::MessageField::some(img.clone());
+        let ch = channel_media_of(&m).unwrap();
+        assert_eq!(ch.kind, MessageKind::Image);
+        assert!(ch.media_key.is_empty());
+        assert!(
+            media_of(&m).is_none(),
+            "conversa comum sem chave não vira mídia"
+        );
+        img.media_key = Some(vec![2; 32]);
+        img.file_enc_sha256 = Some(vec![3; 32]);
+        m.image_message = buffa::MessageField::some(img);
+        assert!(media_of(&m).is_some());
+        assert!(channel_media_of(&m).is_none());
     }
 
     #[test]

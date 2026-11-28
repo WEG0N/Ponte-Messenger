@@ -2547,11 +2547,12 @@ impl whatsapp_rust::download::Downloadable for Dl<'_> {
     fn direct_path(&self) -> Option<&str> {
         Some(&self.0.direct_path)
     }
+    // Sem chave (publicações de canal): a biblioteca baixa o arquivo sem cifra e confere o resumo.
     fn media_key(&self) -> Option<&[u8]> {
-        Some(&self.0.media_key)
+        Some(self.0.media_key.as_slice()).filter(|k| !k.is_empty())
     }
     fn file_enc_sha256(&self) -> Option<&[u8]> {
-        Some(&self.0.file_enc_sha256)
+        Some(self.0.file_enc_sha256.as_slice()).filter(|k| !k.is_empty())
     }
     fn file_sha256(&self) -> Option<&[u8]> {
         Some(&self.0.file_sha256)

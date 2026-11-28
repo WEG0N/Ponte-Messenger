@@ -6,6 +6,7 @@ import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { RichText } from "../chats/RichText";
+import { MediaBlock } from "../chats/MediaBlock";
 import { currentLang, errorText, t } from "../../lib/i18n";
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
@@ -114,11 +115,12 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
                 </div>
               )}
               <article className="group relative mb-3 max-w-[640px] rounded-bubble rounded-bl-md bg-bubble-in px-3.5 pb-1.5 pt-2.5 text-[14.5px] leading-[1.45] text-bubble-in-text shadow-[0_1px_1px_rgb(0_0_0/0.06)]">
+                {m.media && !m.revoked && <MediaBlock chat={channel.jid} m={m} onError={setError} />}
                 {m.revoked ? (
                   <i className="opacity-75">{t("Publicação apagada")}</i>
                 ) : m.body ? (
                   <RichText text={m.body} />
-                ) : (
+                ) : m.media ? null : (
                   <i className="opacity-80">{m.placeholder ?? t("Publicação")}</i>
                 )}
                 <div className="mt-1 flex items-center justify-end gap-2 text-[11px] text-muted">{formatMessageTime(m.ts_ms)}</div>

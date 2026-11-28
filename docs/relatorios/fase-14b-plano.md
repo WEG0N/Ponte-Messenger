@@ -67,7 +67,8 @@
 - [x] Menções nas legendas de mídia: "@" com sugestões na janela de envio de arquivos; a legenda leva a lista
   de pessoas citadas, como o texto.
 - [x] "Apagada por um admin".
-- [ ] Mídia nas publicações de canais.
+- [x] Mídia nas publicações de canais: foto, vídeo, áudio e documento aparecem e baixam (vão sem cifra,
+  conferidas pelo resumo do arquivo).
 - [ ] Foto da comunidade e criar grupo dentro da comunidade.
 - [x] Nome da comunidade na lista de conversas (aparece depois de abrir o grupo ou a página da comunidade).
 - [ ] Status: publicar de voz e tocar áudio; mudar a privacidade pelo Ponte; recibo de leitura respeitando K04.
