@@ -1478,6 +1478,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             start_album,
             set_favorite,
             crate::contact::save_contact,
+            crate::contact::report,
             chat_lists,
             create_chat_list,
             delete_chat_list,

@@ -106,6 +106,17 @@ pub trait WaEngine: Send + Sync + 'static {
         scratch: &std::path::Path,
     ) -> Result<MediaRef, EngineError>;
     /// Envia a mensagem de mídia já no servidor, com o id dado (fila de saída, como o texto).
+    /// Denuncia (E10) a mensagem `id` (de `ts_ms`, autor `sender` num grupo): só a mensagem, o contato ou o
+    /// grupo, conforme `kind`.
+    async fn report(
+        &self,
+        chat: &str,
+        id: &str,
+        ts_ms: i64,
+        sender: Option<&str>,
+        kind: ReportKind,
+        group_subject: Option<&str>,
+    ) -> Result<(), EngineError>;
     /// Salva ou renomeia um contato (E06), também na agenda do celular.
     async fn save_contact(&self, jid: &str, full_name: &str) -> Result<(), EngineError>;
     /// Cria ou renomeia uma lista de conversas (B08), sincronizada com o celular.
@@ -636,6 +647,17 @@ impl std::fmt::Debug for ReadMark {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("ReadMark(<oculto>)")
     }
+}
+
+/// De onde vem a denúncia (E10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportKind {
+    /// Do menu da mensagem.
+    Message,
+    /// Dos dados do contato.
+    Contact,
+    /// Dos dados do grupo.
+    Group,
 }
 
 /// Destino dos fatos de sincronização: grava no `app.db` (implementado pelo app sobre `ponte-sync`).

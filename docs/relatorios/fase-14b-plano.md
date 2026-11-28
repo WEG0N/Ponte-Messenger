@@ -19,7 +19,7 @@
 - [x] **C28 Emojis:** seletor de emojis no compositor (categorias, busca, recentes).
 - [x] **D10 Enviar figurinhas:** seletor com recentes e favoritas, figurinhas recebidas reaproveitadas e envio de WebP.
   Lottie (animadas) é só exibição.
-- [~] **E04 Dados do contato:** (feito: foto, nome, número, recado, galeria, grupos em comum, bloquear; falta denunciar (E10)) painel lateral da conversa 1:1 (foto, nome, recado, número, mídia, links e documentos
+- [x] **E04 Dados do contato:** (feito: foto, nome, número, recado, galeria, grupos em comum, bloquear, denunciar) painel lateral da conversa 1:1 (foto, nome, recado, número, mídia, links e documentos
   (D15), grupos em comum, mensagens temporárias, bloquear, denunciar (E10)).
 - [x] **D15 Mídia, links e documentos:** galeria por conversa (também no painel do grupo).
 - [x] **C17 Enquetes:** criar, votar, ver resultados, receber. Quiz e enquetes de canal ficam para depois; o voto
@@ -96,7 +96,8 @@
 - [ ] **E07 Código de segurança:** adiado. A biblioteca não calcula o número de segurança, e calcular por
   conta própria arriscaria mostrar um código diferente do celular (falsa confiança ou falso alarme), além de
   esbarrar na regra de não implementar criptografia própria. Fica até a biblioteca oferecer.
-- [ ] **E10 Denunciar** (contato, grupo e mensagem).
+- [x] **E10 Denunciar** (contato, grupo e mensagem), com confirmação; contato e mensagem fora de grupo também
+  podem ser denunciados e bloqueados de uma vez.
 - [ ] **M08 Não perturbe:** conferir o modo Foco do Windows e silenciar tudo por um tempo.
 - [ ] **M06 Compartilhar do Windows:** destino de compartilhamento ou "Enviar para".
 - [ ] **M04 Atalhos globais**, com o app em segundo plano.

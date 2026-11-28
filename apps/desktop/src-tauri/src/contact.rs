@@ -24,6 +24,55 @@ pub struct ContactInfo {
     pub groups: Vec<CommonGroupView>,
 }
 
+/// Denunciar (E10): `kind` "message" (a mensagem `id`), "contact" ou "group" (a conversa; vai junto a mensagem
+/// recebida mais recente, como o app oficial). `block`: também bloqueia o contato (só "contact"/"message" fora de
+/// grupo).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn report(
+    core: State<'_, Core>,
+    chat: String,
+    id: Option<String>,
+    kind: String,
+    block: bool,
+) -> Result<(), String> {
+    use ponte_wa_adapter::ReportKind;
+    if ponte_core_domain::Jid::parse(&chat).is_err() {
+        return Err("conversa inválida".into());
+    }
+    let group = chat.ends_with("@g.us");
+    let kind = match kind.as_str() {
+        "message" if id.is_some() => ReportKind::Message,
+        "contact" if !group => ReportKind::Contact,
+        "group" if group => ReportKind::Group,
+        _ => return Err("denúncia inválida".into()),
+    };
+    let c2 = chat.clone();
+    let (target, subject) = with_db(&core, move |c| {
+        let t = ponte_sync::report_target(c, &c2, id.as_deref(), None)?;
+        let subject = if c2.ends_with("@g.us") {
+            ponte_sync::group_view(c, &c2)?.and_then(|g| g.subject)
+        } else {
+            None
+        };
+        Ok((t, subject))
+    })
+    .await?;
+    let Some((mid, ts, sender)) = target else {
+        return Err("não há mensagem recebida para acompanhar a denúncia".into());
+    };
+    let eng = engine(&core).await?;
+    eng.report(&chat, &mid, ts, sender.as_deref(), kind, subject.as_deref())
+        .await
+        .map_err(|e| e.to_string())?;
+    if block && !group {
+        eng.set_blocked(&chat, true)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Salva ou renomeia o contato (E06): o nome vai para o celular (e para a agenda dele) e já aparece aqui.
 #[tauri::command]
 #[specta::specta]

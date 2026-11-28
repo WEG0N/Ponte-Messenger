@@ -136,6 +136,12 @@ export const commands = {
 	setFavorite: (jid: string, favorite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { jid, favorite }, options),
 	/**  Salva ou renomeia o contato (E06): o nome vai para o celular (e para a agenda dele) e já aparece aqui. */
 	saveContact: (jid: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_contact", { jid, name }, options),
+	/**
+	 *  Denunciar (E10): `kind` "message" (a mensagem `id`), "contact" ou "group" (a conversa; vai junto a mensagem
+	 *  recebida mais recente, como o app oficial). `block`: também bloqueia o contato (só "contact"/"message" fora de
+	 *  grupo).
+	 */
+	report: (chat: string, id: string | null, kind: string, block: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("report", { chat, id, kind, block }, options),
 	/**  Listas de conversas criadas pela pessoa (B08). */
 	chatLists: (options?: InvokeOptions) => __TAURI_INVOKE<ChatListView[]>("chat_lists", undefined, options),
 	/**  Cria uma lista de conversas (B08), sincronizada com o celular. Devolve o id. */

@@ -978,6 +978,44 @@ impl WaEngine for WhatsAppRustEngine {
         }
     }
 
+    async fn report(
+        &self,
+        chat: &str,
+        id: &str,
+        ts_ms: i64,
+        sender: Option<&str>,
+        kind: crate::ReportKind,
+        group_subject: Option<&str>,
+    ) -> Result<(), EngineError> {
+        use whatsapp_rust::{SpamFlow, SpamReportRequest};
+        let chat_jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let group = chat.ends_with("@g.us");
+        let client = self.online().await?;
+        let req = SpamReportRequest {
+            message_id: id.to_owned(),
+            message_timestamp: u64::try_from(ts_ms / 1000).unwrap_or(0),
+            from_jid: Some(chat_jid.clone()),
+            participant_jid: if group {
+                sender.and_then(|s| s.parse().ok())
+            } else {
+                None
+            },
+            group_jid: group.then_some(chat_jid),
+            group_subject: group_subject.map(str::to_owned),
+            spam_flow: match kind {
+                crate::ReportKind::Message => SpamFlow::MessageMenu,
+                crate::ReportKind::Contact => SpamFlow::ContactInfo,
+                crate::ReportKind::Group => SpamFlow::GroupInfoReport,
+            },
+            ..Default::default()
+        };
+        client
+            .send_spam_report(req)
+            .await
+            .map(|_| ())
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
     async fn save_contact(&self, jid: &str, full_name: &str) -> Result<(), EngineError> {
         let j: Jid = jid.parse().map_err(|_| EngineError::InvalidChat)?;
         let client = self.online().await?;

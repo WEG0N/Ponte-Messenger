@@ -585,6 +585,24 @@ export function GroupPanel({
                 >
                   <Icon name="logout" size={18} /> {t("Sair do grupo")}
                 </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-3 px-5 py-2.5 text-left text-danger hover:bg-surface-2"
+                  onClick={() =>
+                    setConfirm({
+                      title: t("Denunciar o grupo?"),
+                      text: t("As últimas mensagens do grupo vão para análise do WhatsApp. Ninguém do grupo é avisado."),
+                      label: t("Denunciar"),
+                      run: () =>
+                        void commands
+                          .report(jid, null, "group", false)
+                          .then(() => setNotice(t("Denúncia enviada.")))
+                          .catch((e: unknown) => setError(errorText(e))),
+                    })
+                  }
+                >
+                  <Icon name="alert" size={18} /> {t("Denunciar grupo")}
+                </button>
               </div>
             )}
           </>

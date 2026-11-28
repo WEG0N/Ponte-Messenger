@@ -128,7 +128,7 @@ Interface existente não conta como concluído.
 | E07 | Código de segurança | Ver número de segurança/QR para verificar criptografia | ✅ | ◐ (chaves de identidade) | Cálculo do número de segurança | security | Igual ao exibido no celular | ⬜ adiado: a biblioteca não calcula o número de segurança e calcular por conta própria arriscaria um código diferente do celular |
 | E08 | Nomes de usuário | Exibir/buscar por @username (em lançamento em 2026) | 🔎 | ❌ não encontrado | Acompanhar lib / contribuir upstream | — | Bloqueado até suporte na lib | ⬜ |
 | E09 | Perfil comercial | Exibir dados de empresa, verificação | ✅ | ✅ `BusinessStatusUpdate` | Painel | E04 | — | ⬜ |
-| E10 | Denunciar | Denunciar contato/grupo/mensagem | ✅ | ? | Depende do protocolo | — | Confirmar | ⬜ |
+| E10 | Denunciar | Denunciar contato/grupo/mensagem | ✅ | ? | Depende do protocolo | — | Confirmar | 🟨 mensagem, contato e grupo, com confirmação; denunciar e bloquear de uma vez (Fase 14b) |
 
 ## F. Grupos
 

@@ -95,6 +95,8 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
   const [info, setInfo] = useState<ContactInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [blocking, setBlocking] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
   // Salvar ou renomear o contato (E06).
   const [naming, setNaming] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -207,6 +209,38 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
           >
             <Icon name="ban" size={16} /> {t("Bloquear {0}", { 0: info.name })}
           </button>
+          {reported ? (
+            <p className="m-0 px-2 text-xs text-muted" role="status">{t("Denúncia enviada.")}</p>
+          ) : !reporting ? (
+            <button type="button" className="flex items-center gap-2 self-start rounded-lg px-2 py-1.5 text-sm text-danger hover:bg-surface-2" onClick={() => setReporting(true)}>
+              <Icon name="alert" size={16} /> {t("Denunciar {0}", { 0: info.name })}
+            </button>
+          ) : (
+            <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
+              <p className="m-0">{t("As últimas mensagens dele vão para análise do WhatsApp. Ninguém é avisado.")}</p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface" onClick={() => setReporting(false)}>
+                  {t("Cancelar")}
+                </button>
+                {[false, true].map((block) => (
+                  <button
+                    key={String(block)}
+                    type="button"
+                    className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white"
+                    onClick={() => {
+                      setReporting(false);
+                      void commands
+                        .report(info.jid, null, "contact", block)
+                        .then(() => (block ? onClose() : setReported(true)))
+                        .catch((e: unknown) => setError(errorText(e)));
+                    }}
+                  >
+                    {block ? t("Denunciar e bloquear") : t("Denunciar")}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {error && <p className="m-0 text-xs text-danger">{error}</p>}
         </div>
       )}

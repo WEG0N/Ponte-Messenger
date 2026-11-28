@@ -98,7 +98,7 @@ export function Bubble({
   onEdit: (m: MessageView) => void;
 }) {
   const [retrying, setRetrying] = useState(false);
-  const [menu, setMenu] = useState<null | "actions" | "react" | "delete" | "pin">(null);
+  const [menu, setMenu] = useState<null | "actions" | "react" | "delete" | "pin" | "report">(null);
   const [forwarding, setForwarding] = useState(false);
   const [info, setInfo] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -313,7 +313,36 @@ export function Bubble({
                 onClick={() => (pinned ? void act({ kind: "pin", secs: 0 }) : setMenu("pin"))}
               />
             )}
+            {!m.from_me && !m.revoked && <MenuItem icon="alert" label={t("Denunciar…")} danger onClick={() => setMenu("report")} />}
             <MenuItem icon="trash" label={t("Apagar…")} danger onClick={() => setMenu("delete")} />
+          </div>
+        )}
+
+        {menu === "report" && (
+          <div role="menu" className={`absolute top-8 z-30 w-72 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
+            <p className="m-0 px-3 pt-2 text-sm font-medium">{t("Denunciar esta mensagem?")}</p>
+            <p className="m-0 px-3 pb-2 text-xs text-muted">{t("A mensagem e quem a enviou vão para análise do WhatsApp. Ninguém é avisado.")}</p>
+            <MenuItem
+              icon="alert"
+              label={t("Denunciar")}
+              danger
+              onClick={() => {
+                setMenu(null);
+                void commands.report(chat, m.id, "message", false).catch((e: unknown) => onError(errorText(e)));
+              }}
+            />
+            {!group && (
+              <MenuItem
+                icon="ban"
+                label={t("Denunciar e bloquear")}
+                danger
+                onClick={() => {
+                  setMenu(null);
+                  void commands.report(chat, m.id, "message", true).catch((e: unknown) => onError(errorText(e)));
+                }}
+              />
+            )}
+            <MenuItem icon="close" label={t("Cancelar")} onClick={() => setMenu(null)} />
           </div>
         )}
 

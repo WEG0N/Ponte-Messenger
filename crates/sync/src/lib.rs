@@ -924,6 +924,37 @@ pub fn next_list_id(c: &mut SqliteConnection) -> R<String> {
     Ok(n.n.max(1).to_string())
 }
 
+/// Mensagem recebida que acompanha uma denúncia (E10): a indicada, ou a mais recente recebida na conversa
+/// (de `sender`, num grupo, quando dado). Devolve (id, horário em ms, autor).
+pub fn report_target(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: Option<&str>,
+    sender: Option<&str>,
+) -> R<Option<(String, i64, Option<String>)>> {
+    #[derive(QueryableByName)]
+    struct M {
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = BigInt)]
+        ts: i64,
+        #[diesel(sql_type = Nullable<Text>)]
+        sender: Option<String>,
+    }
+    let m: Option<M> = diesel::sql_query(
+        "SELECT id, ts, sender FROM messages
+         WHERE chat = ?1 AND from_me = 0 AND kind <> 'system'
+           AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR sender = ?3)
+         ORDER BY ts DESC, id DESC LIMIT 1",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<Nullable<Text>, _>(id)
+    .bind::<Nullable<Text>, _>(sender)
+    .get_result(c)
+    .optional()?;
+    Ok(m.map(|m| (m.id, m.ts, m.sender)))
+}
+
 /// Conversas favoritas (B09), na ordem do celular.
 pub fn favorites(c: &mut SqliteConnection) -> R<Vec<String>> {
     #[derive(QueryableByName)]

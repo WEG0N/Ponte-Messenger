@@ -1,4 +1,6 @@
 {
+ "denúncia inválida": "invalid report",
+ "não há mensagem recebida para acompanhar a denúncia": "there is no received message to go with the report",
  "dê um nome de até 100 caracteres ao contato": "give the contact a name of up to 100 characters",
  "dê um nome de até 40 caracteres à lista": "give the list a name of up to 40 characters",
  "lista não encontrada": "list not found",
