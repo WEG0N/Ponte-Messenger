@@ -44,7 +44,7 @@ tauri-specta.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22"
-windows = { workspace = true, features = ["Security_Credentials", "Security_Credentials_UI"] }
+windows = { workspace = true, features = ["Security_Credentials", "Security_Credentials_UI", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }
 windows-future = "0.3"
 rand.workspace = true
 hex.workspace = true

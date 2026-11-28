@@ -14,6 +14,7 @@ mod external;
 #[cfg(test)]
 mod fuzz_tests;
 mod groups;
+mod hotkey;
 mod ipc;
 mod limits;
 mod link_preview;
@@ -782,6 +783,11 @@ pub fn run() {
                 open_window(app.handle());
             }
             share::receive(app.handle(), shared);
+            // Atalho global (M04), se ligado nas configurações.
+            hotkey::apply(
+                app.handle(),
+                prefs::load(&app.state::<Core>().dir).global_shortcut,
+            );
             tracing::info!(ms = uptime_ms(), "marco: janela criada");
             Ok(())
         })

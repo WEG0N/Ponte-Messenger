@@ -45,6 +45,8 @@ pub struct Preferences {
     /// Não perturbe (M08): sem avisos até este instante (ms); 0 = desligado, -1 = até desligar. O modo Foco do
     /// Windows já segura os avisos do sistema sozinho.
     pub dnd_until_ms: f64,
+    /// Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04).
+    pub global_shortcut: bool,
 }
 
 impl Default for Preferences {
@@ -62,6 +64,7 @@ impl Default for Preferences {
             start_minimized: true,
             auto_update: true,
             dnd_until_ms: 0.0,
+            global_shortcut: false,
         }
     }
 }
@@ -250,6 +253,9 @@ pub(crate) async fn set_preferences(
         autostart::set(autostart::RUN, autostart::NAME, cmd.as_deref())?;
     }
     save(&core.dir, &prefs).map_err(|e| e.to_string())?;
+    if old.global_shortcut != prefs.global_shortcut {
+        crate::hotkey::apply(&app, prefs.global_shortcut);
+    }
     let _ = PreferencesEvent(prefs).emit(&app);
     Ok(())
 }

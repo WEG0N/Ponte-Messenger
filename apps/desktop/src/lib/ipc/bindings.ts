@@ -1654,6 +1654,8 @@ export type Preferences_Deserialize = {
 	 *  Windows já segura os avisos do sistema sozinho.
 	 */
 	dnd_until_ms?: number | null,
+	/**  Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04). */
+	global_shortcut?: boolean,
 };
 
 export type Preferences_Serialize = {
@@ -1684,6 +1686,8 @@ export type Preferences_Serialize = {
 	 *  Windows já segura os avisos do sistema sozinho.
 	 */
 	dnd_until_ms: number | null,
+	/**  Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04). */
+	global_shortcut: boolean,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */

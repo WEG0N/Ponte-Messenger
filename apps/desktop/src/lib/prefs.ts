@@ -16,6 +16,7 @@ export const DEFAULT_PREFS: Preferences = {
   start_minimized: true,
   auto_update: true,
   dnd_until_ms: 0,
+  global_shortcut: false,
 };
 
 export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;
