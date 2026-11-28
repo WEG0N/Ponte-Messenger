@@ -69,6 +69,13 @@ impl SyncSink for DbSink {
         }
     }
 
+    fn is_gif(&self, chat: &str, id: &str) -> bool {
+        let Ok(mut conn) = self.0.conn() else {
+            return false;
+        };
+        ponte_sync::is_gif(&mut conn, chat, id).unwrap_or(false)
+    }
+
     fn view_once(&self, chat: &str, id: &str) -> bool {
         let Ok(mut conn) = self.0.conn() else {
             return false;

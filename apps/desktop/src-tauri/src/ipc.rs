@@ -894,7 +894,7 @@ pub(crate) async fn send_media(
         sidecar: None,
         key_timestamp: None,
     };
-    let file = prepared.file;
+    let (file, gif) = (prepared.file, prepared.gif);
     with_db(&core, move |c| {
         let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())?;
@@ -907,6 +907,15 @@ pub(crate) async fn send_media(
                     chat: j.clone(),
                     id: i.clone(),
                     mentions,
+                }],
+            )?;
+        }
+        if gif {
+            ponte_sync::apply(
+                c,
+                &[SyncFact::Gif {
+                    chat: j.clone(),
+                    id: i.clone(),
                 }],
             )?;
         }

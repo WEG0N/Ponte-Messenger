@@ -1378,6 +1378,8 @@ export type MessageView_Deserialize = {
 	forwarded: boolean,
 	/**  Visualização única (C16): o conteúdo não aparece aqui. */
 	view_once: boolean,
+	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
+	gif: boolean,
 	/**  Contato compartilhado ou localização (C24, C25). */
 	card?: Card_Deserialize | null,
 	/**  Pessoas citadas com "@" (C10). */
@@ -1412,6 +1414,8 @@ export type MessageView_Serialize = {
 	forwarded: boolean,
 	/**  Visualização única (C16): o conteúdo não aparece aqui. */
 	view_once: boolean,
+	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
+	gif: boolean,
 	/**  Contato compartilhado ou localização (C24, C25). */
 	card: Card_Serialize | null,
 	/**  Pessoas citadas com "@" (C10). */
@@ -1567,6 +1571,8 @@ export type PreparedMedia = {
 	mimetype: string,
 	name: string,
 	size: number | null,
+	/**  Um GIF convertido em vídeo (D04): vai como GIF (loop, sem som). */
+	gif: boolean,
 };
 
 /**  Quem pode. */

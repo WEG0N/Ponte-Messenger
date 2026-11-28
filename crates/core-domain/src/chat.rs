@@ -358,6 +358,11 @@ pub enum SyncFact {
         until_ms: i64,
         at_ms: i64,
     },
+    /// O vídeo é um GIF (D04): toca em loop, sem som e sem controles.
+    Gif {
+        chat: String,
+        id: String,
+    },
     /// Foto ou vídeo de visualização única (C16): o conteúdo nunca é guardado nem mostrado aqui (abre só no celular).
     ViewOnce {
         chat: String,
@@ -554,6 +559,7 @@ impl std::fmt::Debug for SyncFact {
             Self::Poll { options, .. } => return write!(f, "Poll({} opções)", options.len()),
             Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
             Self::ViewOnce { .. } => "ViewOnce",
+            Self::Gif { .. } => "Gif",
             Self::RevokedByAdmin { .. } => "RevokedByAdmin",
             Self::GroupParent { .. } => "GroupParent",
             Self::CommunityName { .. } => "CommunityName",
@@ -621,6 +627,7 @@ impl SyncFact {
             | Self::GroupStale { chat, .. }
             | Self::Poll { chat, .. }
             | Self::ViewOnce { chat, .. }
+            | Self::Gif { chat, .. }
             | Self::MessagePin { chat, .. }
             | Self::Card { chat, .. }
             | Self::ChatTimer { chat, .. }

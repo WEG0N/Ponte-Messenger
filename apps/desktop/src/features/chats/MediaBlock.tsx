@@ -56,6 +56,8 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
   const [speed, setSpeed] = useState(1);
   const ref = useRef<HTMLDivElement>(null);
   const visual = media.kind === "image" || media.kind === "sticker";
+  // GIF (D04): baixa sozinho como as imagens e toca em loop, sem som.
+  const gif = m.gif && media.kind === "video";
   const size = media.size ?? 0;
 
   const load = useCallback(async () => {
@@ -79,7 +81,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
 
   // Imagens e figurinhas: baixa quando aparecem na tela (D01: nada fora da tela).
   useEffect(() => {
-    if (url || !visual || (!media.downloaded && size > AUTO_MAX) || !ref.current) return;
+    if (url || !(visual || gif) || (!media.downloaded && size > AUTO_MAX) || !ref.current) return;
     const io = new IntersectionObserver(
       ([e]) => {
         if (e?.isIntersecting) {
@@ -91,7 +93,7 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
     );
     io.observe(ref.current);
     return () => io.disconnect();
-  }, [url, visual, media.downloaded, size, load]);
+  }, [url, visual, gif, media.downloaded, size, load]);
 
   const ratio = media.width && media.height ? media.width / media.height : 4 / 3;
 
@@ -117,6 +119,24 @@ export function MediaBlock({ chat, m, onError }: { chat: string; m: MessageView;
           </button>
         )}
         {viewer && url && <Viewer url={url} onClose={() => setViewer(false)} onSave={() => void save()} />}
+      </div>
+    );
+  }
+
+  if (gif) {
+    return (
+      <div ref={ref} className="relative mb-1 overflow-hidden rounded-xl bg-black/10" style={{ width: 260, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
+        {url ? (
+          <video src={url} autoPlay loop muted playsInline aria-label={t("GIF")} className="h-full w-full object-cover" />
+        ) : (
+          <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()} aria-label={t("Reproduzir GIF")}>
+            {media.thumbnail && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+            <span className="relative rounded-full bg-black/60 px-3 py-1.5 text-sm font-semibold text-white">
+              {busy ? <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : t("GIF")}
+            </span>
+          </button>
+        )}
+        {url && <span className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/60 px-1.5 text-[11px] font-semibold text-white">{t("GIF")}</span>}
       </div>
     );
   }

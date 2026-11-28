@@ -30,7 +30,7 @@ fn pack(a: u32, b: u32) -> u64 {
     (u64::from(a) << 32) | u64::from(b)
 }
 
-fn video_type(subtype: &GUID, w: u32, h: u32, fps: u32) -> R<IMFMediaType> {
+pub(crate) fn video_type(subtype: &GUID, w: u32, h: u32, fps: u32) -> R<IMFMediaType> {
     // SAFETY: atributos padrão de tipo de mídia.
     unsafe {
         let t = MFCreateMediaType()?;
@@ -44,7 +44,7 @@ fn video_type(subtype: &GUID, w: u32, h: u32, fps: u32) -> R<IMFMediaType> {
     }
 }
 
-fn sample_from(bytes: &[u8], time_100ns: i64, duration_100ns: i64) -> R<IMFSample> {
+pub(crate) fn sample_from(bytes: &[u8], time_100ns: i64, duration_100ns: i64) -> R<IMFSample> {
     // SAFETY: buffer próprio, travado só durante a cópia, com o tamanho alocado.
     unsafe {
         let buf = MFCreateMemoryBuffer(bytes.len() as u32)?;

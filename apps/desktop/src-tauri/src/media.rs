@@ -256,7 +256,12 @@ pub struct PreparedMedia {
     pub mimetype: String,
     pub name: String,
     pub size: f64,
+    /// Um GIF convertido em vídeo (D04): vai como GIF (loop, sem som).
+    pub gif: bool,
 }
+
+/// Maior GIF aceito para converter em vídeo.
+const GIF_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Limite de tamanho do WhatsApp para arquivos (2 GB).
 pub const MAX_SEND: u64 = 2 * 1024 * 1024 * 1024;
@@ -318,6 +323,36 @@ pub fn prepare(
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let file = hex::encode(rand::random::<[u8; 16]>());
     let dest = dir.join(&file);
+    // GIF (D04): vira vídeo MP4 sem som, como o WhatsApp manda. Se não converter, vai como documento.
+    #[cfg(windows)]
+    if mime == "image/gif"
+        && meta.len() <= GIF_MAX_BYTES
+        && let Ok(gif) = std::fs::read(path)
+        && let Ok(v) = ponte_video::gif::gif_to_mp4(&gif, &dir.join(format!("{file}.tmp.mp4")))
+    {
+        let write = || -> std::io::Result<()> {
+            use std::io::Write;
+            let mut enc = EncFile::create(&dest, key, &file)?;
+            enc.write_all(&v.mp4)?;
+            enc.sync()
+        };
+        write().map_err(|e| {
+            let _ = std::fs::remove_file(&dest);
+            e.to_string()
+        })?;
+        return Ok(PreparedMedia {
+            url: url_for(&file),
+            file,
+            kind: ponte_core_domain::chat::MessageKind::Video,
+            mimetype: "video/mp4".into(),
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            size: v.mp4.len() as f64,
+            gif: true,
+        });
+    }
     let copy = || -> std::io::Result<u64> {
         let mut src = std::io::BufReader::with_capacity(256 * 1024, std::fs::File::open(path)?);
         let mut enc =
@@ -340,6 +375,7 @@ pub fn prepare(
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
         size: n as f64,
+        gif: false,
     })
 }
 
@@ -374,6 +410,7 @@ pub fn prepare_bytes(
         mimetype: mime.to_owned(),
         name: name.to_owned(),
         size: bytes.len() as f64,
+        gif: false,
     })
 }
 

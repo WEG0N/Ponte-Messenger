@@ -7,6 +7,8 @@
 
 pub mod annexb;
 pub mod frame;
+#[cfg(windows)]
+pub mod gif;
 
 #[cfg(windows)]
 pub mod camera;

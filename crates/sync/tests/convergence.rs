@@ -197,6 +197,8 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         }),
         // Visualização única (C16): a marca pode chegar antes ou depois da mensagem.
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
+        // GIF (D04): a marca pode chegar antes ou depois do vídeo.
+        1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::Gif { chat, id: format!("M{id}") }),
         // Enquetes (C17): o voto pode chegar antes da enquete; o mais recente de cada pessoa vence.
         1 => (0u8..3, any::<bool>()).prop_map(|(id, secret)| SyncFact::Poll {
             chat: GROUP.into(),

@@ -932,6 +932,16 @@ impl WaEngine for WhatsAppRustEngine {
             whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
         let mut msg = media_message(&client, &jid, media, caption, quote);
         let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
+        if media.kind == MessageKind::Video
+            && tokio::task::spawn_blocking(move || s.is_gif(&c, &i))
+                .await
+                .unwrap_or(false)
+            && let Some(v) = msg.video_message.as_option_mut()
+        {
+            // GIF (D04): toca em loop, sem som, no outro lado.
+            v.gif_playback = Some(true);
+        }
+        let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
         if matches!(media.kind, MessageKind::Image | MessageKind::Video)
             && tokio::task::spawn_blocking(move || s.view_once(&c, &i))
                 .await

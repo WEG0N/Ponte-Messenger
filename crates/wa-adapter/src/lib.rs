@@ -632,6 +632,10 @@ pub trait SyncSink: Send + Sync + 'static {
     fn view_once(&self, _chat: &str, _id: &str) -> bool {
         false
     }
+    /// O vídeo a enviar é um GIF (D04).
+    fn is_gif(&self, _chat: &str, _id: &str) -> bool {
+        false
+    }
     /// Temporizador das mensagens temporárias da conversa (C15), para as mensagens enviadas saírem com o prazo.
     fn chat_timer(&self, _chat: &str) -> u32 {
         0

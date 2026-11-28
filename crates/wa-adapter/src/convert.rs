@@ -183,6 +183,18 @@ pub(crate) fn expiring_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<S
     })
 }
 
+/// O vídeo da mensagem é um GIF (D04): o app oficial manda GIF como vídeo com `gif_playback`.
+pub(crate) fn gif_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
+    if msg.is_view_once() {
+        return None;
+    }
+    let v = msg.get_base_message().video_message.as_option()?;
+    (v.gif_playback == Some(true)).then(|| SyncFact::Gif {
+        chat: chat.to_owned(),
+        id: id.to_owned(),
+    })
+}
+
 /// Cartão da mensagem (C24, C25): contato(s) compartilhado(s) ou localização (fixa ou em tempo real).
 pub(crate) fn card_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
     use ponte_core_domain::card::{self, Card, LocationCard};
@@ -434,6 +446,9 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         });
     }
     if let Some(f) = card_fact(&m.message, &chat, &info.id) {
+        out.push(f);
+    }
+    if let Some(f) = gif_fact(&m.message, &chat, &info.id) {
         out.push(f);
     }
     if m.message.is_view_once() {
@@ -1081,6 +1096,14 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                 {
                     out.push(f);
                 }
+                if let Some(f) = hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .and_then(|msg| gif_fact(msg, &m.chat, &m.id))
+                {
+                    out.push(f);
+                }
                 if hm
                     .message
                     .as_option()
@@ -1453,6 +1476,19 @@ mod tests {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
         m
+    }
+
+    #[test]
+    fn gif_videos_are_marked() {
+        let mut v = wa::message::VideoMessage::default();
+        v.gif_playback = Some(true);
+        let mut m = wa::Message::default();
+        m.video_message = buffa::MessageField::some(v.clone());
+        assert!(matches!(gif_fact(&m, "c", "i"), Some(SyncFact::Gif { .. })));
+        v.gif_playback = Some(false);
+        m.video_message = buffa::MessageField::some(v);
+        assert!(gif_fact(&m, "c", "i").is_none());
+        assert!(gif_fact(&text_msg("oi"), "c", "i").is_none());
     }
 
     #[test]

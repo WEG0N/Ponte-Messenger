@@ -76,7 +76,8 @@
 
 ## Lote 2 — menos frequente
 
-- [ ] **D04 GIFs:** receber e reproduzir, e enviar GIF do disco. Sem busca em serviços de terceiros.
+- [x] **D04 GIFs:** receber e reproduzir (loop, sem som), e enviar GIF do disco (convertido em MP4 pelo
+  Windows, como o app oficial manda). Sem busca em serviços de terceiros.
 - [ ] **D02 Álbuns:** agrupar fotos seguidas e enviar várias como álbum.
 - [ ] **D13 Editor antes de enviar:** recortar, girar, desenhar e texto.
 - [ ] **D14 Câmera do PC:** tirar foto e gravar vídeo pela webcam (reaproveitando a captura das chamadas).
