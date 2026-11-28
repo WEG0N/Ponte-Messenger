@@ -999,6 +999,29 @@ impl WaEngine for SimulatedEngine {
     }
 
     /// Simulado: segue o mesmo caminho do texto (ACK e recibos simulados).
+    async fn create_event(
+        &self,
+        _chat: &str,
+        _draft: &ponte_wa_adapter::EventDraft,
+    ) -> Result<String, EngineError> {
+        self.connected()?;
+        Err(EngineError::Rejected(
+            "eventos não existem no motor simulado".into(),
+        ))
+    }
+
+    async fn respond_event(
+        &self,
+        _chat: &str,
+        _id: &str,
+        _response: &str,
+    ) -> Result<(), EngineError> {
+        self.connected()?;
+        Err(EngineError::Rejected(
+            "eventos não existem no motor simulado".into(),
+        ))
+    }
+
     async fn report(
         &self,
         _chat: &str,

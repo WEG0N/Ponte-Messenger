@@ -63,6 +63,8 @@ pub enum MessageKind {
     Location,
     Contact,
     Poll,
+    /// Evento (C18).
+    Event,
     System,
     Other,
 }
@@ -80,6 +82,7 @@ impl MessageKind {
             Self::Location => "location",
             Self::Contact => "contact",
             Self::Poll => "poll",
+            Self::Event => "event",
             Self::System => "system",
             Self::Other => "other",
         }
@@ -96,6 +99,7 @@ impl MessageKind {
             "location" => Self::Location,
             "contact" => Self::Contact,
             "poll" => Self::Poll,
+            "event" => Self::Event,
             "system" => Self::System,
             _ => Self::Other,
         }
@@ -380,6 +384,17 @@ pub enum SyncFact {
         member: bool,
         at_ms: i64,
     },
+    /// Evento (C18): o convite e o segredo que decifra as respostas.
+    Event(EventRecord),
+    /// Resposta a um evento (C18): `response` = "going", "maybe", "not_going" ou "" (tirou a resposta). O
+    /// `responder` é "me" para esta conta. A mais recente vence.
+    EventResponse {
+        chat: String,
+        event_id: String,
+        responder: String,
+        response: String,
+        at_ms: i64,
+    },
     /// Conversa trancada (B10): fica numa pasta à parte, aberta com o Windows Hello ou a senha do app. O mais
     /// recente vence.
     ChatLocked {
@@ -548,6 +563,24 @@ pub enum SyncFact {
     },
 }
 
+/// Evento (C18). Horários em ms. `creator` = quem criou ("me" para esta conta), como veio.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct EventRecord {
+    pub chat: String,
+    pub id: String,
+    pub creator: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub start_ms: i64,
+    pub end_ms: Option<i64>,
+    pub location: Option<String>,
+    pub join_link: Option<String>,
+    pub canceled: bool,
+    pub secret: Vec<u8>,
+    /// Quando esta versão do convite foi vista (edições: a mais recente vence).
+    pub at_ms: i64,
+}
+
 /// Menção: `token` é o que aparece no texto depois do "@" (número ou LID); `jid` é a pessoa (canônico).
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Mention {
@@ -597,6 +630,9 @@ impl std::fmt::Debug for SyncFact {
             Self::Gif { .. } => "Gif",
             Self::AlbumItem { .. } => "AlbumItem",
             Self::ChatLocked { locked, .. } => return write!(f, "ChatLocked({locked})"),
+            // Nome, lugar e segredo do evento nunca vão para log.
+            Self::Event(e) => return write!(f, "Event(cancelado: {})", e.canceled),
+            Self::EventResponse { response, .. } => return write!(f, "EventResponse({response})"),
             Self::ListEdit { deleted, .. } => return write!(f, "ListEdit(apagada: {deleted})"),
             Self::ListMember { member, .. } => return write!(f, "ListMember({member})"),
             Self::Favorites { chats, .. } => return write!(f, "Favorites({})", chats.len()),
@@ -686,6 +722,13 @@ impl SyncFact {
             Self::PollVote { chat, voter, .. } => {
                 f(chat);
                 f(voter);
+            }
+            Self::Event(e) => f(&mut e.chat),
+            Self::EventResponse {
+                chat, responder, ..
+            } => {
+                f(chat);
+                f(responder);
             }
             Self::RevokedByAdmin { chat, admin, .. } => {
                 f(chat);

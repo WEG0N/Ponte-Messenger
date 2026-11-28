@@ -117,6 +117,10 @@ pub trait WaEngine: Send + Sync + 'static {
         kind: ReportKind,
         group_subject: Option<&str>,
     ) -> Result<(), EngineError>;
+    /// Cria e envia um evento (C18); devolve o id da mensagem.
+    async fn create_event(&self, chat: &str, draft: &EventDraft) -> Result<String, EngineError>;
+    /// Responde a um evento (C18): "going", "maybe" ou "not_going".
+    async fn respond_event(&self, chat: &str, id: &str, response: &str) -> Result<(), EngineError>;
     /// Salva ou renomeia um contato (E06), também na agenda do celular.
     async fn save_contact(&self, jid: &str, full_name: &str) -> Result<(), EngineError>;
     /// Cria ou renomeia uma lista de conversas (B08), sincronizada com o celular.
@@ -651,6 +655,16 @@ impl std::fmt::Debug for ReadMark {
     }
 }
 
+/// Evento a criar (C18). Horários em ms.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EventDraft {
+    pub name: String,
+    pub description: Option<String>,
+    pub start_ms: i64,
+    pub end_ms: Option<i64>,
+    pub join_link: Option<String>,
+}
+
 /// De onde vem a denúncia (E10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReportKind {
@@ -670,6 +684,10 @@ pub trait SyncSink: Send + Sync + 'static {
     fn apply(&self, facts: Vec<SyncFact>) -> Result<(), String>;
     /// O que decifra os votos de uma enquete guardada (C17); `None` se não há enquete ou segredo.
     fn poll_secret(&self, _chat: &str, _id: &str) -> Option<PollSecret> {
+        None
+    }
+    /// Quem criou o evento e o segredo das respostas (C18); `None` se não há evento ou segredo.
+    fn event_secret(&self, _chat: &str, _id: &str) -> Option<(String, Vec<u8>)> {
         None
     }
     /// Prévia de link da mensagem a enviar (C19), gerada antes pelo app.

@@ -978,6 +978,104 @@ impl WaEngine for WhatsAppRustEngine {
         }
     }
 
+    async fn create_event(
+        &self,
+        chat: &str,
+        draft: &crate::EventDraft,
+    ) -> Result<String, EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let params = whatsapp_rust::EventCreationParams::builder()
+            .name(draft.name.trim().to_owned())
+            .maybe_description(draft.description.clone())
+            .start_time(draft.start_ms / 1000)
+            .maybe_end_time(draft.end_ms.map(|t| t / 1000))
+            .maybe_join_link(draft.join_link.clone())
+            .build();
+        let created = client
+            .events()
+            .create(&jid, params)
+            .await
+            .map_err(send_error)?;
+        let id = created.send_result().message_id.as_str().to_owned();
+        let creator = created.creator().to_non_ad_string();
+        let now = now_ms();
+        apply_blocking(
+            self.sink.clone(),
+            vec![
+                SyncFact::Message(ponte_core_domain::chat::MessageRecord {
+                    quoted: None,
+                    chat: chat.to_owned(),
+                    id: id.clone(),
+                    sender: None,
+                    from_me: true,
+                    ts_ms: now,
+                    kind: MessageKind::Event,
+                    text: Some(draft.name.trim().to_owned()),
+                }),
+                SyncFact::Status {
+                    chat: chat.to_owned(),
+                    id: id.clone(),
+                    status: MessageStatus::Sent,
+                },
+                SyncFact::Event(ponte_core_domain::chat::EventRecord {
+                    chat: chat.to_owned(),
+                    id: id.clone(),
+                    creator,
+                    name: draft.name.trim().to_owned(),
+                    description: draft.description.clone(),
+                    start_ms: draft.start_ms,
+                    end_ms: draft.end_ms,
+                    location: None,
+                    join_link: draft.join_link.clone(),
+                    canceled: false,
+                    secret: created.secret().as_bytes().to_vec(),
+                    at_ms: now,
+                }),
+            ],
+        )
+        .await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(id)
+    }
+
+    async fn respond_event(&self, chat: &str, id: &str, response: &str) -> Result<(), EngineError> {
+        use waproto::whatsapp::message::event_response_message::EventResponseType as T;
+        let kind = match response {
+            "going" => T::GOING,
+            "maybe" => T::MAYBE,
+            "not_going" => T::NOT_GOING,
+            _ => return Err(EngineError::Rejected("resposta inválida".into())),
+        };
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
+        let (creator, secret) = tokio::task::spawn_blocking(move || s.event_secret(&c, &i))
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| EngineError::Rejected("evento não encontrado".into()))?;
+        let creator = poll_creator_jid(&client, &creator)?;
+        client
+            .events()
+            .respond_raw(jid, id, &creator, &secret, kind, None)
+            .await
+            .map_err(send_error)?;
+        apply_blocking(
+            self.sink.clone(),
+            vec![SyncFact::EventResponse {
+                chat: chat.to_owned(),
+                event_id: id.to_owned(),
+                responder: "me".to_owned(),
+                response: response.to_owned(),
+                at_ms: now_ms(),
+            }],
+        )
+        .await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(())
+    }
+
     async fn report(
         &self,
         chat: &str,
@@ -3392,6 +3490,61 @@ async fn poll_vote_fact(
     })
 }
 
+/// Resposta a um evento (C18): decifra com o segredo do evento guardado. Sem o evento, é ignorada.
+async fn event_response_fact(
+    client: &Client,
+    sink: &Arc<dyn SyncSink>,
+    m: &InboundMessage,
+) -> Option<SyncFact> {
+    use wacore::proto_helpers::MessageExt;
+    use waproto::whatsapp::message::event_response_message::EventResponseType as T;
+    let enc = m
+        .message
+        .get_base_message()
+        .enc_event_response_message
+        .as_option()?;
+    let event_id = enc.event_creation_message_key.as_option()?.id.clone()?;
+    let info = &m.info;
+    let chat = pn_of(client, &info.source.chat).await;
+    let (s, c, i) = (sink.clone(), chat.clone(), event_id.clone());
+    let (creator, secret) = tokio::task::spawn_blocking(move || s.event_secret(&c, &i))
+        .await
+        .ok()??;
+    let creator = poll_creator_jid(client, &creator).ok()?;
+    let responder = info.source.sender.to_non_ad();
+    let r = match wacore::event::decrypt_event_response_with_secret(
+        enc.enc_payload.as_deref()?,
+        enc.enc_iv.as_deref()?,
+        &secret,
+        &event_id,
+        &creator.to_non_ad_string(),
+        &responder.to_string(),
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(erro = %e, "resposta de evento não decifrada");
+            return None;
+        }
+    };
+    let response = match r.response {
+        Some(T::GOING) => "going",
+        Some(T::MAYBE) => "maybe",
+        Some(T::NOT_GOING) => "not_going",
+        _ => "",
+    };
+    Some(SyncFact::EventResponse {
+        chat,
+        event_id,
+        responder: if info.source.is_from_me {
+            "me".to_owned()
+        } else {
+            convert::strip_device(&info.source.sender.to_string())
+        },
+        response: response.to_owned(),
+        at_ms: r.timestamp_ms.unwrap_or_else(|| info.timestamp.as_millis()),
+    })
+}
+
 fn send_error(e: whatsapp_rust::SendError) -> EngineError {
     use whatsapp_rust::SendError as E;
     match e {
@@ -3655,6 +3808,9 @@ impl InboundDurabilityHook for Durability {
             .collect();
         for m in batch {
             if let Some(f) = poll_vote_fact(&client, &self.sink, m).await {
+                facts.push(f);
+            }
+            if let Some(f) = event_response_fact(&client, &self.sink, m).await {
                 facts.push(f);
             }
         }

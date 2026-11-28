@@ -69,6 +69,11 @@ impl SyncSink for DbSink {
         }
     }
 
+    fn event_secret(&self, chat: &str, id: &str) -> Option<(String, Vec<u8>)> {
+        let mut conn = self.0.conn().ok()?;
+        ponte_sync::event_secret(&mut conn, chat, id).ok()?
+    }
+
     fn album_of(&self, chat: &str, id: &str) -> Option<String> {
         let mut conn = self.0.conn().ok()?;
         ponte_sync::album_of(&mut conn, chat, id).ok()?

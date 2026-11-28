@@ -39,8 +39,10 @@ pub use channels::{
     ChannelPostView, ChannelView, ReactionCount, channel_posts, channel_server_id, list_channels,
     oldest_server_id,
 };
+mod events;
 mod groups;
 mod inbox;
+pub use events::{EventView, event_secret, event_view};
 mod lids;
 pub use inbox::{drop_history_chunk, keep_history_chunk, kept_history_chunks};
 pub use lids::unmapped_lids;
@@ -219,6 +221,14 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<BigInt, _>(*at_ms)
             .execute(c)?;
         }
+        SyncFact::Event(e) => events::apply_event(c, e)?,
+        SyncFact::EventResponse {
+            chat,
+            event_id,
+            responder,
+            response,
+            at_ms,
+        } => events::apply_response(c, chat, event_id, responder, response, *at_ms)?,
         SyncFact::ChatLocked {
             chat,
             locked,
@@ -1154,6 +1164,7 @@ pub(crate) fn preview(kind: MessageKind, body: Option<String>) -> Option<String>
         (MessageKind::Location, None) => Some("Localização".into()),
         (MessageKind::Contact, None) => Some("Contato".into()),
         (MessageKind::Poll, None) => Some("Enquete".into()),
+        (MessageKind::Event, None) => Some("Evento".into()),
         _ => None,
     }
 }
@@ -1933,7 +1944,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM chat_locks; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM chat_locks; DELETE FROM events; DELETE FROM event_responses; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

@@ -263,6 +263,12 @@ export const commands = {
 	votePoll: (chat: string, id: string, options: string[], _options?: InvokeOptions) => __TAURI_INVOKE<null>("vote_poll", { chat, id, options }, _options),
 	/**  A enquete com o resultado; `None` se ainda não chegou. */
 	pollView: (chat: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<PollInfo | null>("poll_view", { chat, id }, options),
+	/**  Cria e envia um evento (C18); devolve o id da mensagem. Horários em ms. */
+	sendEvent: (chat: string, name: string, description: string | null, startMs: number | null, endMs: number | null, joinLink: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_event", { chat, name, description, startMs, endMs, joinLink }, options),
+	/**  Responde a um evento (C18): "going", "maybe" ou "not_going". */
+	respondEvent: (chat: string, id: string, response: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("respond_event", { chat, id, response }, options),
+	/**  O evento com as respostas (C18); `None` se ainda não chegou. */
+	eventView: (chat: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize | null>("event_view", { chat, id }, options),
 	/**  Temporizador da conversa em segundos (0 = desligado). */
 	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
 	/**  As fixadas ainda no prazo, da mais recente para a mais antiga (até três). */
@@ -1053,6 +1059,42 @@ export type EngineKind =
 /**  Motor real (whatsapp-rust). */
 "real";
 
+export type EventView = EventView_Serialize | EventView_Deserialize;
+
+export type EventView_Deserialize = {
+	name: string,
+	description?: string | null,
+	/**  Começo e fim (ms; o fim é opcional). */
+	start_ms: number | null,
+	end_ms?: number | null,
+	location?: string | null,
+	join_link?: string | null,
+	canceled: boolean,
+	/**  Quem vai e quem talvez vá (nomes); quantos não vão. */
+	going: string[],
+	maybe: string[],
+	not_going: number,
+	/**  A resposta desta conta: "going", "maybe", "not_going" ou `None`. */
+	mine?: string | null,
+};
+
+export type EventView_Serialize = {
+	name: string,
+	description: string | null,
+	/**  Começo e fim (ms; o fim é opcional). */
+	start_ms: number | null,
+	end_ms: number | null,
+	location: string | null,
+	join_link: string | null,
+	canceled: boolean,
+	/**  Quem vai e quem talvez vá (nomes); quantos não vão. */
+	going: string[],
+	maybe: string[],
+	not_going: number,
+	/**  A resposta desta conta: "going", "maybe", "not_going" ou `None`. */
+	mine: string | null,
+};
+
 export type GalleryEntry = GalleryEntry_Serialize | GalleryEntry_Deserialize;
 
 export type GalleryEntry_Deserialize = {
@@ -1392,7 +1434,9 @@ export type MessageAction =
 { kind: "pin"; secs: number };
 
 /**  Tipo de mensagem, para prévia e ícone na lista (o conteúdo completo é da Fase 5). */
-export type MessageKind = "text" | "image" | "video" | "audio" | "voice_note" | "document" | "sticker" | "location" | "contact" | "poll" | "system" | "other";
+export type MessageKind = "text" | "image" | "video" | "audio" | "voice_note" | "document" | "sticker" | "location" | "contact" | "poll" | 
+/**  Evento (C18). */
+"event" | "system" | "other";
 
 /**
  *  Estado de entrega de uma mensagem enviada por esta conta (C13). Só avança: um recibo atrasado nunca rebaixa

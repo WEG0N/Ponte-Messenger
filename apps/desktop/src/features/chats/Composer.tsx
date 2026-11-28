@@ -11,6 +11,7 @@ import { PollDialog } from "./PollDialog";
 import { ContactPickerDialog } from "./ContactPickerDialog";
 import { StickerMaker } from "./StickerMaker";
 import { CameraDialog } from "./CameraDialog";
+import { EventDialog } from "./EventBlock";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -109,6 +110,7 @@ export function Composer({
   const [pollOpen, setPollOpen] = useState(false);
   const [stickerMaker, setStickerMaker] = useState(false);
   const [camera, setCamera] = useState(false);
+  const [eventOpen, setEventOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
@@ -347,6 +349,16 @@ export function Composer({
         </div>
       )}
       {pollOpen && <PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} />}
+      {eventOpen && (
+        <EventDialog
+          chat={chat}
+          onClose={() => setEventOpen(false)}
+          onSent={() => {
+            setEventOpen(false);
+            onSent?.();
+          }}
+        />
+      )}
       {camera && (
         <CameraDialog
           onClose={() => setCamera(false)}
@@ -511,6 +523,17 @@ export function Composer({
             onClick={() => setPollOpen(true)}
           >
             <Icon name="poll" size={20} />
+          </button>
+        )}
+        {!editing && group && (
+          <button
+            type="button"
+            aria-label={t("Criar evento")}
+            title={t("Criar evento")}
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => setEventOpen(true)}
+          >
+            <Icon name="calendar" size={20} />
           </button>
         )}
         {!editing && (

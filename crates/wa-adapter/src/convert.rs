@@ -62,7 +62,10 @@ pub(crate) fn classify(msg: &wa::Message) -> Option<(MessageKind, Option<String>
     } else if b.contact_message.is_set() || b.contacts_array_message.is_set() {
         (MessageKind::Contact, None)
     } else {
-        // Enquete, ou um tipo que esta versão ainda não classifica (sem fato).
+        // Evento (C18), enquete, ou um tipo que esta versão ainda não classifica (sem fato).
+        if let Some(e) = b.event_message.as_option() {
+            return Some((MessageKind::Event, text(e.name.as_deref())));
+        }
         let p = b
             .poll_creation_message
             .as_option()
@@ -70,6 +73,52 @@ pub(crate) fn classify(msg: &wa::Message) -> Option<(MessageKind, Option<String>
         (MessageKind::Poll, text(p.name.as_deref()))
     };
     Some(r)
+}
+
+/// Evento (C18): o convite e o segredo que decifra as respostas (em `message_context_info`). `creator` = quem
+/// criou ("me" para esta conta). `at_ms`: quando esta versão foi vista.
+pub(crate) fn event_fact(
+    msg: &wa::Message,
+    chat: &str,
+    id: &str,
+    creator: &str,
+    at_ms: i64,
+) -> Option<SyncFact> {
+    let b = msg.get_base_message();
+    let e = b.event_message.as_option()?;
+    let secret = msg
+        .message_context_info
+        .as_option()
+        .and_then(|c| c.message_secret.clone())
+        .or_else(|| {
+            b.message_context_info
+                .as_option()
+                .and_then(|c| c.message_secret.clone())
+        })
+        .unwrap_or_default();
+    let loc = e.location.as_option().and_then(|l| {
+        l.name
+            .clone()
+            .or_else(|| l.address.clone())
+            .filter(|s| !s.trim().is_empty())
+    });
+    Some(SyncFact::Event(ponte_core_domain::chat::EventRecord {
+        chat: chat.to_owned(),
+        id: id.to_owned(),
+        creator: creator.to_owned(),
+        name: e.name.clone().unwrap_or_default(),
+        description: e.description.clone().filter(|d| !d.trim().is_empty()),
+        start_ms: e.start_time.unwrap_or(0).saturating_mul(1000),
+        end_ms: e
+            .end_time
+            .filter(|t| *t > 0)
+            .map(|t| t.saturating_mul(1000)),
+        location: loc,
+        join_link: e.join_link.clone().filter(|l| !l.trim().is_empty()),
+        canceled: e.is_canceled.unwrap_or(false),
+        secret,
+        at_ms,
+    }))
 }
 
 /// Enquete (C17): pergunta, opções, quantas se pode marcar e o segredo que decifra os votos (vem em
@@ -495,6 +544,9 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
     } else {
         sender.clone()
     };
+    if let Some(f) = event_fact(&m.message, &chat, &info.id, &creator, ts_ms) {
+        out.push(f);
+    }
     if let Some(f) = poll_fact(&m.message, &chat, &info.id, &creator) {
         out.push(f);
     }
@@ -1103,6 +1155,16 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                 }) {
                     out.push(f);
                 }
+                if let Some(f) = hm.message.as_option().and_then(|w| {
+                    let creator = if m.from_me {
+                        "me".to_owned()
+                    } else {
+                        m.sender.clone().unwrap_or_else(|| m.chat.clone())
+                    };
+                    event_fact(w.message.as_option()?, &m.chat, &m.id, &creator, m.ts_ms)
+                }) {
+                    out.push(f);
+                }
                 if let Some(f) = hm
                     .message
                     .as_option()
@@ -1537,6 +1599,26 @@ mod tests {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
         m
+    }
+
+    #[test]
+    fn events_keep_the_secret_and_times_in_ms() {
+        let mut e = wa::message::EventMessage::default();
+        e.name = Some("Festa".into());
+        e.start_time = Some(1_800_000_000);
+        e.end_time = Some(0);
+        let mut m = wa::Message::default();
+        m.event_message = buffa::MessageField::some(e);
+        let mut ctx = wa::MessageContextInfo::default();
+        ctx.message_secret = Some(vec![9; 32]);
+        m.message_context_info = buffa::MessageField::some(ctx);
+        assert_eq!(classify(&m).map(|k| k.0), Some(MessageKind::Event));
+        let Some(SyncFact::Event(r)) = event_fact(&m, "c", "E1", "me", 5) else {
+            panic!("evento esperado");
+        };
+        assert_eq!(r.start_ms, 1_800_000_000_000);
+        assert_eq!(r.end_ms, None, "fim 0 = sem fim");
+        assert_eq!(r.secret, vec![9; 32]);
     }
 
     #[test]

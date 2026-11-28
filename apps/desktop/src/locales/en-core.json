@@ -1,4 +1,10 @@
 {
+ "dê um nome de até 100 caracteres ao evento": "give the event a name of up to 100 characters",
+ "evento não encontrado": "event not found",
+ "eventos não existem no motor simulado": "events do not exist in the simulated engine",
+ "horário do evento inválido": "invalid event time",
+ "link do evento inválido": "invalid event link",
+ "resposta inválida": "invalid response",
  "abra as conversas trancadas primeiro": "open the locked chats first",
  "conversa trancada: abra as conversas trancadas primeiro": "locked chat: open the locked chats first",
  "o bloqueio do app não é por senha": "the app lock does not use a password",

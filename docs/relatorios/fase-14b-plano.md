@@ -92,7 +92,8 @@
 - [x] **B10 Conversas trancadas:** "Trancar conversa" no menu; as trancadas saem da lista, da contagem e da busca
   e ficam na pasta "Conversas trancadas", aberta com o Windows Hello ou a senha do app (fecha ao sair e quando o
   app trava). O aviso de uma trancada não diz de quem nem o quê. Sincroniza com o celular.
-- [ ] **C18 Eventos:** exibir e responder; criar em grupos.
+- [x] **C18 Eventos:** a bolha mostra nome, quando, onde, link e quem vai, com Vou / Talvez / Não vou (respostas
+  cifradas com o segredo do evento, pela biblioteca); "Criar evento" no campo de mensagem dos grupos.
 - [x] **E06 Adicionar e editar contato pelo desktop:** "Salvar como contato" / "Editar nome" nos dados do
   contato; o nome vai também para a agenda do celular.
 - [ ] **E07 Código de segurança:** adiado. A biblioteca não calcula o número de segurança, e calcular por

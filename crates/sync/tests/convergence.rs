@@ -204,6 +204,31 @@ fn fact() -> impl Strategy<Value = SyncFact> {
             .prop_map(|(id, n, deleted, custom, at_ms)| SyncFact::ListEdit { id: id.into(), name: n.into(), deleted, custom, order: 0, at_ms }),
         1 => (prop::sample::select(vec!["1", "2"]), chat(), any::<bool>(), at())
             .prop_map(|(l, chat, member, at_ms)| SyncFact::ListMember { list: l.into(), chat, member, at_ms }),
+        // Evento (C18): o convite pode ser editado; a resposta pode chegar antes do convite.
+        1 => (0u8..3, prop::sample::select(vec!["Festa", "Reunião"]), any::<bool>(), at()).prop_map(|(id, n, canceled, at_ms)| {
+            SyncFact::Event(ponte_core_domain::chat::EventRecord {
+                chat: GROUP.into(),
+                id: format!("M{id}"),
+                creator: "me".into(),
+                name: n.into(),
+                description: None,
+                start_ms: 1_000,
+                end_ms: None,
+                location: None,
+                join_link: None,
+                canceled,
+                secret: vec![],
+                at_ms,
+            })
+        }),
+        1 => (0u8..3, prop::sample::select(vec!["me", PEOPLE[0]]), prop::sample::select(vec!["going", "maybe", "not_going", ""]), at())
+            .prop_map(|(id, r, resp, at_ms)| SyncFact::EventResponse {
+                chat: GROUP.into(),
+                event_id: format!("M{id}"),
+                responder: r.into(),
+                response: resp.into(),
+                at_ms,
+            }),
         // Trancada (B10): o mais recente vence; trancadas saem das outras listas.
         1 => (chat(), any::<bool>(), at()).prop_map(|(chat, locked, at_ms)| SyncFact::ChatLocked { chat, locked, at_ms }),
         // Favoritas (B09): a lista inteira; a mais recente vence.
@@ -287,6 +312,10 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
         let p = ponte_sync::poll_view(&mut c, GROUP, &format!("M{id}")).unwrap();
         let s = ponte_sync::poll_secret(&mut c, GROUP, &format!("M{id}")).unwrap();
         out += &format!("enquete M{id}: {p:?} segredo={}\n", s.is_some());
+        out += &format!(
+            "evento M{id}: {:?}\n",
+            ponte_sync::event_view(&mut c, GROUP, &format!("M{id}")).unwrap()
+        );
     }
     out
 }

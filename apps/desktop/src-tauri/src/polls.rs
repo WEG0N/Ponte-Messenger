@@ -76,6 +76,85 @@ pub(crate) async fn vote_poll(
         .map_err(|e| e.to_string())
 }
 
+/// Cria e envia um evento (C18); devolve o id da mensagem. Horários em ms.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn send_event(
+    core: State<'_, Core>,
+    chat: String,
+    name: String,
+    description: Option<String>,
+    start_ms: f64,
+    end_ms: Option<f64>,
+    join_link: Option<String>,
+) -> Result<String, String> {
+    valid_chat(&chat)?;
+    let name = name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 100 {
+        return Err("dê um nome de até 100 caracteres ao evento".into());
+    }
+    if !start_ms.is_finite()
+        || start_ms <= 0.0
+        || end_ms.is_some_and(|e| !e.is_finite() || e <= start_ms)
+    {
+        return Err("horário do evento inválido".into());
+    }
+    let join_link = join_link
+        .map(|l| l.trim().to_owned())
+        .filter(|l| !l.is_empty());
+    if join_link
+        .as_deref()
+        .is_some_and(|l| ponte_core_domain::card::web_url(l).is_none())
+    {
+        return Err("link do evento inválido".into());
+    }
+    let draft = ponte_wa_adapter::EventDraft {
+        name,
+        description: description
+            .map(|d| d.trim().chars().take(2048).collect())
+            .filter(|d: &String| !d.is_empty()),
+        start_ms: start_ms as i64,
+        end_ms: end_ms.map(|e| e as i64),
+        join_link,
+    };
+    engine(&core)
+        .await?
+        .create_event(&chat, &draft)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Responde a um evento (C18): "going", "maybe" ou "not_going".
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn respond_event(
+    core: State<'_, Core>,
+    chat: String,
+    id: String,
+    response: String,
+) -> Result<(), String> {
+    valid_chat(&chat)?;
+    if !matches!(response.as_str(), "going" | "maybe" | "not_going") {
+        return Err("resposta inválida".into());
+    }
+    engine(&core)
+        .await?
+        .respond_event(&chat, &id, &response)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// O evento com as respostas (C18); `None` se ainda não chegou.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn event_view(
+    core: State<'_, Core>,
+    chat: String,
+    id: String,
+) -> Result<Option<ponte_sync::EventView>, String> {
+    with_db(&core, move |c| ponte_sync::event_view(c, &chat, &id)).await
+}
+
 /// A enquete com o resultado; `None` se ainda não chegou.
 #[tauri::command]
 #[specta::specta]

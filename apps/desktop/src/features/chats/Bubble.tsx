@@ -9,6 +9,7 @@ import { ForwardDialog } from "./ForwardDialog";
 import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { AlbumGrid, MediaBlock } from "./MediaBlock";
 import { PollBlock } from "./PollBlock";
+import { EventBlock } from "./EventBlock";
 import { CardBlock, LinkPreview } from "./CardBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
@@ -220,6 +221,8 @@ export function Bubble({
             </span>
           ) : m.card && m.card.kind !== "link" && !m.revoked ? (
             <CardBlock card={m.card} onOpenChat={onOpenChat} />
+          ) : m.kind === "event" && !m.revoked ? (
+            <EventBlock chat={chat} id={m.id} fallback={m.body ?? null} onError={onError} />
           ) : m.kind === "poll" && !m.revoked ? (
             <PollBlock chat={chat} id={m.id} fallback={m.body ?? null} onError={onError} />
           ) : m.revoked ? (
