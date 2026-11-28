@@ -14,6 +14,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "../groups/AddMembersDialog";
 import { VideoFeed } from "./VideoFeed";
+import { DeviceSettings } from "../settings/Settings";
 import { errorText, t } from "../../lib/i18n";
 
 const round = "flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-40";
@@ -24,6 +25,8 @@ export function CallOverlay() {
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Trocar microfone, alto-falante ou câmera sem desligar (J05).
+  const [devices, setDevices] = useState(false);
   const [reacting, setReacting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -330,6 +333,23 @@ export function CallOverlay() {
                   </button>
                 </>
               )}
+              <span className="relative">
+                <button
+                  type="button"
+                  aria-label={t("Dispositivos")}
+                  title={t("Dispositivos")}
+                  aria-expanded={devices}
+                  className={toggle(devices)}
+                  onClick={() => setDevices((d) => !d)}
+                >
+                  <Icon name="settings" size={20} />
+                </button>
+                {devices && (
+                  <div className="absolute bottom-16 left-1/2 z-20 w-80 -translate-x-1/2 rounded-xl bg-surface p-1 text-text shadow-xl">
+                    <DeviceSettings />
+                  </div>
+                )}
+              </span>
               <button
                 type="button"
                 aria-label={t("Desligar")}

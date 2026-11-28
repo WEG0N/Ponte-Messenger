@@ -79,8 +79,8 @@ function TranscriptionSettings() {
   );
 }
 
-/** Dispositivos das chamadas (J05): valem a partir da próxima chamada. */
-function DeviceSettings() {
+/** Dispositivos das chamadas (J05): valem na hora, também na chamada em andamento. */
+export function DeviceSettings() {
   const [d, setD] = useState<CallDevices | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = () => void commands.callDevices().then(setD).catch((e: unknown) => setError(errorText(e)));
@@ -121,7 +121,7 @@ function DeviceSettings() {
         );
       })}
       <div className="flex items-center justify-between gap-2">
-        <p className="m-0 text-xs text-muted">{t("Vale a partir da próxima chamada.")}</p>
+        <p className="m-0 text-xs text-muted">{t("Vale na hora, também numa chamada em andamento.")}</p>
         <button type="button" className="text-xs text-muted hover:text-text" onClick={load}>
           {t("Atualizar lista")}
         </button>

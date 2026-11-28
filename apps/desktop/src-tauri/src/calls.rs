@@ -804,6 +804,36 @@ fn live_call_id() -> Result<String, String> {
         .ok_or_else(|| "nenhuma chamada em andamento".to_owned())
 }
 
+/// Dispositivos trocados nas configurações ou na janela da chamada (J05): valem na chamada em andamento.
+pub(crate) async fn switch_devices(
+    app: &AppHandle,
+    core: &Core,
+    prefs: &crate::devices::DevicePrefs,
+) {
+    let camera = {
+        let g = current();
+        let Some(c) = g.as_ref() else {
+            return;
+        };
+        if let Some(a) = c.audio.as_ref() {
+            a.switch_devices(crate::devices::audio_choice(prefs));
+        }
+        (c.view.camera_on && !c.view.screen_on && !c.view.call_id.is_empty())
+            .then(|| c.view.call_id.clone())
+    };
+    if let Some(id) = camera
+        && let Err(e) = send_video(
+            app,
+            core,
+            &id,
+            ponte_video::Source::Camera(prefs.camera.clone()),
+        )
+        .await
+    {
+        tracing::warn!(erro = %e, "câmera nova não abriu");
+    }
+}
+
 /// Liga ou desliga a câmera durante a chamada (J03). Ligar também aceita o pedido de vídeo do outro lado.
 /// Com a tela compartilhada, a câmera volta quando o compartilhamento para.
 #[tauri::command]

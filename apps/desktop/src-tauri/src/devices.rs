@@ -86,10 +86,12 @@ pub(crate) async fn call_devices(core: State<'_, Core>) -> Result<CallDevices, S
     })
 }
 
-/// Vale a partir da próxima chamada (ou da próxima vez que a câmera for ligada).
+/// Vale na hora: numa chamada em andamento, o microfone e o alto-falante trocam sem desligar, e a câmera
+/// também, se estiver ligada.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn set_call_devices(
+    app: tauri::AppHandle,
     core: State<'_, Core>,
     prefs: DevicePrefs,
 ) -> Result<(), String> {
@@ -99,7 +101,9 @@ pub(crate) async fn set_call_devices(
         speaker: clean(prefs.speaker),
         camera: clean(prefs.camera),
     };
-    save(&core.dir, &prefs).map_err(|e| e.to_string())
+    save(&core.dir, &prefs).map_err(|e| e.to_string())?;
+    crate::calls::switch_devices(&app, &core, &prefs).await;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -106,6 +106,8 @@ pub struct CallAudio {
     thread: Option<std::thread::JoinHandle<()>>,
     /// Atraso de eco medido (ms), para diagnóstico.
     delay_ms: Arc<std::sync::atomic::AtomicU32>,
+    /// Troca de dispositivos pedida durante a chamada (a thread reabre os fluxos).
+    switch: Arc<Mutex<Option<DeviceChoice>>>,
 }
 
 impl CallAudio {
@@ -123,10 +125,29 @@ impl CallAudio {
         let stop = Arc::new(AtomicBool::new(false));
         let delay_ms = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), AudioError>>();
-        let (m2, s2, d2) = (muted.clone(), stop.clone(), delay_ms.clone());
+        let switch = Arc::new(Mutex::new(None));
+        let (m2, s2, d2, w2) = (
+            muted.clone(),
+            stop.clone(),
+            delay_ms.clone(),
+            switch.clone(),
+        );
         let thread = std::thread::Builder::new()
             .name("ponte-audio".into())
-            .spawn(move || run(mic_tx, spk_rx, m2, s2, d2, ready_tx, choice))
+            .spawn(move || {
+                run(
+                    mic_tx,
+                    spk_rx,
+                    Flags {
+                        muted: m2,
+                        stop: s2,
+                        delay_ms: d2,
+                        switch: w2,
+                    },
+                    ready_tx,
+                    choice,
+                )
+            })
             .map_err(|e| AudioError::Device(e.to_string()))?;
         match ready_rx.recv_timeout(Duration::from_secs(5)) {
             Ok(Ok(())) => Ok(Self {
@@ -136,6 +157,7 @@ impl CallAudio {
                 stop,
                 thread: Some(thread),
                 delay_ms,
+                switch,
             }),
             Ok(Err(e)) => {
                 let _ = thread.join();
@@ -157,6 +179,11 @@ impl CallAudio {
         self.muted.load(Ordering::Relaxed)
     }
 
+    /// Troca o microfone e o alto-falante sem desligar a chamada: a thread reabre os fluxos no próximo ciclo.
+    pub fn switch_devices(&self, choice: DeviceChoice) {
+        *self.switch.lock().unwrap_or_else(|p| p.into_inner()) = Some(choice);
+    }
+
     /// Atraso de eco medido, em ms (0 enquanto não medido).
     pub fn echo_delay_ms(&self) -> u32 {
         self.delay_ms.load(Ordering::Relaxed)
@@ -176,17 +203,29 @@ fn lock(q: &Mutex<Queues>) -> std::sync::MutexGuard<'_, Queues> {
     q.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn run(
-    mic_tx: async_channel::Sender<Vec<i16>>,
-    spk_rx: async_channel::Receiver<Vec<i16>>,
+/// Sinais compartilhados entre a chamada e a thread de áudio.
+struct Flags {
     muted: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     delay_ms: Arc<std::sync::atomic::AtomicU32>,
+    switch: Arc<Mutex<Option<DeviceChoice>>>,
+}
+
+fn run(
+    mic_tx: async_channel::Sender<Vec<i16>>,
+    spk_rx: async_channel::Receiver<Vec<i16>>,
+    flags: Flags,
     ready: std::sync::mpsc::Sender<Result<(), AudioError>>,
     choice: DeviceChoice,
 ) {
+    let Flags {
+        muted,
+        stop,
+        delay_ms,
+        switch,
+    } = flags;
     let q = Arc::new(Mutex::new(Queues::default()));
-    let streams = match open_streams(&q, &choice) {
+    let mut streams = match open_streams(&q, &choice) {
         Ok(s) => s,
         Err(e) => {
             let _ = ready.send(Err(e));
@@ -213,6 +252,29 @@ fn run(
     let mut out_frame: Vec<i16> = Vec::with_capacity(CALL_FRAME);
 
     while !stop.load(Ordering::Relaxed) {
+        // Troca de microfone ou alto-falante pedida (J05): reabre os fluxos e recomeça a medir o eco.
+        let next = switch.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(c) = next {
+            drop(streams);
+            {
+                let mut g = lock(&q);
+                g.mic.clear();
+                g.played.clear();
+            }
+            streams = match open_streams(&q, &c).or_else(|e| {
+                tracing::warn!(erro = %e, "dispositivo escolhido não abriu; volta ao padrão");
+                open_streams(&q, &DeviceChoice::default())
+            }) {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::error!(erro = %e, "áudio da chamada parou");
+                    return;
+                }
+            };
+            est = delay::DelayEstimator::new();
+            delay = INITIAL_DELAY;
+            far_hist.clear();
+        }
         // O que chegou do outro lado vai para a fila do alto-falante.
         while let Ok(frame) = spk_rx.try_recv() {
             let mut g = lock(&q);

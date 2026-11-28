@@ -120,8 +120,8 @@
   - [feito] teste de microfone e câmera (prévia e nível, nas configurações de conversa);
   - [feito] editar a lista "Meus contatos, exceto…" (privacidade do status).
 - [ ] **Pendências de chamadas:**
-  - trocar dispositivo durante a chamada;
-  - indicador de quem fala;
+  - [feito] trocar dispositivo durante a chamada (microfone, alto-falante e câmera, sem desligar);
+  - indicador de quem fala: adiado (a biblioteca entrega o áudio do grupo já misturado, sem nível por pessoa);
   - escolher janela ou monitor para compartilhar;
   - 720p a 30 qps (se a CPU permitir);
   - [feito] cancelar a espera de aprovação (o botão de desligar cancela a entrada por link).

@@ -313,7 +313,10 @@ export const commands = {
 	 */
 	setProfilePhoto: (jpeg: number[] | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_profile_photo", { jpeg }, options),
 	callDevices: (options?: InvokeOptions) => __TAURI_INVOKE<CallDevices_Serialize>("call_devices", undefined, options),
-	/**  Vale a partir da próxima chamada (ou da próxima vez que a câmera for ligada). */
+	/**
+	 *  Vale na hora: numa chamada em andamento, o microfone e o alto-falante trocam sem desligar, e a câmera
+	 *  também, se estiver ligada.
+	 */
 	setCallDevices: (prefs: DevicePrefs_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_devices", { prefs }, options),
 	/**  Histórico de chamadas (J08). */
 	listCalls: (options?: InvokeOptions) => __TAURI_INVOKE<CallView_Serialize[]>("list_calls", undefined, options),

@@ -6,7 +6,8 @@
 // Funções auxiliares de teste: falhar com pânico é o comportamento desejado.
 #![allow(clippy::unwrap_used)]
 
-use diesel::{Connection, SqliteConnection};
+mod common;
+
 use ponte_core_domain::chat::{Mention, MessageKind, MessageRecord, MessageStatus, Mute, SyncFact};
 use ponte_core_domain::group::{GroupInfo, GroupMember, GroupRole};
 use ponte_sync::{ChatFilter, apply, contacts, group_receipts, group_view, list_chats, messages};
@@ -261,8 +262,7 @@ fn fact() -> impl Strategy<Value = SyncFact> {
 
 /// Estado visível completo: todas as listas, todas as mensagens e os contatos.
 fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
-    let mut c = SqliteConnection::establish(":memory:").unwrap();
-    ponte_store::run_migrations(&mut c).unwrap();
+    let mut c = common::fresh_db();
     if one_by_one {
         for f in facts {
             apply(&mut c, std::slice::from_ref(f)).unwrap();
