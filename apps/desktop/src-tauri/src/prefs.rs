@@ -51,6 +51,12 @@ pub struct Preferences {
     pub emoji_replace: bool,
     /// Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`.
     pub wallpaper: String,
+    /// Baixar sozinho (D16), quando aparece na tela: fotos, áudios, vídeos e documentos (até 8 MB, 16 MB nos
+    /// vídeos).
+    pub auto_photos: bool,
+    pub auto_audio: bool,
+    pub auto_video: bool,
+    pub auto_documents: bool,
 }
 
 /// Papéis de parede aceitos (a interface tem as cores de cada tema).
@@ -74,6 +80,10 @@ impl Default for Preferences {
             global_shortcut: false,
             emoji_replace: true,
             wallpaper: "default".into(),
+            auto_photos: true,
+            auto_audio: false,
+            auto_video: false,
+            auto_documents: false,
         }
     }
 }

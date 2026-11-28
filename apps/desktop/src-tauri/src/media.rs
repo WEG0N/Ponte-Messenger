@@ -181,7 +181,31 @@ pub async fn ensure_downloaded(core: &Core, jid: &str, id: &str) -> Result<Strin
     let file = hex::encode(rand::random::<[u8; 16]>());
     let path = dir.join(&file);
     let dest = EncFile::create(&path, &key, &file).map_err(|e| e.to_string())?;
-    match engine.download_media(&media, dest).await {
+    let first = engine.download_media(&media, dest).await;
+    let result = match first {
+        Ok(f) => Ok(f),
+        // Expirada no servidor (D16): pede ao aparelho de origem que envie de novo e tenta uma vez mais.
+        Err(e) if !media.media_key.is_empty() => {
+            let _ = std::fs::remove_file(&path);
+            let (j, i) = (jid.to_owned(), id.to_owned());
+            let origin = crate::ipc::with_db(core, move |c| ponte_sync::message_origin(c, &j, &i))
+                .await?
+                .ok_or_else(|| e.to_string())?;
+            let new_path = engine
+                .recover_media(jid, id, origin.0, origin.1.as_deref(), &media.media_key)
+                .await
+                .map_err(|_| e.to_string())?
+                .ok_or("a mídia não está mais disponível no celular")?;
+            let (j, i, np) = (jid.to_owned(), id.to_owned(), new_path.clone());
+            crate::ipc::with_db(core, move |c| ponte_sync::set_media_path(c, &j, &i, &np)).await?;
+            let mut again = media.clone();
+            again.direct_path = new_path;
+            let dest = EncFile::create(&path, &key, &file).map_err(|e| e.to_string())?;
+            engine.download_media(&again, dest).await
+        }
+        Err(e) => Err(e),
+    };
+    match result {
         Ok(_) => {
             let (j, i, f) = (jid.to_owned(), id.to_owned(), file.clone());
             crate::ipc::with_db(core, move |c| ponte_sync::set_media_file(c, &j, &i, &f)).await?;

@@ -2462,6 +2462,38 @@ pub fn media_ref(
 }
 
 /// Registra o arquivo baixado. Se a mensagem foi apagada nesse meio-tempo, o arquivo vai direto para a lixeira.
+/// Quem mandou a mensagem (para pedir a mídia de novo ao celular, D16): (é minha, autor num grupo).
+pub fn message_origin(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+) -> R<Option<(bool, Option<String>)>> {
+    #[derive(QueryableByName)]
+    struct M {
+        #[diesel(sql_type = Integer)]
+        from_me: i32,
+        #[diesel(sql_type = Nullable<Text>)]
+        sender: Option<String>,
+    }
+    let m: Option<M> =
+        diesel::sql_query("SELECT from_me, sender FROM messages WHERE chat = ? AND id = ? LIMIT 1")
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .get_result(c)
+            .optional()?;
+    Ok(m.map(|m| (m.from_me != 0, m.sender)))
+}
+
+/// O celular reenviou a mídia expirada (D16): o caminho novo no servidor.
+pub fn set_media_path(c: &mut SqliteConnection, chat: &str, id: &str, path: &str) -> R<()> {
+    diesel::sql_query("UPDATE media SET direct_path = ? WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(path)
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .execute(c)?;
+    Ok(())
+}
+
 pub fn set_media_file(c: &mut SqliteConnection, chat: &str, id: &str, file: &str) -> R<()> {
     let n = diesel::sql_query("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
         .bind::<Text, _>(file)

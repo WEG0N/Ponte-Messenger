@@ -117,6 +117,16 @@ pub trait WaEngine: Send + Sync + 'static {
         kind: ReportKind,
         group_subject: Option<&str>,
     ) -> Result<(), EngineError>;
+    /// Mídia expirada no servidor (D16): pede ao aparelho de origem que envie de novo. Devolve o caminho novo, ou
+    /// `None` se ela não existe mais.
+    async fn recover_media(
+        &self,
+        chat: &str,
+        id: &str,
+        from_me: bool,
+        sender: Option<&str>,
+        media_key: &[u8],
+    ) -> Result<Option<String>, EngineError>;
     /// Cria e envia um evento (C18); devolve o id da mensagem.
     async fn create_event(&self, chat: &str, draft: &EventDraft) -> Result<String, EngineError>;
     /// Responde a um evento (C18): "going", "maybe" ou "not_going".

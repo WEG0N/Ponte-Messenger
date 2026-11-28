@@ -978,6 +978,39 @@ impl WaEngine for WhatsAppRustEngine {
         }
     }
 
+    async fn recover_media(
+        &self,
+        chat: &str,
+        id: &str,
+        from_me: bool,
+        sender: Option<&str>,
+        media_key: &[u8],
+    ) -> Result<Option<String>, EngineError> {
+        use whatsapp_rust::features::MediaReuploadRequest;
+        let key: &[u8; 32] = media_key
+            .try_into()
+            .map_err(|_| EngineError::Rejected("chave da mídia inválida".into()))?;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let participant: Option<Jid> = sender.and_then(|s| s.parse().ok());
+        let client = self.online().await?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let target = whatsapp_rust::MessageRef::new(&jid, mid, participant.as_ref(), from_me)
+            .map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let r = client
+            .media_reupload()
+            .request(&MediaReuploadRequest {
+                target,
+                media_key: key,
+            })
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))?;
+        Ok(match r {
+            wacore::media_retry::MediaRetryResult::Success { direct_path } => Some(direct_path),
+            _ => None,
+        })
+    }
+
     async fn create_event(
         &self,
         chat: &str,

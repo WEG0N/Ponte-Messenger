@@ -1660,6 +1660,14 @@ export type Preferences_Deserialize = {
 	emoji_replace?: boolean,
 	/**  Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`. */
 	wallpaper?: string,
+	/**
+	 *  Baixar sozinho (D16), quando aparece na tela: fotos, áudios, vídeos e documentos (até 8 MB, 16 MB nos
+	 *  vídeos).
+	 */
+	auto_photos?: boolean,
+	auto_audio?: boolean,
+	auto_video?: boolean,
+	auto_documents?: boolean,
 };
 
 export type Preferences_Serialize = {
@@ -1696,6 +1704,14 @@ export type Preferences_Serialize = {
 	emoji_replace: boolean,
 	/**  Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`. */
 	wallpaper: string,
+	/**
+	 *  Baixar sozinho (D16), quando aparece na tela: fotos, áudios, vídeos e documentos (até 8 MB, 16 MB nos
+	 *  vídeos).
+	 */
+	auto_photos: boolean,
+	auto_audio: boolean,
+	auto_video: boolean,
+	auto_documents: boolean,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */

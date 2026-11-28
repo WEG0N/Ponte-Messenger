@@ -115,7 +115,8 @@
   - abrir o app fechado por um aviso antigo (ativador COM no instalador);
   - [feito] papel de parede (seis tons, claros e escuros);
   - [feito] substituição de emoji (":)" e espaço vira 🙂; liga e desliga);
-  - download automático (D16) e mídia expirada no servidor;
+  - [feito] download automático (D16) por tipo nas configurações, e mídia expirada no servidor pedida de novo ao
+    aparelho de origem (uma vez) antes de desistir;
   - [feito] teste de microfone e câmera (prévia e nível, nas configurações de conversa);
   - [feito] editar a lista "Meus contatos, exceto…" (privacidade do status).
 - [ ] **Pendências de chamadas:**

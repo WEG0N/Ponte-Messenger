@@ -5,8 +5,11 @@ import { commands, type MessageView } from "../../lib/ipc/bindings";
 import { formatClock, formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { currentLang, errorText, t } from "../../lib/i18n";
+import { usePreferences } from "../../lib/prefs";
 
 const AUTO_MAX = 8 * 1024 * 1024;
+/** Vídeos baixam sozinhos até este tamanho (D16), se a configuração deixar. */
+const AUTO_VIDEO_MAX = 16 * 1024 * 1024;
 
 function Viewer({ url, onClose, onSave }: { url: string; onClose: () => void; onSave: () => void }) {
   useEffect(() => {
@@ -77,6 +80,9 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
   const [speed, setSpeed] = useState(1);
   const ref = useRef<HTMLDivElement>(null);
   const visual = media.kind === "image" || media.kind === "sticker";
+  const [prefs] = usePreferences();
+  // Baixado sozinho em segundo plano (D16): o clique toca na hora.
+  const [prefetched, setPrefetched] = useState(false);
   // GIF (D04): baixa sozinho como as imagens e toca em loop, sem som.
   const gif = m.gif && media.kind === "video";
   const size = media.size ?? 0;
@@ -102,7 +108,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
 
   // Imagens e figurinhas: baixa quando aparecem na tela (D01: nada fora da tela).
   useEffect(() => {
-    if (url || !(visual || gif) || (!media.downloaded && size > AUTO_MAX) || !ref.current) return;
+    if (url || !((visual && (media.kind === "sticker" || prefs.auto_photos)) || gif) || (!media.downloaded && size > AUTO_MAX) || !ref.current) return;
     const io = new IntersectionObserver(
       ([e]) => {
         if (e?.isIntersecting) {
@@ -114,7 +120,34 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
     );
     io.observe(ref.current);
     return () => io.disconnect();
-  }, [url, visual, gif, media.downloaded, size, load]);
+  }, [url, visual, gif, media.downloaded, size, load, prefs.auto_photos]);
+
+  // Áudio, vídeo e documento (D16): baixa em segundo plano quando aparece, se a configuração deixar.
+  const wantsPrefetch =
+    !visual &&
+    !gif &&
+    !media.downloaded &&
+    !prefetched &&
+    ((media.kind === "video" && prefs.auto_video && size <= AUTO_VIDEO_MAX) ||
+      ((media.kind === "audio" || media.kind === "voice_note") && prefs.auto_audio && size <= AUTO_MAX) ||
+      (media.kind === "document" && prefs.auto_documents && size <= AUTO_MAX));
+  useEffect(() => {
+    if (!wantsPrefetch || !ref.current) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e?.isIntersecting) {
+          io.disconnect();
+          void commands
+            .mediaUrl(chat, m.id)
+            .then(() => setPrefetched(true))
+            .catch(() => {});
+        }
+      },
+      { rootMargin: "300px" },
+    );
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [wantsPrefetch, chat, m.id]);
 
   const ratio = media.width && media.height ? media.width / media.height : 4 / 3;
 
@@ -164,7 +197,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
 
   if (media.kind === "video") {
     return (
-      <div className={tile ? "relative h-full w-full bg-black" : "relative mb-1 overflow-hidden rounded-xl bg-black"} style={tile ? undefined : { width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
+      <div ref={ref} className={tile ? "relative h-full w-full bg-black" : "relative mb-1 overflow-hidden rounded-xl bg-black"} style={tile ? undefined : { width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
         {url ? (
           <video src={url} controls autoPlay className="h-full w-full" />
         ) : (
@@ -184,7 +217,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
 
   if (media.kind === "voice_note" || media.kind === "audio") {
     return (
-      <div className="mb-1 flex w-[260px] flex-col gap-1">
+      <div ref={ref} className="mb-1 flex w-[260px] flex-col gap-1">
       <div className="flex items-center gap-2">
         {url ? (
           <>
@@ -245,7 +278,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
   // Documento
   const ext = (media.file_name?.split(".").pop() ?? media.mimetype?.split("/").pop() ?? "").slice(0, 5).toUpperCase();
   return (
-    <div className={`mb-1 flex w-[280px] items-center gap-3 rounded-xl p-2.5 ${m.from_me ? "bg-black/10" : "bg-surface-2"}`}>
+    <div ref={ref} className={`mb-1 flex w-[280px] items-center gap-3 rounded-xl p-2.5 ${m.from_me ? "bg-black/10" : "bg-surface-2"}`}>
       <span className="flex h-11 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-[10px] font-bold text-on-accent">{ext || "ARQ"}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{media.file_name ?? t("Documento")}</span>

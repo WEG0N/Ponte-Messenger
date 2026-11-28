@@ -19,6 +19,10 @@ export const DEFAULT_PREFS: Preferences = {
   global_shortcut: false,
   emoji_replace: true,
   wallpaper: "default",
+  auto_photos: true,
+  auto_audio: false,
+  auto_video: false,
+  auto_documents: false,
 };
 
 export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;

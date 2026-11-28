@@ -196,6 +196,11 @@ export function ChatSettings() {
           ))}
         </div>
       </div>
+      <span className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("Baixar sozinho")}</span>
+      <Toggle label={t("Fotos")} k="auto_photos" p={p} save={save} />
+      <Toggle label={t("Áudios")} k="auto_audio" p={p} save={save} />
+      <Toggle label={t("Vídeos")} hint={t("Até 16 MB.")} k="auto_video" p={p} save={save} />
+      <Toggle label={t("Documentos")} hint={t("Até 8 MB.")} k="auto_documents" p={p} save={save} />
       <DeviceTest />
       <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => setKeys(true)}>
         {t("Ver atalhos de teclado (Ctrl+/)")}

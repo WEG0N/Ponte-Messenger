@@ -999,6 +999,18 @@ impl WaEngine for SimulatedEngine {
     }
 
     /// Simulado: segue o mesmo caminho do texto (ACK e recibos simulados).
+    async fn recover_media(
+        &self,
+        _chat: &str,
+        _id: &str,
+        _from_me: bool,
+        _sender: Option<&str>,
+        _media_key: &[u8],
+    ) -> Result<Option<String>, EngineError> {
+        self.connected()?;
+        Ok(None)
+    }
+
     async fn create_event(
         &self,
         _chat: &str,
