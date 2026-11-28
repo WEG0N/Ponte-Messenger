@@ -1524,6 +1524,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::applock::close_locked_chats,
             crate::contact::save_contact,
             crate::contact::report,
+            crate::contact::find_username,
             chat_lists,
             create_chat_list,
             delete_chat_list,

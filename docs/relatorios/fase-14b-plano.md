@@ -133,11 +133,15 @@
   endereço, e-mail e sites.
 - [ ] **C26 Mensagens de empresas** (botões e listas).
 - [ ] **C32 Respostas rápidas e etiquetas** (Business).
-- [ ] **E08 Nomes de usuário** (exibir e buscar por usuário).
-- [ ] **C23 Tradução de mensagens** (local, se houver modelo livre adequado; senão, documentar).
+- [x] **E08 Nomes de usuário:** buscar por usuário na aba de contatos ("@usuário" abre a conversa com a conta
+  encontrada). A busca da biblioteca é marcada como experimental: conferir na Fase 15.
+- [ ] **C23 Tradução de mensagens:** adiado. Exige um modelo de tradução local (download de algumas centenas de MB
+  por par de idiomas e conferência da licença); a biblioteca não traduz. Fica para quando houver autorização para o
+  download e um modelo livre adequado.
 - [ ] **F11 Etiquetas de membro.**
 - [ ] **A09 Passkey** e **A10 Várias contas.**
-- [ ] **J09 Transferir chamada entre aparelhos** (documentar se a biblioteca não permitir).
+- [ ] **J09 Transferir chamada entre aparelhos:** adiado. A biblioteca não tem transferência de chamada entre
+  aparelhos; documentado como limitação.
 
 ## Antes de publicar
 

@@ -2603,6 +2603,26 @@ impl WaEngine for WhatsAppRustEngine {
             .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn find_username(&self, username: &str) -> Result<Option<String>, EngineError> {
+        use wacore::iq::usync::UsernameLookup as U;
+        let client = self.online().await?;
+        match client
+            .contacts()
+            .find_by_username(username, None)
+            .await
+            .map_err(|e| EngineError::Rejected(e.to_string()))?
+        {
+            U::Found(u) => Ok(Some(match u.pn_jid {
+                Some(pn) => pn.to_non_ad_string(),
+                None => pn_of(&client, &u.jid).await,
+            })),
+            U::KeyRequired { .. } => Err(EngineError::Rejected(
+                "essa conta só aparece com a chave de usuário dela".into(),
+            )),
+            _ => Ok(None),
+        }
+    }
+
     async fn business_profile(
         &self,
         jid: &str,

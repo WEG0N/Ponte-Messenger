@@ -361,6 +361,12 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn own_profile(&self) -> Result<OwnProfile, EngineError>;
     /// Recado de um contato (E04), se a privacidade dele deixar ver.
     async fn contact_about(&self, jid: &str) -> Result<Option<String>, EngineError>;
+    /// Conta por trás de um nome de usuário (E08); `None` se não existe. O número quando o servidor diz, senão o LID.
+    async fn find_username(&self, _username: &str) -> Result<Option<String>, EngineError> {
+        Err(EngineError::Rejected(
+            "busca por usuário indisponível".into(),
+        ))
+    }
     /// Perfil comercial (E09), se a pessoa usa o WhatsApp Business; `None` para conta comum.
     async fn business_profile(&self, _jid: &str) -> Result<Option<BusinessInfo>, EngineError> {
         Ok(None)

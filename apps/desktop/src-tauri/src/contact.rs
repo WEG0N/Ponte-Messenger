@@ -35,6 +35,30 @@ pub struct BusinessView {
     pub websites: Vec<String>,
 }
 
+/// Procura a conta de um nome de usuário (E08) e devolve o JID para abrir a conversa.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn find_username(
+    core: State<'_, Core>,
+    username: String,
+) -> Result<String, String> {
+    let u = username.trim().trim_start_matches('@').to_owned();
+    if u.chars().count() < 3
+        || u.chars().count() > 35
+        || !u
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
+    {
+        return Err("nome de usuário inválido".into());
+    }
+    engine(&core)
+        .await?
+        .find_username(&u)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "nenhuma conta com esse nome de usuário".to_owned())
+}
+
 /// Denunciar (E10): `kind` "message" (a mensagem `id`), "contact" ou "group" (a conversa; vai junto a mensagem
 /// recebida mais recente, como o app oficial). `block`: também bloqueia o contato (só "contact"/"message" fora de
 /// grupo).

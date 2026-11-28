@@ -154,6 +154,8 @@ export const commands = {
 	 *  grupo).
 	 */
 	report: (chat: string, id: string | null, kind: string, block: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("report", { chat, id, kind, block }, options),
+	/**  Procura a conta de um nome de usuário (E08) e devolve o JID para abrir a conversa. */
+	findUsername: (username: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("find_username", { username }, options),
 	/**  Listas de conversas criadas pela pessoa (B08). */
 	chatLists: (options?: InvokeOptions) => __TAURI_INVOKE<ChatListView[]>("chat_lists", undefined, options),
 	/**  Cria uma lista de conversas (B08), sincronizada com o celular. Devolve o id. */

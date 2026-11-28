@@ -40,7 +40,7 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
           <Icon name="search" size={17} />
           <input
             type="search"
-            placeholder={t("Nome ou número")}
+            placeholder={t("Nome, número ou @usuário")}
             aria-label={t("Pesquisar contatos")}
             className="w-full bg-transparent text-sm text-text outline-none placeholder:text-muted"
             value={query}
@@ -56,6 +56,24 @@ export function Contacts({ onOpenChat }: { onOpenChat: (jid: string) => void }) 
               <div className="truncate text-[15px] font-medium">{t("Você (mensagem para você)")}</div>
               <div className="truncate text-xs text-muted">{t("Notas, lembretes e arquivos para você mesmo")}</div>
             </div>
+          </button>
+        </div>
+      )}
+      {/^@[A-Za-z0-9._]{3,35}$/.test(query.trim()) && (
+        <div className="px-2">
+          <button
+            type="button"
+            className="flex h-[52px] w-full items-center gap-3 rounded-xl px-2.5 text-left text-sm hover:bg-surface-2"
+            onClick={() => {
+              setError(null);
+              void commands
+                .findUsername(query.trim())
+                .then((jid) => onOpenChat(jid))
+                .catch((e: unknown) => setError(errorText(e)));
+            }}
+          >
+            <Icon name="search" size={18} />
+            <span>{t("Procurar o usuário {0} no WhatsApp", { 0: query.trim() })}</span>
           </button>
         </div>
       )}
