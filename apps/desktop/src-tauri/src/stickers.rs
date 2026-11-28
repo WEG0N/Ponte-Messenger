@@ -90,16 +90,56 @@ pub(crate) async fn send_sticker(
         .clone()
         .ok_or("chave indisponível")?;
     let dir = crate::media::media_dir(&core);
+    let k = key.clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        EncFile::open(&dir.join(&file), &k, &file)
+            .map_err(|e| e.to_string())?
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        Ok(bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    send_sticker_bytes(app, core, jid, bytes, reply_to, reply_chat).await
+}
+
+/// Figurinha nova feita no Ponte (D11): WebP 512×512 gerado pela interface.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn send_new_sticker(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    bytes: Vec<u8>,
+    reply_to: Option<String>,
+    reply_chat: Option<String>,
+) -> Result<String, String> {
+    send_sticker_bytes(app, core, jid, bytes, reply_to, reply_chat).await
+}
+
+/// Prepara os bytes WebP como figurinha e manda pela fila de saída.
+async fn send_sticker_bytes(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    bytes: Vec<u8>,
+    reply_to: Option<String>,
+    reply_chat: Option<String>,
+) -> Result<String, String> {
+    if bytes.is_empty() || bytes.len() > MAX_STICKER || !is_webp(&bytes) {
+        return Err("figurinha inválida".into());
+    }
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave indisponível")?;
+    let dir = crate::media::media_dir(&core);
     let prepared = tauri::async_runtime::spawn_blocking(
         move || -> Result<crate::media::PreparedMedia, String> {
-            let mut bytes = Vec::new();
-            EncFile::open(&dir.join(&file), &key, &file)
-                .map_err(|e| e.to_string())?
-                .read_to_end(&mut bytes)
-                .map_err(|e| e.to_string())?;
-            if bytes.is_empty() || bytes.len() > MAX_STICKER || !is_webp(&bytes) {
-                return Err("figurinha inválida".into());
-            }
             let mut p = crate::media::prepare_bytes("figurinha.webp", &bytes, &dir, &key)?;
             p.kind = ponte_core_domain::chat::MessageKind::Sticker;
             p.mimetype = "image/webp".into();

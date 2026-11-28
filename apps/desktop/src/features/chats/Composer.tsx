@@ -9,6 +9,7 @@ import { Avatar } from "./Avatar";
 import { AttachmentDialog } from "./AttachmentDialog";
 import { PollDialog } from "./PollDialog";
 import { ContactPickerDialog } from "./ContactPickerDialog";
+import { StickerMaker } from "./StickerMaker";
 import { VoiceCapture } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -105,6 +106,7 @@ export function Composer({
   const latest = useRef("");
   const [attachments, setAttachments] = useState<PreparedMedia[] | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
+  const [stickerMaker, setStickerMaker] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
@@ -343,6 +345,18 @@ export function Composer({
         </div>
       )}
       {pollOpen && <PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} />}
+      {stickerMaker && (
+        <StickerMaker
+          chat={chat}
+          replyTo={replyTo?.id ?? null}
+          replyChat={replyChat}
+          onClose={() => setStickerMaker(false)}
+          onSent={() => {
+            setStickerMaker(false);
+            onSent?.();
+          }}
+        />
+      )}
       {contactOpen && (
         <ContactPickerDialog
           chat={chat}
@@ -416,6 +430,10 @@ export function Composer({
         {emojiOpen && (
           <EmojiPicker
             onClose={() => setEmojiOpen(false)}
+            onCreateSticker={() => {
+              setEmojiOpen(false);
+              setStickerMaker(true);
+            }}
             onSticker={(st) => {
               setEmojiOpen(false);
               void commands

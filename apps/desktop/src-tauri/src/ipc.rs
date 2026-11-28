@@ -1381,6 +1381,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::stickers::list_stickers,
             crate::stickers::favorite_sticker,
             crate::stickers::send_sticker,
+            crate::stickers::send_new_sticker,
             crate::contact::contact_info,
             crate::contact::chat_gallery,
             crate::contact::send_contacts,

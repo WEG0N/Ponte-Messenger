@@ -4,8 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { commands, type StickerView } from "../../lib/ipc/bindings";
 import { EMOJI_CATEGORIES, recentEmojis, searchEmojis } from "../../lib/emojis";
 import { errorText, t } from "../../lib/i18n";
+import { Icon } from "../../ui/Icon";
 
-export function EmojiPicker({ onPick, onSticker, onClose }: { onPick: (e: string) => void; onSticker?: (s: StickerView) => void; onClose: () => void }) {
+export function EmojiPicker({
+  onPick,
+  onSticker,
+  onCreateSticker,
+  onClose,
+}: {
+  onPick: (e: string) => void;
+  onSticker?: (s: StickerView) => void;
+  /** Criar figurinha a partir de uma imagem (D11). */
+  onCreateSticker?: () => void;
+  onClose: () => void;
+}) {
   const [mode, setMode] = useState<"emoji" | "sticker">("emoji");
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string>(recentEmojis().length ? "recent" : "smileys");
@@ -35,6 +47,11 @@ export function EmojiPicker({ onPick, onSticker, onClose }: { onPick: (e: string
             </button>
           ))}
         </div>
+      )}
+      {mode === "sticker" && onCreateSticker && (
+        <button type="button" className="mb-1 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium text-accent hover:bg-surface-2" onClick={onCreateSticker}>
+          <Icon name="plus" size={14} /> {t("Criar figurinha")}
+        </button>
       )}
       {mode === "sticker" && onSticker ? <StickerGrid onPick={onSticker} /> : (
       <>

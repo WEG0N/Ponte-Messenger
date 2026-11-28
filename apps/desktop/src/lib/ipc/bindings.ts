@@ -226,6 +226,8 @@ export const commands = {
 	favoriteSticker: (sha: string, chat: string, id: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("favorite_sticker", { sha, chat, id, on }, options),
 	/**  Envia a figurinha da mensagem `chat`/`id` para a conversa `jid`. */
 	sendSticker: (jid: string, chat: string, id: string, replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_sticker", { jid, chat, id, replyTo, replyChat }, options),
+	/**  Figurinha nova feita no Ponte (D11): WebP 512×512 gerado pela interface. */
+	sendNewSticker: (jid: string, bytes: number[], replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_new_sticker", { jid, bytes, replyTo, replyChat }, options),
 	contactInfo: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<ContactInfo_Serialize>("contact_info", { jid }, options),
 	/**  Galeria da conversa (contato ou grupo): 60 por página, mais novos primeiro. */
 	chatGallery: (chat: string, tab: GalleryTab, beforeMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GalleryEntry_Serialize[]>("chat_gallery", { chat, tab, beforeMs }, options),

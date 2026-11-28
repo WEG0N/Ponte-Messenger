@@ -82,7 +82,8 @@
   enviadas de uma vez vão como álbum (sem conexão para abrir o álbum, vão soltas).
 - [ ] **D13 Editor antes de enviar:** recortar, girar, desenhar e texto.
 - [ ] **D14 Câmera do PC:** tirar foto e gravar vídeo pela webcam (reaproveitando a captura das chamadas).
-- [ ] **D11 Criador de figurinhas:** a partir de uma imagem, com recorte e texto, gerando WebP 512×512.
+- [x] **D11 Criador de figurinhas:** a partir de uma imagem, com recorte (arrastar e aproximar) e texto, gerando
+  WebP 512×512 de até 100 KB ("Criar figurinha" na aba de figurinhas).
 - [ ] **B09 Favoritos e B08 Listas personalizadas.**
 - [ ] **B10 Conversas trancadas:** pasta protegida pelo bloqueio do app.
 - [ ] **C18 Eventos:** exibir e responder; criar em grupos.
