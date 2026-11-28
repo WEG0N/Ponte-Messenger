@@ -8,7 +8,7 @@
 //
 // Fica por cima de tudo enquanto houver chamada, e mostra o motivo do fim por um instante.
 import { useEffect, useState } from "react";
-import { commands, events, type ActiveCall } from "../../lib/ipc/bindings";
+import { commands, events, type ActiveCall, type MonitorOption } from "../../lib/ipc/bindings";
 import { CALL_REACTIONS, feedName, isGroupCall, participantLabel, phaseLabel, visibleReaction } from "../../lib/calls";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
@@ -27,6 +27,7 @@ export function CallOverlay() {
   const [busy, setBusy] = useState(false);
   // Trocar microfone, alto-falante ou câmera sem desligar (J05).
   const [devices, setDevices] = useState(false);
+  const [monitors, setMonitors] = useState<MonitorOption[] | null>(null);
   const [reacting, setReacting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -305,7 +306,14 @@ export function CallOverlay() {
                     title={call.screen_on ? t("Parar de compartilhar a tela") : t("Compartilhar a tela")}
                     disabled={busy || call.phase.kind !== "live"}
                     className={toggle(call.screen_on)}
-                    onClick={() => void run(commands.shareScreen(!call.screen_on))}
+                    onClick={() => {
+                      if (call.screen_on) return void run(commands.shareScreen(false, null));
+                      // Mais de um monitor: escolher qual (J06).
+                      void commands
+                        .listMonitors()
+                        .then((ms) => (ms.length > 1 ? setMonitors(ms) : void run(commands.shareScreen(true, ms[0]?.id ?? null))))
+                        .catch(() => void run(commands.shareScreen(true, null)));
+                    }}
                   >
                     <Icon name="monitor" size={20} />
                   </button>
@@ -347,6 +355,28 @@ export function CallOverlay() {
                 {devices && (
                   <div className="absolute bottom-16 left-1/2 z-20 w-80 -translate-x-1/2 rounded-xl bg-surface p-1 text-text shadow-xl">
                     <DeviceSettings />
+                  </div>
+                )}
+                {monitors && (
+                  <div role="menu" aria-label={t("Qual monitor compartilhar?")} className="absolute bottom-16 left-1/2 z-20 w-72 -translate-x-1/2 rounded-xl bg-surface p-1 text-sm text-text shadow-xl">
+                    <p className="m-0 px-3 py-2 font-medium">{t("Qual monitor compartilhar?")}</p>
+                    {monitors.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full rounded-lg px-3 py-2 text-left hover:bg-surface-2"
+                        onClick={() => {
+                          setMonitors(null);
+                          void run(commands.shareScreen(true, m.id));
+                        }}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                    <button type="button" role="menuitem" className="flex w-full rounded-lg px-3 py-2 text-left text-muted hover:bg-surface-2" onClick={() => setMonitors(null)}>
+                      {t("Cancelar")}
+                    </button>
                   </div>
                 )}
               </span>

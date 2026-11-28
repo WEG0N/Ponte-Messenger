@@ -206,7 +206,7 @@ export const commands = {
 	 *  Compartilhar a tela (J06), em chamadas em grupo e por link. O vídeo enviado passa a ser a tela; ao parar, volta
 	 *  a câmera (se estava ligada) ou o vídeo para.
 	 */
-	shareScreen: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("share_screen", { on }, options),
+	shareScreen: (on: boolean, monitor: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("share_screen", { on, monitor }, options),
 	/**  Reação numa chamada em grupo (J10). */
 	callReaction: (emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("call_reaction", { emoji }, options),
 	/**  Levantar ou abaixar a mão numa chamada em grupo (J10). */
@@ -223,6 +223,8 @@ export const commands = {
 	setCallApproval: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_approval", { on }, options),
 	/**  Cancela a entrada por link que ainda espera aprovação (J07): a janela some. */
 	cancelCallJoin: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_call_join", undefined, options),
+	/**  Monitores do computador, o principal primeiro. */
+	listMonitors: (options?: InvokeOptions) => __TAURI_INVOKE<MonitorOption[]>("list_monitors", undefined, options),
 	/**  Chama mais alguém para a chamada em grupo (J11), ou toca de novo para quem não entrou. */
 	inviteToCall: (jid: string, ringAgain: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("invite_to_call", { jid, ringAgain }, options),
 	/**  Privacidade atual (vem do servidor; precisa de conexão). */
@@ -1542,6 +1544,12 @@ export type MessageView_Serialize = {
 	sender: string | null,
 	/**  Transcrição local da mensagem de voz (D08), quando feita. */
 	transcript: string | null,
+};
+
+/**  Monitor que dá para compartilhar (J06). */
+export type MonitorOption = {
+	id: string,
+	label: string,
 };
 
 /**  Um aviso pediu para abrir esta conversa. */

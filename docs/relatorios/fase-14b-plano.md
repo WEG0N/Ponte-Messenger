@@ -122,7 +122,8 @@
 - [ ] **Pendências de chamadas:**
   - [feito] trocar dispositivo durante a chamada (microfone, alto-falante e câmera, sem desligar);
   - indicador de quem fala: adiado (a biblioteca entrega o áudio do grupo já misturado, sem nível por pessoa);
-  - escolher janela ou monitor para compartilhar;
+  - [feito] escolher o monitor para compartilhar (com mais de um, a chamada pergunta qual); escolher uma janela
+    fica para depois (precisa de outro jeito de capturar);
   - 720p a 30 qps (se a CPU permitir);
   - [feito] cancelar a espera de aprovação (o botão de desligar cancela a entrada por link).
 

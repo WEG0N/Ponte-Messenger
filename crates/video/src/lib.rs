@@ -68,8 +68,8 @@ pub enum VideoError {
 pub enum Source {
     /// A câmera com este id (ou a primeira).
     Camera(Option<String>),
-    /// A tela principal (J06).
-    Screen,
+    /// Um monitor (o principal com `None`), J06.
+    Screen(Option<String>),
 }
 
 /// Tela compartilhada.
@@ -82,7 +82,7 @@ fn profile(src: &Source) -> (u32, u32, u32, u32) {
     match src {
         Source::Camera(_) => (WIDTH, HEIGHT, KBPS, GOP),
         // Tela: texto precisa de resolução; quadro-chave a cada 2 s para quem entra no meio.
-        Source::Screen => (SCREEN_WIDTH, SCREEN_HEIGHT, 1500, FPS * 2),
+        Source::Screen(_) => (SCREEN_WIDTH, SCREEN_HEIGHT, 1500, FPS * 2),
     }
 }
 
@@ -118,7 +118,7 @@ impl Capture {
                         VideoError::Video(e.to_string())
                     }
                 }),
-            Source::Screen => screen::Screen::open(w, h)
+            Source::Screen(m) => screen::Screen::open(w, h, m.as_deref())
                 .map(|s| Capture::Screen(s, std::time::Instant::now()))
                 .map_err(|e| VideoError::Video(e.to_string())),
         }

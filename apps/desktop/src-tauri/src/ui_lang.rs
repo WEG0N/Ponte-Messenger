@@ -16,6 +16,8 @@ pub fn tr(pt: &'static str) -> &'static str {
     }
     match pt {
         "Nova mensagem" => "New message",
+        "Monitor" => "Monitor",
+        "principal" => "main",
         "Mensagem" => "Message",
         "Alguém" => "Someone",
         "Grupo" => "Group",

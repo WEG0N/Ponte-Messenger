@@ -804,6 +804,43 @@ fn live_call_id() -> Result<String, String> {
         .ok_or_else(|| "nenhuma chamada em andamento".to_owned())
 }
 
+/// Monitor que dá para compartilhar (J06).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, specta::Type)]
+pub struct MonitorOption {
+    pub id: String,
+    pub label: String,
+}
+
+/// Monitores do computador, o principal primeiro.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn list_monitors() -> Result<Vec<MonitorOption>, String> {
+    #[cfg(windows)]
+    {
+        Ok(ponte_video::screen::monitors()
+            .into_iter()
+            .enumerate()
+            .map(|(i, m)| MonitorOption {
+                label: format!(
+                    "{} {} ({}×{}){}",
+                    crate::ui_lang::tr("Monitor"),
+                    i + 1,
+                    m.width,
+                    m.height,
+                    if m.primary {
+                        format!(" · {}", crate::ui_lang::tr("principal"))
+                    } else {
+                        String::new()
+                    }
+                ),
+                id: m.id,
+            })
+            .collect())
+    }
+    #[cfg(not(windows))]
+    Ok(vec![])
+}
+
 /// Dispositivos trocados nas configurações ou na janela da chamada (J05): valem na chamada em andamento.
 pub(crate) async fn switch_devices(
     app: &AppHandle,
@@ -868,6 +905,7 @@ pub(crate) async fn share_screen(
     app: AppHandle,
     core: State<'_, Core>,
     on: bool,
+    monitor: Option<String>,
 ) -> Result<(), String> {
     let id = live_call_id()?;
     let (group, camera_on) = current()
@@ -883,7 +921,7 @@ pub(crate) async fn share_screen(
         return Err("compartilhar a tela é em chamadas em grupo".into());
     }
     if on {
-        send_video(&app, &core, &id, ponte_video::Source::Screen).await?;
+        send_video(&app, &core, &id, ponte_video::Source::Screen(monitor)).await?;
     } else if camera_on {
         let cam = crate::devices::load(&core.dir).camera;
         send_video(&app, &core, &id, ponte_video::Source::Camera(cam)).await?;
