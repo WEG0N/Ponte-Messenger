@@ -6,6 +6,7 @@ import { formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { errorText, t } from "../../lib/i18n";
 import { useMentionPicker } from "./MentionPicker";
+import { ImageEditor } from "./ImageEditor";
 
 type Meta = { thumbnail: string | null; width: number | null; height: number | null; duration: number | null };
 
@@ -65,7 +66,7 @@ export function readMeta(p: PreparedMedia): Promise<Meta> {
 
 export function AttachmentDialog({
   chat,
-  items,
+  items: initial,
   replyTo,
   replyChat = null,
   onClose,
@@ -79,6 +80,8 @@ export function AttachmentDialog({
   onSent: () => void;
 }) {
   const [caption, setCaption] = useState("");
+  // Editor (D13): a foto editada entra no lugar da original.
+  const [items, setItems] = useState(initial);
   // Menções na legenda (C10), como no campo de mensagem.
   const input = useRef<HTMLInputElement>(null);
   const mention = useMentionPicker(chat, chat.endsWith("@g.us"), caption, (text, caret) => {
@@ -95,6 +98,7 @@ export function AttachmentDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const p = items[current]!;
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && !busy && !mention.open && cancel();
@@ -148,7 +152,14 @@ export function AttachmentDialog({
         </div>
         <div className="flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl bg-chat">
           {p.kind === "image" ? (
-            <img src={p.url} alt="" className="max-h-[50vh] max-w-full object-contain" />
+            <span className="relative">
+              <img src={p.url} alt="" className="max-h-[50vh] max-w-full object-contain" />
+              {!busy && (
+                <button type="button" className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white hover:bg-black/75" onClick={() => setEditing(true)}>
+                  <Icon name="edit" size={14} /> {t("Editar")}
+                </button>
+              )}
+            </span>
           ) : p.kind === "video" ? (
             <video src={p.url} controls className="max-h-[50vh] max-w-full" />
           ) : p.kind === "audio" ? (
@@ -220,6 +231,16 @@ export function AttachmentDialog({
         </div>
         {error && <p className="m-0 text-sm text-danger">{error}</p>}
       </div>
+      {editing && (
+        <ImageEditor
+          media={p}
+          onClose={() => setEditing(false)}
+          onDone={(np) => {
+            setItems((l) => l.map((x, i) => (i === current ? np : x)));
+            setEditing(false);
+          }}
+        />
+      )}
     </div>
   );
 }
