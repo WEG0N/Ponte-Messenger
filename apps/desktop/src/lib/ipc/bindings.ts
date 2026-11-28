@@ -125,6 +125,8 @@ export const commands = {
 	statusPrivacy: (options?: InvokeOptions) => __TAURI_INVOKE<StatusPrivacyView | null>("status_privacy", undefined, options),
 	/**  Muda quem vê meus status (I06): "contacts", "except" (todos os contatos menos `jids`) ou "only" (só `jids`). */
 	setStatusPrivacy: (mode: string, jids: string[], options?: InvokeOptions) => __TAURI_INVOKE<StatusPrivacyView>("set_status_privacy", { mode, jids }, options),
+	/**  Status de voz (I05): termina a gravação em andamento (a mesma das mensagens de voz) e publica. */
+	postVoiceStatus: (options?: InvokeOptions) => __TAURI_INVOKE<null>("post_voice_status", undefined, options),
 	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
 	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
 	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */

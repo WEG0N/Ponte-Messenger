@@ -9,6 +9,9 @@ import { Avatar } from "../chats/Avatar";
 import { RichText } from "../chats/RichText";
 import { errorText, t } from "../../lib/i18n";
 
+/** Vídeo e voz marcam o próprio tempo (o status passa quando terminam). */
+const timedByMedia = (k: string) => k === "video" || k === "voice_note" || k === "audio";
+
 const STATUS_CHAT = "status@broadcast";
 const QUICK = ["😍", "😂", "😮", "😢", "👏", "🔥"];
 
@@ -78,7 +81,7 @@ export function StatusViewer({
 
   // Relógio do progresso (o vídeo marca o próprio tempo).
   useEffect(() => {
-    if (!item || hold || item.message.kind === "video") return;
+    if (!item || hold || timedByMedia(item.message.kind)) return;
     const t0 = performance.now() - elapsed;
     let raf = 0;
     const tick = (t: number) => {
@@ -122,7 +125,7 @@ export function StatusViewer({
 
   if (!item) return null;
   const m = item.message;
-  const progress = m.kind === "video" ? elapsed : Math.min(1, elapsed / duration) * duration;
+  const progress = timedByMedia(m.kind) ? elapsed : Math.min(1, elapsed / duration) * duration;
 
   async function sendReply() {
     const text = reply.trim();
@@ -179,6 +182,13 @@ export function StatusViewer({
         {m.kind === "text" || !m.media ? (
           <div className="flex h-full w-full max-w-[560px] items-center justify-center rounded-2xl p-8 text-center text-2xl leading-snug" style={{ background: argbToCss(item.background), fontFamily: fontCss(item.font) }}>
             <div className="max-h-full overflow-y-auto whitespace-pre-wrap break-words">{m.body ? <RichText text={m.body} /> : (m.placeholder ?? t("Status"))}</div>
+          </div>
+        ) : m.kind === "voice_note" || m.kind === "audio" ? (
+          <div className="flex h-full w-full max-w-[560px] flex-col items-center justify-center gap-4 rounded-2xl p-8 text-white" style={{ background: argbToCss(item.background) }}>
+            <span className="flex h-24 w-24 items-center justify-center rounded-full bg-white/15">
+              <Icon name="mic" size={40} />
+            </span>
+            {url && <audio src={url} autoPlay onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime * 1000)} onEnded={next} />}
           </div>
         ) : m.kind === "video" ? (
           url && (

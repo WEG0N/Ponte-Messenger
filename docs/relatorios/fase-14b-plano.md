@@ -72,7 +72,7 @@
 - [x] Foto da comunidade e criar grupo dentro da comunidade (admins, na página da comunidade).
 - [x] Nome da comunidade na lista de conversas (aparece depois de abrir o grupo ou a página da comunidade).
 - [x] Status: mudar a privacidade pelo Ponte (meus contatos, exceto, só com); "visto" respeitando K04.
-- [ ] Status: publicar de voz e tocar áudio.
+- [x] Status: publicar de voz (microfone na aba de status) e tocar áudio no visualizador.
 
 ## Lote 2 — menos frequente
 

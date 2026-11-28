@@ -10,7 +10,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { errorText, t } from "../../lib/i18n";
 
-export type StatusTarget = { kind: "me" } | { kind: "person"; jid: string } | { kind: "compose"; mode: "text" | "media" } | { kind: "channel"; jid: string };
+export type StatusTarget = { kind: "me" } | { kind: "person"; jid: string } | { kind: "compose"; mode: "text" | "media" | "voice" } | { kind: "channel"; jid: string };
 
 function Ring({ id, name, unseen, size = 46, mine = false }: { id: string; name: string; unseen: boolean; size?: number; mine?: boolean }) {
   return (
@@ -100,6 +100,9 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
           </button>
           <button type="button" aria-label={t("Status de texto")} title={t("Status de texto")} className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => onOpen({ kind: "compose", mode: "text" })}>
             <Icon name="edit" size={18} />
+          </button>
+          <button type="button" aria-label={t("Status de voz")} title={t("Status de voz")} className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => onOpen({ kind: "compose", mode: "voice" })}>
+            <Icon name="mic" size={18} />
           </button>
           <button type="button" aria-label={t("Foto ou vídeo")} title={t("Foto ou vídeo")} className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => onOpen({ kind: "compose", mode: "media" })}>
             <Icon name="attach" size={18} />

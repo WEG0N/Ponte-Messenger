@@ -40,6 +40,8 @@ describe("status", () => {
     expect(itemDurationMs(item(false))).toBe(6000);
     expect(itemDurationMs(item(false, { body: "x".repeat(320) }))).toBe(12000);
     expect(itemDurationMs(item(false, { kind: "video", media: { kind: "video", mimetype: null, file_name: null, size: 1, width: null, height: null, duration_secs: 12, thumbnail: null, waveform: null, downloaded: false } }))).toBe(12000);
+    // Voz: o tempo do áudio (até 1 minuto).
+    expect(itemDurationMs(item(false, { kind: "voice_note", media: { kind: "voice_note", mimetype: null, file_name: null, size: 1, width: null, height: null, duration_secs: 42, thumbnail: null, waveform: null, downloaded: false } }))).toBe(42000);
   });
 
   it("separa recentes, vistos e silenciados e começa no primeiro não visto", () => {

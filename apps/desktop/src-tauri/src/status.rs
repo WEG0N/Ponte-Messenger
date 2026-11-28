@@ -339,6 +339,19 @@ pub(crate) async fn post_media_status(
     let caption = caption
         .map(|c| c.trim().to_owned())
         .filter(|c| !c.is_empty());
+    publish_uploaded(&app, &core, to, media, caption, prepared.file).await
+}
+
+/// Publica a mídia já enviada ao servidor como status meu e guarda aqui (foto, vídeo ou voz).
+async fn publish_uploaded(
+    app: &AppHandle,
+    core: &Core,
+    to: Vec<String>,
+    media: ponte_core_domain::chat::MediaRef,
+    caption: Option<String>,
+    file: String,
+) -> Result<(), String> {
+    let eng = engine(core).await?;
     let id = eng.new_message_id().await.map_err(|e| e.to_string())?;
     let post = StatusPost::Media {
         media: Box::new(media.clone()),
@@ -347,8 +360,7 @@ pub(crate) async fn post_media_status(
     eng.post_status(&id, &post, &to)
         .await
         .map_err(|e| e.to_string())?;
-    let file = prepared.file;
-    with_db(&core, move |c| {
+    with_db(core, move |c| {
         ponte_sync::apply(
             c,
             &[
@@ -373,8 +385,62 @@ pub(crate) async fn post_media_status(
         ponte_sync::record_status_sent(c, &id, &to)
     })
     .await?;
-    let _ = ChatsChangedEvent.emit(&app);
+    let _ = ChatsChangedEvent.emit(app);
     Ok(())
+}
+
+/// Status de voz (I05): termina a gravação em andamento (a mesma das mensagens de voz) e publica.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn post_voice_status(app: AppHandle, core: State<'_, Core>) -> Result<(), String> {
+    let rec = core
+        .voice
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or("nenhuma gravação em andamento")?;
+    if rec.seconds() < 1 {
+        rec.discard();
+        return Err("mensagem de voz curta demais".into());
+    }
+    let to = match audience(&core).await {
+        Ok(to) => to,
+        Err(e) => {
+            rec.discard();
+            return Err(e);
+        }
+    };
+    if let Err(w) = STATUS_POST_DAY.take(now_ms()) {
+        rec.discard();
+        return Err(too_fast("Status publicados", w));
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || rec.finish())
+        .await
+        .map_err(|e| e.to_string())??;
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave do banco indisponível")?;
+    let dir = crate::media::media_dir(&core);
+    let (path, f) = (dir.join(&done.file), done.file.clone());
+    let src = tauri::async_runtime::spawn_blocking(move || {
+        ponte_security::media_file::EncFile::open(&path, &key, &f)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("a gravação não abriu: {e}"))?;
+    let mut media = engine(&core)
+        .await?
+        .upload_media(MessageKind::VoiceNote, src, &dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    media.mimetype = Some("audio/ogg; codecs=opus".into());
+    media.duration_secs = Some(done.duration_secs);
+    media.waveform = Some(done.waveform);
+    publish_uploaded(&app, &core, to, media, None, done.file).await
 }
 
 /// Apaga um status meu para todos que o receberam.

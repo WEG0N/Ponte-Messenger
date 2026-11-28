@@ -28,6 +28,7 @@ export function fontCss(font: number | null | undefined): string {
 export function itemDurationMs(it: StatusItem): number {
   const m = it.message;
   if (m.kind === "video") return Math.min(30, Math.max(3, m.media?.duration_secs ?? 15)) * 1000;
+  if (m.kind === "voice_note" || m.kind === "audio") return Math.min(60, Math.max(1, m.media?.duration_secs ?? 15)) * 1000;
   const extra = Math.min(6000, Math.max(0, ((m.body?.length ?? 0) - 120) * 30));
   return 6000 + extra;
 }

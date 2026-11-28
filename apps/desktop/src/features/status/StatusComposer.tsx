@@ -1,15 +1,17 @@
 // Publicar status (I05): texto sobre uma cor de fundo, ou foto/vídeo com legenda. Quem recebe segue a privacidade
 // do status configurada no celular (o núcleo calcula e recusa se ela ainda não é conhecida).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands, type PreparedMedia } from "../../lib/ipc/bindings";
 import { STATUS_COLORS, STATUS_FONTS, argbToCss } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
 import { readMeta } from "../chats/AttachmentDialog";
 import { errorText, t } from "../../lib/i18n";
+import { VoiceCapture } from "../../lib/voiceCapture";
+import { formatClock } from "../../lib/format";
 
 const MAX = 700;
 
-export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "media"; onDone: () => void; onCancel: () => void }) {
+export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "media" | "voice"; onDone: () => void; onCancel: () => void }) {
   const [text, setText] = useState("");
   const [color, setColor] = useState(0);
   const [font, setFont] = useState(0);
@@ -17,6 +19,39 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Voz: grava com o mesmo gravador das mensagens de voz; publicar termina a gravação.
+  const capture = useRef<VoiceCapture | null>(null);
+  const [since, setSince] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (since == null) return;
+    const h = window.setInterval(() => setNow(Date.now()), 200);
+    return () => window.clearInterval(h);
+  }, [since]);
+  useEffect(
+    () => () => {
+      if (capture.current) {
+        void capture.current.stop().catch(() => {});
+        void commands.voiceCancel().catch(() => {});
+        capture.current = null;
+      }
+    },
+    [],
+  );
+  async function record() {
+    setError(null);
+    const c = new VoiceCapture();
+    try {
+      await c.start();
+      capture.current = c;
+      setSince(Date.now());
+      setNow(Date.now());
+    } catch (e) {
+      await c.stop().catch(() => {});
+      void commands.voiceCancel().catch(() => {});
+      setError(String(e).includes("Permission") || String(e).includes("NotAllowed") ? t("Sem acesso ao microfone. Permita o uso do microfone para gravar.") : errorText(e));
+    }
+  }
 
   // Foto ou vídeo: abre o seletor do Windows logo de início.
   useEffect(() => {
@@ -43,6 +78,11 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
 
   function cancel() {
     if (media) void commands.discardPrepared(media.file).catch(() => {});
+    if (capture.current) {
+      void capture.current.stop().catch(() => {});
+      void commands.voiceCancel().catch(() => {});
+      capture.current = null;
+    }
     onCancel();
   }
 
@@ -52,6 +92,12 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
     try {
       if (mode === "text") {
         await commands.postTextStatus(text, STATUS_COLORS[color]!, font);
+      } else if (mode === "voice") {
+        const c = capture.current;
+        capture.current = null;
+        setSince(null);
+        if (c) await c.stop();
+        await commands.postVoiceStatus();
       } else if (media) {
         const meta = await readMeta(media);
         await commands.postMediaStatus(media, caption.trim() || null, meta.thumbnail);
@@ -70,7 +116,7 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
         <button type="button" aria-label={t("Cancelar")} title={t("Cancelar")} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10" onClick={cancel}>
           <Icon name="close" size={20} />
         </button>
-        <span className="flex-1 font-medium">{mode === "text" ? t("Status de texto") : t("Foto ou vídeo")}</span>
+        <span className="flex-1 font-medium">{mode === "text" ? t("Status de texto") : mode === "voice" ? t("Status de voz") : t("Foto ou vídeo")}</span>
         {mode === "text" && (
           <>
             <button type="button" className="rounded-lg px-2.5 py-1 text-sm hover:bg-white/10" style={{ fontFamily: STATUS_FONTS[font]!.css }} title={t("Trocar a fonte")} onClick={() => setFont((f) => (f + 1) % STATUS_FONTS.length)}>
@@ -96,6 +142,23 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
             className="h-full max-h-[60vh] w-full max-w-[560px] resize-none bg-transparent text-center text-3xl leading-snug text-white outline-none placeholder:text-white/60"
             style={{ fontFamily: STATUS_FONTS[font]!.css }}
           />
+        ) : mode === "voice" ? (
+          since == null ? (
+            <button type="button" className="flex flex-col items-center gap-3 text-white" onClick={() => void record()}>
+              <span className="flex h-24 w-24 items-center justify-center rounded-full bg-white/15 hover:bg-white/25">
+                <Icon name="mic" size={40} />
+              </span>
+              <span className="text-sm text-white/80">{t("Toque para gravar")}</span>
+            </button>
+          ) : (
+            <div className="flex flex-col items-center gap-3 text-white" role="status" aria-live="polite">
+              <span className="flex h-24 w-24 animate-pulse items-center justify-center rounded-full bg-danger/80">
+                <Icon name="mic" size={40} />
+              </span>
+              <span className="text-2xl tabular-nums">{formatClock((now - since) / 1000)}</span>
+              <span className="text-sm text-white/70">{t("Gravando… publique quando terminar")}</span>
+            </div>
+          )
         ) : media ? (
           media.kind === "video" ? <video src={media.url} controls className="max-h-full max-w-full rounded-lg" /> : <img src={media.url} alt={t("Prévia")} className="max-h-full max-w-full rounded-lg object-contain" />
         ) : (
@@ -111,7 +174,7 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
           type="button"
           aria-label={t("Publicar status")}
           title={t("Publicar")}
-          disabled={busy || (mode === "text" ? !text.trim() : !media)}
+          disabled={busy || (mode === "text" ? !text.trim() : mode === "voice" ? since == null : !media)}
           className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#101614] disabled:opacity-40"
           onClick={() => void publish()}
         >
