@@ -1582,6 +1582,11 @@ export type Preferences_Deserialize = {
 	start_minimized?: boolean,
 	/**  Procurar atualizações sozinho (uma vez por dia). */
 	auto_update?: boolean,
+	/**
+	 *  Não perturbe (M08): sem avisos até este instante (ms); 0 = desligado, -1 = até desligar. O modo Foco do
+	 *  Windows já segura os avisos do sistema sozinho.
+	 */
+	dnd_until_ms?: number | null,
 };
 
 export type Preferences_Serialize = {
@@ -1607,6 +1612,11 @@ export type Preferences_Serialize = {
 	start_minimized: boolean,
 	/**  Procurar atualizações sozinho (uma vez por dia). */
 	auto_update: boolean,
+	/**
+	 *  Não perturbe (M08): sem avisos até este instante (ms); 0 = desligado, -1 = até desligar. O modo Foco do
+	 *  Windows já segura os avisos do sistema sozinho.
+	 */
+	dnd_until_ms: number | null,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */

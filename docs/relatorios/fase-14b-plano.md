@@ -98,7 +98,9 @@
   esbarrar na regra de não implementar criptografia própria. Fica até a biblioteca oferecer.
 - [x] **E10 Denunciar** (contato, grupo e mensagem), com confirmação; contato e mensagem fora de grupo também
   podem ser denunciados e bloqueados de uma vez.
-- [ ] **M08 Não perturbe:** conferir o modo Foco do Windows e silenciar tudo por um tempo.
+- [x] **M08 Não perturbe:** nas configurações de avisos, silenciar mensagens e chamadas por 1 h, 8 h, até
+  amanhã ou até desligar (a janela da chamada aparece mesmo assim). O modo Foco do Windows já segura os avisos
+  do sistema sozinho.
 - [ ] **M06 Compartilhar do Windows:** destino de compartilhamento ou "Enviar para".
 - [ ] **M04 Atalhos globais**, com o app em segundo plano.
 - [ ] **Pendências de avisos e configurações:**

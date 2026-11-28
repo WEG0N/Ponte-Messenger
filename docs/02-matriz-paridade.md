@@ -246,7 +246,7 @@ Interface existente não conta como concluído.
 | M05 | Arrastar e soltar | Do Explorer para a conversa; da conversa para o Explorer | ✅ | 🧩 | — | C27 | — | ⬜ |
 | M06 | Compartilhar do Windows | Destino do "Compartilhar" do Windows | 🔎 | 🧩 | Exige pacote MSIX (share target) | M10 | Confirmar | ⬜ |
 | M07 | Instância única | Segundo clique foca a janela existente | ✅ | 🧩 | single-instance | — | — | 🟨 instância única: segundo clique foca a janela (Fase 2) |
-| M08 | Não perturbe | Respeitar o modo Foco do Windows | ✅ | 🧩 | — | M01 | — | ⬜ |
+| M08 | Não perturbe | Respeitar o modo Foco do Windows | ✅ | 🧩 | — | M01 | — | 🟨 silenciar avisos por um tempo nas configurações; o modo Foco do Windows segura os avisos sozinho (Fase 14b) |
 | M09 | Atualização automática | Assinada, em segundo plano | ✅ (Store) | 🧩 | Updater assinado + canal estável/beta | Fase 14 | Assinatura inválida → recusa | ⬜ |
 
 ## N. Outros recursos do ecossistema

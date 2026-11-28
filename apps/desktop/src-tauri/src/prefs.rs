@@ -17,7 +17,7 @@ pub const FILE: &str = "preferences.json";
 pub const ZOOM_MIN: u32 = 80;
 pub const ZOOM_MAX: u32 = 150;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(default)]
 pub struct Preferences {
     /// Avisos de conversas individuais.
@@ -42,6 +42,9 @@ pub struct Preferences {
     pub start_minimized: bool,
     /// Procurar atualizações sozinho (uma vez por dia).
     pub auto_update: bool,
+    /// Não perturbe (M08): sem avisos até este instante (ms); 0 = desligado, -1 = até desligar. O modo Foco do
+    /// Windows já segura os avisos do sistema sozinho.
+    pub dnd_until_ms: f64,
 }
 
 impl Default for Preferences {
@@ -58,6 +61,7 @@ impl Default for Preferences {
             start_with_windows: false,
             start_minimized: true,
             auto_update: true,
+            dnd_until_ms: 0.0,
         }
     }
 }
@@ -108,6 +112,11 @@ pub fn toast_body(p: &Preferences, body: String) -> String {
 }
 
 /// Se a conversa deve avisar, pelo tipo.
+/// Não perturbe ligado agora (M08).
+pub fn dnd_active(p: &Preferences, now_ms: i64) -> bool {
+    p.dnd_until_ms < 0.0 || p.dnd_until_ms > now_ms as f64
+}
+
 pub fn notifies(p: &Preferences, group: bool) -> bool {
     if group {
         p.notify_groups
@@ -282,5 +291,21 @@ mod tests {
         assert_eq!(toast_body(&p, "oi".into()), "oi");
         p.notify_preview = false;
         assert_eq!(toast_body(&p, "segredo".into()), "Nova mensagem");
+    }
+}
+
+#[cfg(test)]
+mod dnd_tests {
+    use super::*;
+
+    #[test]
+    fn do_not_disturb_window() {
+        let mut p = Preferences::default();
+        assert!(!dnd_active(&p, 1_000));
+        p.dnd_until_ms = 2_000.0;
+        assert!(dnd_active(&p, 1_000));
+        assert!(!dnd_active(&p, 2_000), "termina no horário marcado");
+        p.dnd_until_ms = -1.0;
+        assert!(dnd_active(&p, i64::MAX / 2), "até desligar");
     }
 }

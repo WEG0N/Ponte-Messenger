@@ -441,7 +441,9 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
         if applock::is_locked() {
             prefs.notify_preview = false;
         }
-        if !prefs::notifies(&prefs, s.kind == ponte_core_domain::chat::ChatKind::Group) {
+        if !prefs::notifies(&prefs, s.kind == ponte_core_domain::chat::ChatKind::Group)
+            || prefs::dnd_active(&prefs, ponte_wa_adapter::now_ms())
+        {
             continue;
         }
         let muted = s.muted_until_ms == -1.0 || s.muted_until_ms > now;

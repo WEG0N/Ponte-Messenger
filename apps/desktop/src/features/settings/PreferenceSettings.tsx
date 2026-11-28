@@ -22,10 +22,67 @@ function Toggle({ label, hint, k, p, save, disabled = false }: { label: string; 
 
 const card = "flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm";
 
+/** Não perturbe (M08): por quanto tempo. */
+const DND_OPTIONS: { label: string; ms: number | "tomorrow" | "always" }[] = [
+  { label: t("1 hora"), ms: 3_600_000 },
+  { label: t("8 horas"), ms: 8 * 3_600_000 },
+  { label: t("Até amanhã às 8h"), ms: "tomorrow" },
+  { label: t("Até eu desligar"), ms: "always" },
+];
+
+function dndUntil(o: (typeof DND_OPTIONS)[number]["ms"]): number {
+  if (o === "always") return -1;
+  if (o === "tomorrow") {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setHours(8, 0, 0, 0);
+    return d.getTime();
+  }
+  return Date.now() + o;
+}
+
 export function NotificationSettings() {
-  const [p, save, error] = useSaver();
+  const [p, save, error, saveAll] = useSaver();
+  const until = p.dnd_until_ms ?? 0;
+  const dndOn = until < 0 || until > Date.now();
   return (
     <div className={card}>
+      <div className="flex items-center justify-between gap-3">
+        <span>
+          <span className="block">{t("Não perturbe")}</span>
+          <span className="text-xs text-muted">
+            {!dndOn
+              ? t("Sem avisos de mensagens e chamadas por um tempo. O modo Foco do Windows também silencia.")
+              : until < 0
+                ? t("Ligado até você desligar.")
+                : t("Ligado até {0}.", { 0: new Date(until).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) })}
+          </span>
+        </span>
+        {dndOn ? (
+          <button type="button" className="shrink-0 rounded-lg px-2 py-1 text-xs text-accent hover:bg-surface" onClick={() => saveAll({ ...p, dnd_until_ms: 0 })}>
+            {t("Desligar")}
+          </button>
+        ) : (
+          <select
+            aria-label={t("Não perturbe por")}
+            className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1 text-xs"
+            value=""
+            onChange={(e) => {
+              const o = DND_OPTIONS[Number(e.target.value)];
+              if (o) saveAll({ ...p, dnd_until_ms: dndUntil(o.ms) });
+            }}
+          >
+            <option value="" disabled>
+              {t("Ligar…")}
+            </option>
+            {DND_OPTIONS.map((o, i) => (
+              <option key={o.label} value={i}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
       <Toggle label={t("Conversas individuais")} k="notify_messages" p={p} save={save} />
       <Toggle label={t("Grupos")} hint={t("Menções a você avisam mesmo com o grupo silenciado.")} k="notify_groups" p={p} save={save} />
       <Toggle label={t("Chamadas")} hint={t("A janela da chamada aparece de qualquer jeito.")} k="notify_calls" p={p} save={save} />

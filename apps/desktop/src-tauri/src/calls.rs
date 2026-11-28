@@ -342,7 +342,11 @@ pub(crate) async fn on_incoming(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
-        if let Some(tx) = tx.filter(|_| crate::prefs::load(&core.dir).notify_calls) {
+        // Não perturbe (M08): sem aviso; a janela da chamada aparece de qualquer jeito.
+        let p = crate::prefs::load(&core.dir);
+        if let Some(tx) = tx
+            .filter(|_| p.notify_calls && !crate::prefs::dnd_active(&p, ponte_wa_adapter::now_ms()))
+        {
             let kind = match (is_group, video) {
                 (true, true) => crate::ui_lang::tr("Chamada de vídeo em grupo"),
                 (true, false) => crate::ui_lang::tr("Chamada de voz em grupo"),
