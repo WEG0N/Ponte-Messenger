@@ -334,9 +334,9 @@ export function CallOverlay() {
                 type="button"
                 aria-label={t("Desligar")}
                 title={t("Desligar")}
-                disabled={busy || call.call_id === ""}
+                disabled={busy || (call.call_id === "" && !call.awaiting_admission)}
                 className="flex h-14 w-14 items-center justify-center rounded-full bg-[#d93025] hover:brightness-110 disabled:opacity-50"
-                onClick={() => void run(commands.endCall(call.call_id))}
+                onClick={() => void run(call.awaiting_admission && call.call_id === "" ? commands.cancelCallJoin() : commands.endCall(call.call_id))}
               >
                 <Icon name="phone" size={24} className="rotate-[135deg]" />
               </button>

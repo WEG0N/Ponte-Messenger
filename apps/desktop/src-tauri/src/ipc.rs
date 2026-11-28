@@ -1554,6 +1554,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::calls::join_call_link,
             crate::calls::answer_waiting,
             crate::calls::set_call_approval,
+            crate::calls::cancel_call_join,
             crate::calls::invite_to_call,
             crate::privacy::privacy_state,
             crate::privacy::set_privacy,

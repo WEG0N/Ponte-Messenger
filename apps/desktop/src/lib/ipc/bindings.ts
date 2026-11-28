@@ -221,6 +221,8 @@ export const commands = {
 	answerWaiting: (jid: string, admit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_waiting", { jid, admit }, options),
 	/**  Liga ou desliga a sala de espera da chamada por link (J07). */
 	setCallApproval: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_approval", { on }, options),
+	/**  Cancela a entrada por link que ainda espera aprovação (J07): a janela some. */
+	cancelCallJoin: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_call_join", undefined, options),
 	/**  Chama mais alguém para a chamada em grupo (J11), ou toca de novo para quem não entrou. */
 	inviteToCall: (jid: string, ringAgain: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("invite_to_call", { jid, ringAgain }, options),
 	/**  Privacidade atual (vem do servidor; precisa de conexão). */

@@ -983,7 +983,15 @@ pub(crate) async fn join_call_link(
         feeds,
     });
     emit(&app);
-    let r = engine(&core).await?.join_call_link(&url, io).await;
+    // Na sala de espera, "Desligar" cancela a entrada (`cancel_call_join`).
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    *JOIN_CANCEL.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
+    let eng = engine(&core).await?;
+    let r = tokio::select! {
+        r = eng.join_call_link(&url, io) => r,
+        _ = rx => Err(EngineError::Rejected("entrada na chamada cancelada".into())),
+    };
+    JOIN_CANCEL.lock().unwrap_or_else(|p| p.into_inner()).take();
     match r {
         Ok(id) => {
             if let Some(c) = current().as_mut() {
@@ -1007,6 +1015,20 @@ pub(crate) async fn join_call_link(
             Err(offline(e))
         }
     }
+}
+
+/// Entrada por link em andamento (J07), para cancelar a espera de aprovação.
+static JOIN_CANCEL: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>> =
+    std::sync::Mutex::new(None);
+
+/// Cancela a entrada por link que ainda espera aprovação (J07): a janela some.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn cancel_call_join() -> Result<(), String> {
+    if let Some(tx) = JOIN_CANCEL.lock().map_err(|e| e.to_string())?.take() {
+        let _ = tx.send(());
+    }
+    Ok(())
 }
 
 /// Aprova ou recusa quem está na sala de espera (J07).

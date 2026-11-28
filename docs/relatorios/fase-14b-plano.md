@@ -124,7 +124,7 @@
   - indicador de quem fala;
   - escolher janela ou monitor para compartilhar;
   - 720p a 30 qps (se a CPU permitir);
-  - cancelar a espera de aprovação.
+  - [feito] cancelar a espera de aprovação (o botão de desligar cancela a entrada por link).
 
 ## Lote 3 — empresas e raros
 

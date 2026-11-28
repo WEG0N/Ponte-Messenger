@@ -52,6 +52,7 @@
 "endereço não permitido",
 "enquete não encontrada",
 "enquete sem criador",
+"entrada na chamada cancelada",
 "erro de conexão: {0}",
 "erro do banco: {0}",
 "erro no pool de conexões: {0}",
