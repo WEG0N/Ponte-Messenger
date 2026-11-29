@@ -66,6 +66,11 @@ pub(crate) fn classify(msg: &wa::Message) -> Option<(MessageKind, Option<String>
         if let Some(e) = b.event_message.as_option() {
             return Some((MessageKind::Event, text(e.name.as_deref())));
         }
+        // Mensagens de empresas (C26): botões, listas, modelos e respostas viram texto com as opções embaixo
+        // (os botões ainda não são clicáveis aqui).
+        if let Some(t) = business_text(b) {
+            return Some((MessageKind::Text, text(Some(&t))));
+        }
         let p = b
             .poll_creation_message
             .as_option()
@@ -73,6 +78,83 @@ pub(crate) fn classify(msg: &wa::Message) -> Option<(MessageKind, Option<String>
         (MessageKind::Poll, text(p.name.as_deref()))
     };
     Some(r)
+}
+
+/// Texto de uma mensagem de empresa (C26): o conteúdo e as opções, uma por linha ("• Opção").
+fn business_text(b: &wa::Message) -> Option<String> {
+    let join = |head: Vec<Option<&str>>, opts: Vec<String>| -> Option<String> {
+        let mut out: Vec<String> = head
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        out.extend(
+            opts.into_iter()
+                .filter(|o| !o.trim().is_empty())
+                .map(|o| format!("• {}", o.trim())),
+        );
+        (!out.is_empty()).then(|| {
+            out.join(
+                "
+",
+            )
+        })
+    };
+    if let Some(m) = b.buttons_message.as_option() {
+        let opts = m
+            .buttons
+            .iter()
+            .filter_map(|x| x.button_text.as_option()?.display_text.clone())
+            .collect();
+        return join(
+            vec![m.content_text.as_deref(), m.footer_text.as_deref()],
+            opts,
+        );
+    }
+    if let Some(m) = b.list_message.as_option() {
+        let opts = m
+            .sections
+            .iter()
+            .flat_map(|sec| sec.rows.iter().filter_map(|r| r.title.clone()))
+            .collect();
+        return join(
+            vec![
+                m.title.as_deref(),
+                m.description.as_deref(),
+                m.footer_text.as_deref(),
+            ],
+            opts,
+        );
+    }
+    if let Some(m) = b.template_message.as_option()
+        && let Some(h) = m.hydrated_template.as_option()
+    {
+        return join(
+            vec![
+                h.hydrated_content_text.as_deref(),
+                h.hydrated_footer_text.as_deref(),
+            ],
+            vec![],
+        );
+    }
+    if let Some(m) = b.interactive_message.as_option() {
+        return join(
+            vec![
+                m.body.as_option().and_then(|x| x.text.as_deref()),
+                m.footer.as_option().and_then(|x| x.text.as_deref()),
+            ],
+            vec![],
+        );
+    }
+    if let Some(m) = b.list_response_message.as_option() {
+        return join(vec![m.title.as_deref()], vec![]);
+    }
+    if let Some(m) = b.template_button_reply_message.as_option() {
+        return join(vec![m.selected_display_text.as_deref()], vec![]);
+    }
+    None
 }
 
 /// Evento (C18): o convite e o segredo que decifra as respostas (em `message_context_info`). `creator` = quem
@@ -1615,6 +1697,33 @@ mod tests {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
         m
+    }
+
+    #[test]
+    fn business_buttons_and_lists_become_text() {
+        let mut bt = wa::message::buttons_message::button::ButtonText::default();
+        bt.display_text = Some("Falar com atendente".into());
+        let mut btn = wa::message::buttons_message::Button::default();
+        btn.button_text = buffa::MessageField::some(bt);
+        let mut bm = wa::message::ButtonsMessage::default();
+        bm.content_text = Some("Como podemos ajudar?".into());
+        bm.buttons.push(btn);
+        let mut m = wa::Message::default();
+        m.buttons_message = buffa::MessageField::some(bm);
+        let (k, t) = classify(&m).unwrap();
+        assert_eq!(k, MessageKind::Text);
+        assert_eq!(
+            t.as_deref(),
+            Some(
+                "Como podemos ajudar?
+• Falar com atendente"
+            )
+        );
+        let mut lr = wa::message::ListResponseMessage::default();
+        lr.title = Some("Segunda via".into());
+        let mut m = wa::Message::default();
+        m.list_response_message = buffa::MessageField::some(lr);
+        assert_eq!(classify(&m).unwrap().1.as_deref(), Some("Segunda via"));
     }
 
     #[test]
