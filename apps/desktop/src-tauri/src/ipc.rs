@@ -1525,6 +1525,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::contact::save_contact,
             crate::contact::report,
             crate::contact::find_username,
+            crate::groups::my_member_label,
+            crate::groups::set_member_label,
             chat_lists,
             create_chat_list,
             delete_chat_list,

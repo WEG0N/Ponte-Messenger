@@ -185,7 +185,12 @@ export function Bubble({
               : "rounded-bubble rounded-bl-md bg-bubble-in text-bubble-in-text"
           }`}
         >
-          {!m.from_me && m.sender_name && <div className="mb-0.5 text-xs font-semibold text-accent">{m.sender_name}</div>}
+          {!m.from_me && m.sender_name && (
+            <div className="mb-0.5 flex items-center gap-1.5 text-xs">
+              <span className="font-semibold text-accent">{m.sender_name}</span>
+              {m.sender_label && <span className="rounded bg-black/5 px-1.5 text-[11px] opacity-80">{m.sender_label}</span>}
+            </div>
+          )}
           {m.forwarded && (
             <div className="mb-0.5 inline-flex items-center gap-1 text-xs italic opacity-75">
               <Icon name="forward" size={13} />

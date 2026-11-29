@@ -2603,6 +2603,16 @@ impl WaEngine for WhatsAppRustEngine {
             .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn set_member_label(&self, group: &str, label: &str) -> Result<(), EngineError> {
+        let g = group_jid(group)?;
+        let client = self.online().await?;
+        client
+            .groups()
+            .update_member_label(g, label.trim())
+            .await
+            .map_err(group_error)
+    }
+
     async fn find_username(&self, username: &str) -> Result<Option<String>, EngineError> {
         use wacore::iq::usync::UsernameLookup as U;
         let client = self.online().await?;

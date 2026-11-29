@@ -569,6 +569,7 @@ export function GroupPanel({
               <ul className="m-0 list-none p-0">{members.map(member)}</ul>
             </div>
 
+            {group.my_role != null && <MemberLabelSetting jid={jid} />}
             {group.my_role != null && (
               <div className={section}>
                 <button
@@ -668,6 +669,55 @@ export function GroupPanel({
         />
       )}
     </aside>
+  );
+}
+
+/** Minha etiqueta no grupo (F11): aparece ao lado do meu nome para todos. */
+function MemberLabelSetting({ jid }: { jid: string }) {
+  const [label, setLabel] = useState<string | null>(null);
+  const [saved, setSaved] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void commands
+      .myMemberLabel(jid)
+      .then((l) => {
+        setLabel(l);
+        setSaved(l);
+      })
+      .catch(() => setLabel(""));
+  }, [jid]);
+  if (label == null) return null;
+  return (
+    <form
+      className="flex flex-col gap-1 border-t border-border px-5 py-3 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        void commands
+          .setMemberLabel(jid, label)
+          .then(() => setSaved(label.trim()))
+          .catch((err: unknown) => setError(errorText(err)));
+      }}
+    >
+      <label className="text-xs font-semibold uppercase tracking-wide text-muted" htmlFor="ponte-member-label">
+        {t("Sua etiqueta neste grupo")}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="ponte-member-label"
+          maxLength={30}
+          placeholder={t("Ex.: Tesoureira")}
+          className="min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 outline-none focus:border-accent"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <button type="submit" disabled={label.trim() === saved} className="rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50">
+          {t("Salvar")}
+        </button>
+      </div>
+      <p className="m-0 text-xs text-muted">{t("Aparece ao lado do seu nome para todos do grupo.")}</p>
+      {error && <p className="m-0 text-xs text-danger">{error}</p>}
+    </form>
   );
 }
 

@@ -23,6 +23,7 @@ const msg = (over: Partial<MessageView> = {}): MessageView => ({
   view_once: false,
   gif: false,
   album: null,
+  sender_label: null,
   card: null,
   mentions: [],
   transcript: null,

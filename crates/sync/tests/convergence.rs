@@ -230,6 +230,9 @@ fn fact() -> impl Strategy<Value = SyncFact> {
                 response: resp.into(),
                 at_ms,
             }),
+        // Etiqueta de membro (F11): a mais recente vence.
+        1 => (prop::sample::select(&PEOPLE[..]), prop::sample::select(vec!["", "Mãe", "Tesoureira"]), at())
+            .prop_map(|(p, l, at_ms)| SyncFact::MemberLabel { chat: GROUP.into(), member: p.into(), label: l.into(), at_ms }),
         // Trancada (B10): o mais recente vence; trancadas saem das outras listas.
         1 => (chat(), any::<bool>(), at()).prop_map(|(chat, locked, at_ms)| SyncFact::ChatLocked { chat, locked, at_ms }),
         // Favoritas (B09): a lista inteira; a mais recente vence.

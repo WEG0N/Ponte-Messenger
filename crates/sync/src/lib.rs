@@ -221,6 +221,23 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<BigInt, _>(*at_ms)
             .execute(c)?;
         }
+        SyncFact::MemberLabel {
+            chat,
+            member,
+            label,
+            at_ms,
+        } => {
+            diesel::sql_query(
+                "INSERT INTO member_labels (chat, member, label, at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (chat, member) DO UPDATE SET label = excluded.label, at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND excluded.label > label)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(member)
+            .bind::<Text, _>(label.trim())
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
         SyncFact::Event(e) => events::apply_event(c, e)?,
         SyncFact::EventResponse {
             chat,
@@ -890,6 +907,23 @@ pub enum ChatFilter {
     Locked,
 }
 
+/// Minha etiqueta no grupo (F11); vazia = nenhuma.
+pub fn my_member_label(c: &mut SqliteConnection, chat: &str) -> R<String> {
+    #[derive(QueryableByName)]
+    struct L {
+        #[diesel(sql_type = Text)]
+        label: String,
+    }
+    Ok(
+        diesel::sql_query("SELECT label FROM member_labels WHERE chat = ? AND member = 'me'")
+            .bind::<Text, _>(chat)
+            .get_result::<L>(c)
+            .optional()?
+            .map(|l| l.label)
+            .unwrap_or_default(),
+    )
+}
+
 /// Conversas trancadas (B10).
 pub fn locked_chats(c: &mut SqliteConnection) -> R<std::collections::HashSet<String>> {
     #[derive(QueryableByName)]
@@ -1350,6 +1384,8 @@ pub struct MessageView {
     pub gif: bool,
     /// Álbum de que a foto ou o vídeo faz parte (D02).
     pub album: Option<String>,
+    /// Etiqueta de quem mandou, no grupo (F11).
+    pub sender_label: Option<String>,
     /// Contato compartilhado ou localização (C24, C25).
     pub card: Option<ponte_core_domain::card::Card>,
     /// Pessoas citadas com "@" (C10).
@@ -1467,6 +1503,8 @@ struct MsgRow {
     gif: i64,
     #[diesel(sql_type = Nullable<Text>)]
     album: Option<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    sender_label: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
     card: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
@@ -1595,6 +1633,7 @@ pub fn messages(
     };
     let rows: Vec<MsgRow> = diesel::sql_query(format!(
         "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name,
+                NULLIF(ml.label, '') AS sender_label,
                 m.ts, m.kind, m.body, {st} AS status, s.failed,
                 m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
                 COALESCE(qe.body, m.quoted_preview) AS quoted_preview, m.quoted_status, m.sender, tr.body AS transcript,
@@ -1612,6 +1651,7 @@ pub fn messages(
          LEFT JOIN message_view_once vo ON vo.chat = m.chat AND vo.id = m.id
          LEFT JOIN message_gifs gf ON gf.chat = m.chat AND gf.id = m.id
          LEFT JOIN message_albums al ON al.chat = m.chat AND al.id = m.id
+         LEFT JOIN member_labels ml ON ml.chat = m.chat AND ml.member = m.sender
          LEFT JOIN message_cards cd ON cd.chat = m.chat AND cd.id = m.id
          LEFT JOIN message_admin_revokes ar ON ar.chat = m.chat AND ar.id = m.id
          LEFT JOIN contacts ac ON ac.jid = ar.admin
@@ -1737,6 +1777,7 @@ pub fn messages(
                 view_once: r.vo == 1,
                 gif: r.gif == 1,
                 album: r.album,
+                sender_label: r.sender_label,
                 card: if revoked {
                     None
                 } else {
@@ -1944,7 +1985,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM chat_locks; DELETE FROM events; DELETE FROM event_responses; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM chat_locks; DELETE FROM member_labels; DELETE FROM events; DELETE FROM event_responses; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
     Ok(())
 }
 

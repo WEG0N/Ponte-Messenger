@@ -367,6 +367,10 @@ pub trait WaEngine: Send + Sync + 'static {
             "busca por usuário indisponível".into(),
         ))
     }
+    /// Minha etiqueta no grupo (F11); vazia tira.
+    async fn set_member_label(&self, _group: &str, _label: &str) -> Result<(), EngineError> {
+        Err(EngineError::Rejected("etiqueta indisponível".into()))
+    }
     /// Perfil comercial (E09), se a pessoa usa o WhatsApp Business; `None` para conta comum.
     async fn business_profile(&self, _jid: &str) -> Result<Option<BusinessInfo>, EngineError> {
         Ok(None)

@@ -144,7 +144,7 @@ Interface existente não conta como concluído.
 | F08 | Sair / apagar grupo | Sair, sair em silêncio (se oficial), apagar | ✅ | ✅ | — | — | — | 🟨 sair com confirmação; o compositor avisa que não participa mais (Fase 8) |
 | F09 | Participantes | Lista, busca, papéis, "online agora" | ✅ | ✅ `GroupUpdate`, presença | Lista virtualizada (até 1 024 membros) | E | Grupo de 1 000 membros abre < 300 ms | 🟨 lista com papéis e busca, guardada cifrada e atualizada por aviso; 1 024 participantes abrem em 6,5 ms (Fase 8); "online agora" pendente |
 | F10 | Histórico de alterações | Mensagens de sistema de mudanças | ✅ | ✅ `GroupUpdate` | — | C21 | — | 🟨 linhas de sistema com os nomes atuais (Fase 8) |
-| F11 | Etiquetas de membro | Rótulos de membro no grupo | 🔎 | ? | — | F09 | Confirmar | ⬜ |
+| F11 | Etiquetas de membro | Rótulos de membro no grupo | 🔎 | ? | — | F09 | Confirmar | 🟨 etiqueta ao lado do nome nas mensagens do grupo; pôr e tirar a minha nos dados do grupo (Fase 14b) |
 
 ## G. Comunidades
 

@@ -395,6 +395,14 @@ pub enum SyncFact {
         response: String,
         at_ms: i64,
     },
+    /// Etiqueta que a pessoa `member` escolheu para si no grupo `chat` (F11); vazia = sem etiqueta. A mais
+    /// recente vence.
+    MemberLabel {
+        chat: String,
+        member: String,
+        label: String,
+        at_ms: i64,
+    },
     /// Conversa trancada (B10): fica numa pasta à parte, aberta com o Windows Hello ou a senha do app. O mais
     /// recente vence.
     ChatLocked {
@@ -630,6 +638,7 @@ impl std::fmt::Debug for SyncFact {
             Self::Gif { .. } => "Gif",
             Self::AlbumItem { .. } => "AlbumItem",
             Self::ChatLocked { locked, .. } => return write!(f, "ChatLocked({locked})"),
+            Self::MemberLabel { .. } => "MemberLabel",
             // Nome, lugar e segredo do evento nunca vão para log.
             Self::Event(e) => return write!(f, "Event(cancelado: {})", e.canceled),
             Self::EventResponse { response, .. } => return write!(f, "EventResponse({response})"),
@@ -733,6 +742,10 @@ impl SyncFact {
             Self::RevokedByAdmin { chat, admin, .. } => {
                 f(chat);
                 f(admin);
+            }
+            Self::MemberLabel { chat, member, .. } => {
+                f(chat);
+                f(member);
             }
             Self::GroupReceipt {
                 chat, participant, ..

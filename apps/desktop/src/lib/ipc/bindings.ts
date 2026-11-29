@@ -156,6 +156,10 @@ export const commands = {
 	report: (chat: string, id: string | null, kind: string, block: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("report", { chat, id, kind, block }, options),
 	/**  Procura a conta de um nome de usuário (E08) e devolve o JID para abrir a conversa. */
 	findUsername: (username: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("find_username", { username }, options),
+	/**  Minha etiqueta no grupo (F11), como está guardada aqui. */
+	myMemberLabel: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("my_member_label", { jid }, options),
+	/**  Põe ou tira a minha etiqueta no grupo (F11): todos do grupo veem ao lado do meu nome. */
+	setMemberLabel: (jid: string, label: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_member_label", { jid, label }, options),
 	/**  Listas de conversas criadas pela pessoa (B08). */
 	chatLists: (options?: InvokeOptions) => __TAURI_INVOKE<ChatListView[]>("chat_lists", undefined, options),
 	/**  Cria uma lista de conversas (B08), sincronizada com o celular. Devolve o id. */
@@ -1522,6 +1526,8 @@ export type MessageView_Deserialize = {
 	gif: boolean,
 	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
 	album?: string | null,
+	/**  Etiqueta de quem mandou, no grupo (F11). */
+	sender_label?: string | null,
 	/**  Contato compartilhado ou localização (C24, C25). */
 	card?: Card_Deserialize | null,
 	/**  Pessoas citadas com "@" (C10). */
@@ -1560,6 +1566,8 @@ export type MessageView_Serialize = {
 	gif: boolean,
 	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
 	album: string | null,
+	/**  Etiqueta de quem mandou, no grupo (F11). */
+	sender_label: string | null,
 	/**  Contato compartilhado ou localização (C24, C25). */
 	card: Card_Serialize | null,
 	/**  Pessoas citadas com "@" (C10). */

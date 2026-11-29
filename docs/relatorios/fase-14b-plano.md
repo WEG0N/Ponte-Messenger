@@ -138,7 +138,8 @@
 - [ ] **C23 Tradução de mensagens:** adiado. Exige um modelo de tradução local (download de algumas centenas de MB
   por par de idiomas e conferência da licença); a biblioteca não traduz. Fica para quando houver autorização para o
   download e um modelo livre adequado.
-- [ ] **F11 Etiquetas de membro.**
+- [x] **F11 Etiquetas de membro:** a etiqueta de cada pessoa aparece ao lado do nome dela nas mensagens do grupo;
+  "Sua etiqueta neste grupo" nos dados do grupo põe ou tira a minha.
 - [ ] **A09 Passkey** e **A10 Várias contas.**
 - [ ] **J09 Transferir chamada entre aparelhos:** adiado. A biblioteca não tem transferência de chamada entre
   aparelhos; documentado como limitação.

@@ -478,6 +478,22 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
     if let Some(fs) = timer_facts(&m.message, &chat, &info.id, actor, ts_ms) {
         return fs;
     }
+    // Etiqueta de membro (F11): a pessoa mudou a própria etiqueta no grupo.
+    if chat.ends_with("@g.us")
+        && let Some(l) = m
+            .message
+            .get_base_message()
+            .protocol_message
+            .as_option()
+            .and_then(|p| p.member_label.as_option())
+    {
+        return vec![SyncFact::MemberLabel {
+            chat,
+            member: actor.to_owned(),
+            label: l.label.clone().unwrap_or_default(),
+            at_ms: l.label_timestamp.map_or(ts_ms, |t| t.saturating_mul(1000)),
+        }];
+    }
     if let Some(f) = control_fact(&m.message, &chat, &sender, info.source.is_from_me, ts_ms) {
         let mut out = vec![f];
         if let Some(a) = admin_revoke(&m.message, &chat, &sender, info.source.is_from_me) {

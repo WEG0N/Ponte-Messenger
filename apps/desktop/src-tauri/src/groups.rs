@@ -520,3 +520,39 @@ pub(crate) async fn set_group_photo(
     let _ = with_db(&core, move |c| ponte_sync::set_avatar(c, &jid, None, 0)).await;
     Ok(())
 }
+
+/// Minha etiqueta no grupo (F11), como está guardada aqui.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn my_member_label(core: State<'_, Core>, jid: String) -> Result<String, String> {
+    with_db(&core, move |c| ponte_sync::my_member_label(c, &jid)).await
+}
+
+/// Põe ou tira a minha etiqueta no grupo (F11): todos do grupo veem ao lado do meu nome.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_member_label(
+    core: State<'_, Core>,
+    jid: String,
+    label: String,
+) -> Result<(), String> {
+    if !jid.ends_with("@g.us") || ponte_core_domain::Jid::parse(&jid).is_err() {
+        return Err("grupo inválido".into());
+    }
+    let label = label.trim().to_owned();
+    if label.chars().count() > 30 {
+        return Err("etiqueta longa demais (máximo de 30 caracteres)".into());
+    }
+    engine(&core)
+        .await?
+        .set_member_label(&jid, &label)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = ponte_core_domain::chat::SyncFact::MemberLabel {
+        chat: jid,
+        member: "me".into(),
+        label,
+        at_ms: ponte_wa_adapter::now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await
+}
