@@ -153,3 +153,6 @@
 - [ ] Textos de mensagem montados no núcleo (marcadores como "Foto", "Você apagou esta mensagem" e as linhas de
   sistema dos grupos) ainda saem em português com a interface em inglês.
 - [ ] Pipeline completo, revisão visual das telas novas e o pacote de fontes conferido.
+- [ ] Primeira pintura: subiu de ~1,2–1,4 s para ~1,6–1,7 s ao longo da Fase 14b (meta 1,5 s; o teste de fumaça
+  passa). Carregar janelas sob demanda tirou 16% do pacote principal, mas não resolveu: medir com perfil de
+  inicialização (o que a janela faz antes do primeiro quadro) antes de publicar.

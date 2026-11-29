@@ -1,16 +1,12 @@
 // Compositor (C01, B11, C14): Enter envia, Shift+Enter quebra a linha. O rascunho fica salvo por conversa; enquanto
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { commands, type LinkCard, type MemberView, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
 import { firstLink } from "../../lib/gallery";
 import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions";
 import { Avatar } from "./Avatar";
 import { AttachmentDialog } from "./AttachmentDialog";
-import { PollDialog } from "./PollDialog";
-import { ContactPickerDialog } from "./ContactPickerDialog";
-import { StickerMaker } from "./StickerMaker";
-import { CameraDialog } from "./CameraDialog";
 import { EventDialog } from "./EventBlock";
 import { takeSharedFor } from "./ShareDialog";
 import { replaceEmojiShortcut } from "../../lib/emojiReplace";
@@ -20,8 +16,14 @@ import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 import { sendsOnKey, usePreferences } from "../../lib/prefs";
 import { insertAt, rememberEmoji } from "../../lib/emojis";
-import { EmojiPicker } from "./EmojiPicker";
 import { errorText, t } from "../../lib/i18n";
+
+// Janelas abertas sob demanda: ficam fora do carregamento inicial.
+const PollDialog = lazy(() => import("./PollDialog").then((m) => ({ default: m.PollDialog })));
+const ContactPickerDialog = lazy(() => import("./ContactPickerDialog").then((m) => ({ default: m.ContactPickerDialog })));
+const StickerMaker = lazy(() => import("./StickerMaker").then((m) => ({ default: m.StickerMaker })));
+const CameraDialog = lazy(() => import("./CameraDialog").then((m) => ({ default: m.CameraDialog })));
+const EmojiPicker = lazy(() => import("./EmojiPicker").then((m) => ({ default: m.EmojiPicker })));
 
 const MAX_CHARS = 65_536;
 const TYPING_REPEAT_MS = 8_000;
@@ -356,7 +358,7 @@ export function Composer({
           </button>
         </div>
       )}
-      {pollOpen && <PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} />}
+      {pollOpen && <Suspense fallback={null}><PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} /></Suspense>}
       {eventOpen && (
         <EventDialog
           chat={chat}
@@ -368,16 +370,16 @@ export function Composer({
         />
       )}
       {camera && (
-        <CameraDialog
+        <Suspense fallback={null}><CameraDialog
           onClose={() => setCamera(false)}
           onCaptured={(p) => {
             setCamera(false);
             setAttachments([p]);
           }}
-        />
+        /></Suspense>
       )}
       {stickerMaker && (
-        <StickerMaker
+        <Suspense fallback={null}><StickerMaker
           chat={chat}
           replyTo={replyTo?.id ?? null}
           replyChat={replyChat}
@@ -386,17 +388,17 @@ export function Composer({
             setStickerMaker(false);
             onSent?.();
           }}
-        />
+        /></Suspense>
       )}
       {contactOpen && (
-        <ContactPickerDialog
+        <Suspense fallback={null}><ContactPickerDialog
           chat={chat}
           onClose={() => setContactOpen(false)}
           onSent={() => {
             setContactOpen(false);
             onSent?.();
           }}
-        />
+        /></Suspense>
       )}
       {attachments && (
         <AttachmentDialog
@@ -459,7 +461,7 @@ export function Composer({
           </ul>
         )}
         {emojiOpen && (
-          <EmojiPicker
+          <Suspense fallback={null}><EmojiPicker
             onClose={() => setEmojiOpen(false)}
             onCreateSticker={() => {
               setEmojiOpen(false);
@@ -482,7 +484,7 @@ export function Composer({
                 ref.current?.setSelectionRange(r.caret, r.caret);
               });
             }}
-          />
+          /></Suspense>
         )}
         <button
           type="button"

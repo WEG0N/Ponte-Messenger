@@ -7,15 +7,16 @@
 //   de espera para quem administra.
 //
 // Fica por cima de tudo enquanto houver chamada, e mostra o motivo do fim por um instante.
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { commands, events, type ActiveCall, type MonitorOption } from "../../lib/ipc/bindings";
 import { CALL_REACTIONS, feedName, isGroupCall, participantLabel, phaseLabel, visibleReaction } from "../../lib/calls";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "../groups/AddMembersDialog";
 import { VideoFeed } from "./VideoFeed";
-import { DeviceSettings } from "../settings/Settings";
 import { errorText, t } from "../../lib/i18n";
+
+const DeviceSettings = lazy(() => import("../settings/DeviceSettings").then((m) => ({ default: m.DeviceSettings })));
 
 const round = "flex h-12 w-12 items-center justify-center rounded-full disabled:opacity-40";
 const toggle = (on: boolean) => `${round} ${on ? "bg-white text-[#101614]" : "bg-white/15 hover:bg-white/25"}`;
@@ -354,7 +355,9 @@ export function CallOverlay() {
                 </button>
                 {devices && (
                   <div className="absolute bottom-16 left-1/2 z-20 w-80 -translate-x-1/2 rounded-xl bg-surface p-1 text-text shadow-xl">
-                    <DeviceSettings />
+                    <Suspense fallback={null}>
+                      <DeviceSettings />
+                    </Suspense>
                   </div>
                 )}
                 {monitors && (

@@ -1,12 +1,13 @@
 // Prévia antes de enviar (D01, D03, D05): mostra os arquivos escolhidos, gera miniatura e dimensões na interface
 // (canvas) e envia pela fila de saída. A legenda vai na primeira mídia.
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { commands, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { errorText, t } from "../../lib/i18n";
 import { useMentionPicker } from "./MentionPicker";
-import { ImageEditor } from "./ImageEditor";
+
+const ImageEditor = lazy(() => import("./ImageEditor").then((m) => ({ default: m.ImageEditor })));
 
 type Meta = { thumbnail: string | null; width: number | null; height: number | null; duration: number | null };
 
@@ -232,6 +233,7 @@ export function AttachmentDialog({
         {error && <p className="m-0 text-sm text-danger">{error}</p>}
       </div>
       {editing && (
+        <Suspense fallback={null}>
         <ImageEditor
           media={p}
           onClose={() => setEditing(false)}
@@ -240,6 +242,7 @@ export function AttachmentDialog({
             setEditing(false);
           }}
         />
+        </Suspense>
       )}
     </div>
   );
