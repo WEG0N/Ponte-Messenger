@@ -2,7 +2,7 @@
 // As notas são texto simples com itens "- " e trechos **em destaque** (o formato do CHANGELOG.md).
 import { useEffect, useState } from "react";
 import { commands } from "../../lib/ipc/bindings";
-import { t } from "../../lib/i18n";
+import { currentLang, t } from "../../lib/i18n";
 import { takeWhatsNew, type Release } from "../../lib/whatsnew";
 
 function Inline({ text }: { text: string }) {
@@ -59,7 +59,7 @@ export function WhatsNew() {
           {list.map((r) => (
             <section key={r.version} className="flex flex-col gap-2">
               <h3 className="m-0 text-sm font-semibold text-muted">{t("Versão {0}", { 0: r.version })}</h3>
-              <Notes notes={r.notes} />
+              <Notes notes={currentLang() === "en" ? (r.notes_en ?? r.notes) : r.notes} />
             </section>
           ))}
         </div>

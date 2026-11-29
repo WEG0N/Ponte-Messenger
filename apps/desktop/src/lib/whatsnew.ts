@@ -2,7 +2,7 @@
 // aberta. Na instalação nova, só registra a versão. Sem IO além do armazenamento local (testado em whatsnew.test.ts).
 import changelog from "../generated/changelog.json";
 
-export type Release = { version: string; notes: string };
+export type Release = { version: string; notes: string; notes_en?: string };
 const KEY = "ponte.lastVersion";
 
 /** -1, 0 ou 1 comparando "x.y.z". */

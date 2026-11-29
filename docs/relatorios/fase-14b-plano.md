@@ -150,7 +150,7 @@
 - [x] Corrigir o `CHANGELOG.md` para listar só o que existe.
 - [x] Janela "O que há de novo" na 1ª abertura de cada versão nova, com as notas do `CHANGELOG.md`
   (`tools/changelog.cjs` na compilação). Na instalação nova, não aparece.
-  - [ ] Notas em inglês: uma seção traduzida por versão (hoje só em português).
+  - [x] Notas em inglês: depois de `<!-- en -->` em cada versão do CHANGELOG; a janela mostra conforme a língua.
 - [ ] Textos de mensagem montados no núcleo (marcadores como "Foto", "Você apagou esta mensagem" e as linhas de
   sistema dos grupos) ainda saem em português com a interface em inglês.
 - [ ] Pipeline completo, revisão visual das telas novas e o pacote de fontes conferido.
