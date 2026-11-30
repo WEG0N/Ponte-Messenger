@@ -1,8 +1,9 @@
 // Cartões na bolha (C24, C25): contato compartilhado (com "Conversar" quando tem WhatsApp) e localização (com
 // "Abrir no mapa", no OpenStreetMap pelo navegador).
-import { commands, type Card } from "../../lib/ipc/bindings";
+import { useState } from "react";
+import { commands, type Card, type ChoiceCard } from "../../lib/ipc/bindings";
 import { mapUrl } from "../../lib/cards";
-import { t } from "../../lib/i18n";
+import { errorText, t } from "../../lib/i18n";
 import { Avatar } from "./Avatar";
 
 /** Prévia de link (C19), acima do texto: miniatura, título, descrição e o site. Clicar abre no navegador. */
@@ -30,8 +31,54 @@ export function LinkPreview({ url, title, description, thumb }: { url: string; t
   );
 }
 
+/**
+ * Opções de mensagem de empresa (C26), embaixo do texto: tocar responde à empresa com a opção (como no celular).
+ * Lista: as opções aparecem ao tocar no botão da lista. Botão de link abre o endereço no navegador.
+ */
+export function ChoiceButtons({ chat, id, card, mine, onError }: { chat: string; id: string; card: ChoiceCard; mine: boolean; onError: (e: string) => void }) {
+  const [open, setOpen] = useState(card.style !== "list");
+  const [busy, setBusy] = useState(false);
+  const choose = (i: number) => {
+    const o = card.options[i];
+    if (!o) return;
+    if (o.url) {
+      void commands.openExternal(o.url).catch(() => {});
+      return;
+    }
+    if (mine || busy) return;
+    setBusy(true);
+    void commands
+      .answerChoice(chat, id, i)
+      .catch((e: unknown) => onError(errorText(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="mt-1.5 flex min-w-[200px] flex-col border-t border-black/10 pt-1">
+      {card.style === "list" && (
+        <button type="button" aria-expanded={open} className="rounded-lg px-2 py-1.5 text-sm font-medium text-accent hover:bg-black/5" onClick={() => setOpen(!open)}>
+          {card.button ?? t("Ver opções")}
+        </button>
+      )}
+      {open &&
+        card.options.map((o, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={busy || (mine && !o.url)}
+            title={o.url ?? undefined}
+            className="rounded-lg px-2 py-1.5 text-sm font-medium text-accent hover:bg-black/5 disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+            onClick={() => choose(i)}
+          >
+            {o.text}
+            {o.url && <span aria-hidden> ↗</span>}
+          </button>
+        ))}
+    </div>
+  );
+}
+
 export function CardBlock({ card, onOpenChat }: { card: Card; onOpenChat?: (jid: string) => void }) {
-  if (card.kind === "link") return null;
+  if (card.kind === "link" || card.kind === "choices") return null;
   if (card.kind === "location") {
     const url = mapUrl(card.lat_e6, card.lng_e6);
     return (

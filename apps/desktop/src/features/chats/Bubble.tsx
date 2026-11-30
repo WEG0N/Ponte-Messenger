@@ -10,7 +10,7 @@ import { ReceiptsDialog } from "../groups/ReceiptsDialog";
 import { AlbumGrid, MediaBlock } from "./MediaBlock";
 import { PollBlock } from "./PollBlock";
 import { EventBlock } from "./EventBlock";
-import { CardBlock, LinkPreview } from "./CardBlock";
+import { CardBlock, ChoiceButtons, LinkPreview } from "./CardBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
 import { errorText, t } from "../../lib/i18n";
@@ -224,7 +224,7 @@ export function Bubble({
               </span>
               {!m.from_me && <span className="text-xs opacity-75">{t("Abra no celular para ver.")}</span>}
             </span>
-          ) : m.card && m.card.kind !== "link" && !m.revoked ? (
+          ) : m.card && m.card.kind !== "link" && m.card.kind !== "choices" && !m.revoked ? (
             <CardBlock card={m.card} onOpenChat={onOpenChat} />
           ) : m.kind === "event" && !m.revoked ? (
             <EventBlock chat={chat} id={m.id} fallback={m.body ?? null} onError={onError} />
@@ -240,6 +240,7 @@ export function Bubble({
           ) : m.media ? null : (
             <i className="opacity-80">{m.placeholder ?? t("Mensagem")}</i>
           )}
+          {m.card?.kind === "choices" && !m.revoked && <ChoiceButtons chat={chat} id={m.id} card={m.card} mine={m.from_me} onError={onError} />}
           <span
             className={`float-right ml-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] ${
               m.from_me ? "text-bubble-out-meta" : "text-muted"

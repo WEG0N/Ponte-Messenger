@@ -44,6 +44,43 @@ pub struct LinkCard {
     pub thumb: Option<String>,
 }
 
+/// De que jeito a empresa mandou as opções (C26): cada um tem a sua resposta no protocolo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum ChoiceStyle {
+    /// Botões de resposta.
+    Buttons,
+    /// Lista de opções (abre com o botão da lista).
+    List,
+    /// Modelo com respostas rápidas e botões de link.
+    Template,
+}
+
+/// Uma opção de mensagem de empresa (C26).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ChoiceOption {
+    /// O id que volta para a empresa na resposta (pode vir vazio).
+    pub id: String,
+    pub text: String,
+    /// Botão de link: o endereço, aberto no navegador (não responde nada).
+    pub url: Option<String>,
+}
+
+/// Botões, lista ou respostas rápidas de uma mensagem de empresa (C26): tocar numa opção responde.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ChoiceCard {
+    pub style: ChoiceStyle,
+    pub options: Vec<ChoiceOption>,
+    /// Texto do botão que abre a lista ("Ver opções"), quando a empresa manda.
+    pub button: Option<String>,
+}
+
+/// Máximo de opções guardadas de uma mensagem de empresa (listas vêm com até 10 seções de 10 itens).
+pub const MAX_CHOICES: usize = 100;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -51,6 +88,7 @@ pub enum Card {
     Contacts { contacts: Vec<ContactCard> },
     Location(LocationCard),
     Link(LinkCard),
+    Choices(ChoiceCard),
 }
 
 /// Maior miniatura de prévia guardada (o WhatsApp manda umas poucas dezenas de KB).

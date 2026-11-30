@@ -367,6 +367,21 @@ pub trait WaEngine: Send + Sync + 'static {
             "busca por usuário indisponível".into(),
         ))
     }
+    /// Resposta tocando numa opção de mensagem de empresa (C26): botão, item de lista ou resposta rápida de um
+    /// modelo. `id`: o id desta resposta; `quote`: a mensagem da empresa; `index`: a posição da opção.
+    async fn send_choice(
+        &self,
+        _chat: &str,
+        _id: &str,
+        _quote: &Quote,
+        _style: ponte_core_domain::card::ChoiceStyle,
+        _option: &ponte_core_domain::card::ChoiceOption,
+        _index: u32,
+    ) -> Result<(), EngineError> {
+        Err(EngineError::Rejected(
+            "resposta a botões indisponível".into(),
+        ))
+    }
     /// Minha etiqueta no grupo (F11); vazia tira.
     async fn set_member_label(&self, _group: &str, _label: &str) -> Result<(), EngineError> {
         Err(EngineError::Rejected("etiqueta indisponível".into()))

@@ -807,6 +807,57 @@ fn reply_quote(
         }))
 }
 
+/// Responde a uma mensagem de empresa tocando numa opção (C26): botão, item de lista ou resposta rápida. Botão
+/// de link não passa por aqui (a interface abre o endereço no navegador).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn answer_choice(
+    app: AppHandle,
+    core: State<'_, Core>,
+    chat: String,
+    id: String,
+    index: u32,
+) -> Result<(), String> {
+    use ponte_core_domain::card::Card;
+    if ponte_core_domain::Jid::parse(&chat).is_err() {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    let (j, i) = (chat.clone(), id.clone());
+    let (card, quote) = with_db(&core, move |c| {
+        let card = ponte_sync::message_card(c, &j, &i)?;
+        Ok((card, reply_quote(c, &j, Some(&i), None)?))
+    })
+    .await?;
+    let Some(Card::Choices(card)) = card else {
+        return Err("opções não encontradas".into());
+    };
+    let option = usize::try_from(index)
+        .ok()
+        .and_then(|n| card.options.get(n))
+        .filter(|o| o.url.is_none())
+        .cloned()
+        .ok_or("opção não encontrada")?;
+    let quote = quote.ok_or("mensagem não encontrada")?;
+    let eng = engine(&core).await?;
+    let mid = eng.new_message_id().await.map_err(|e| e.to_string())?;
+    eng.send_choice(&chat, &mid, &quote, card.style, &option, index)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::Message(ponte_core_domain::chat::MessageRecord {
+        chat,
+        id: mid,
+        sender: None,
+        from_me: true,
+        ts_ms: now_ms(),
+        kind: MessageKind::Text,
+        text: Some(option.text),
+        quoted: Some(quote),
+    });
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = crate::ipc::ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
 /// Pede ao celular mensagens mais antigas que a mais antiga guardada aqui (C31). Elas chegam depois pelo histórico.
 #[tauri::command]
 #[specta::specta]
@@ -1495,6 +1546,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             voice_send,
             prepare_media,
             discard_prepared,
+            answer_choice,
             send_media,
             mark_chat_read,
             set_activity,

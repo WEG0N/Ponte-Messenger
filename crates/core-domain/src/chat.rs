@@ -656,6 +656,9 @@ impl std::fmt::Debug for SyncFact {
                 }
                 crate::card::Card::Location(_) => "Card(localização)",
                 crate::card::Card::Link(_) => "Card(link)",
+                crate::card::Card::Choices(c) => {
+                    return write!(f, "Card(opções: {})", c.options.len());
+                }
             },
             Self::MessagePin { until_ms, .. } => return write!(f, "MessagePin({})", *until_ms > 0),
             Self::Expiring { secs, .. } => return write!(f, "Expiring({secs})"),

@@ -102,6 +102,7 @@ fn business_text(b: &wa::Message) -> Option<String> {
             )
         })
     };
+    // As opções tocáveis vão no cartão (`choice_card`); no texto, só quando não há mais nada para mostrar.
     if let Some(m) = b.buttons_message.as_option() {
         let opts = m
             .buttons
@@ -110,8 +111,9 @@ fn business_text(b: &wa::Message) -> Option<String> {
             .collect();
         return join(
             vec![m.content_text.as_deref(), m.footer_text.as_deref()],
-            opts,
-        );
+            vec![],
+        )
+        .or_else(|| join(vec![], opts));
     }
     if let Some(m) = b.list_message.as_option() {
         let opts = m
@@ -125,8 +127,9 @@ fn business_text(b: &wa::Message) -> Option<String> {
                 m.description.as_deref(),
                 m.footer_text.as_deref(),
             ],
-            opts,
-        );
+            vec![],
+        )
+        .or_else(|| join(vec![], opts));
     }
     if let Some(m) = b.template_message.as_option()
         && let Some(h) = m.hydrated_template.as_option()
@@ -154,7 +157,86 @@ fn business_text(b: &wa::Message) -> Option<String> {
     if let Some(m) = b.template_button_reply_message.as_option() {
         return join(vec![m.selected_display_text.as_deref()], vec![]);
     }
+    if let Some(m) = b.buttons_response_message.as_option() {
+        use wa::message::buttons_response_message::Response;
+        let t = match &m.response {
+            Some(Response::SelectedDisplayText(t)) => Some(t.as_str()),
+            _ => None,
+        };
+        return join(vec![t], vec![]);
+    }
     None
+}
+
+/// Opções tocáveis de uma mensagem de empresa (C26): botões, itens de lista ou respostas rápidas e links de um
+/// modelo.
+fn choice_card(b: &wa::Message) -> Option<ponte_core_domain::card::ChoiceCard> {
+    use ponte_core_domain::card::{self, ChoiceCard, ChoiceOption, ChoiceStyle, MAX_CHOICES};
+    let clean = |s: Option<&str>| {
+        s.map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.chars().take(100).collect::<String>())
+    };
+    let (style, options, button): (ChoiceStyle, Vec<ChoiceOption>, Option<String>) =
+        if let Some(m) = b.buttons_message.as_option() {
+            let o = m
+                .buttons
+                .iter()
+                .filter_map(|x| {
+                    Some(ChoiceOption {
+                        id: x.button_id.clone().unwrap_or_default(),
+                        text: clean(x.button_text.as_option()?.display_text.as_deref())?,
+                        url: None,
+                    })
+                })
+                .collect();
+            (ChoiceStyle::Buttons, o, None)
+        } else if let Some(m) = b.list_message.as_option() {
+            let o = m
+                .sections
+                .iter()
+                .flat_map(|s| s.rows.iter())
+                .filter_map(|r| {
+                    Some(ChoiceOption {
+                        id: r.row_id.clone().unwrap_or_default(),
+                        text: clean(r.title.as_deref())?,
+                        url: None,
+                    })
+                })
+                .collect();
+            (ChoiceStyle::List, o, clean(m.button_text.as_deref()))
+        } else {
+            use wa::hydrated_template_button::HydratedButton as H;
+            let h = b
+                .template_message
+                .as_option()?
+                .hydrated_template
+                .as_option()?;
+            let o = h
+                .hydrated_buttons
+                .iter()
+                .filter_map(|x| match x.hydrated_button.as_ref()? {
+                    H::QuickReplyButton(q) => Some(ChoiceOption {
+                        id: q.id.clone().unwrap_or_default(),
+                        text: clean(q.display_text.as_deref())?,
+                        url: None,
+                    }),
+                    H::UrlButton(u) => Some(ChoiceOption {
+                        id: String::new(),
+                        text: clean(u.display_text.as_deref())?,
+                        url: Some(card::web_url(u.url.as_deref()?)?),
+                    }),
+                    _ => None,
+                })
+                .collect();
+            (ChoiceStyle::Template, o, None)
+        };
+    let options: Vec<ChoiceOption> = options.into_iter().take(MAX_CHOICES).collect();
+    (!options.is_empty()).then_some(ChoiceCard {
+        style,
+        options,
+        button,
+    })
 }
 
 /// Evento (C18): o convite e o segredo que decifra as respostas (em `message_context_info`). `creator` = quem
@@ -380,6 +462,8 @@ pub(crate) fn card_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncF
             address: l.address.clone().filter(|s| !s.trim().is_empty()),
             live: l.is_live == Some(true),
         })
+    } else if let Some(c) = choice_card(b) {
+        Card::Choices(c)
     } else if let Some(x) = b
         .extended_text_message
         .as_option()
@@ -1712,13 +1796,17 @@ mod tests {
         m.buttons_message = buffa::MessageField::some(bm);
         let (k, t) = classify(&m).unwrap();
         assert_eq!(k, MessageKind::Text);
-        assert_eq!(
-            t.as_deref(),
-            Some(
-                "Como podemos ajudar?
-• Falar com atendente"
-            )
-        );
+        assert_eq!(t.as_deref(), Some("Como podemos ajudar?"));
+        // O botão vira opção tocável no cartão (C26).
+        let Some(SyncFact::Card {
+            card: ponte_core_domain::card::Card::Choices(c),
+            ..
+        }) = card_fact(&m, "c", "i")
+        else {
+            panic!("cartão de opções esperado");
+        };
+        assert_eq!(c.options.len(), 1);
+        assert_eq!(c.options[0].text, "Falar com atendente");
         let mut lr = wa::message::ListResponseMessage::default();
         lr.title = Some("Segunda via".into());
         let mut m = wa::Message::default();

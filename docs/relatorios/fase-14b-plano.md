@@ -131,8 +131,10 @@
 
 - [x] **E09 Perfil comercial** (exibir): nos dados do contato, a seção "Conta comercial" com descrição, categorias,
   endereço, e-mail e sites.
-- [~] **C26 Mensagens de empresas:** (feito: botões, listas, modelos e respostas aparecem como texto com as opções
-  embaixo, em vez de sumir) falta tocar nos botões para responder.
+- [x] **C26 Mensagens de empresas:** botões, listas, modelos e respostas aparecem em vez de sumir; as opções ficam
+  embaixo do texto e tocar numa delas responde à empresa (botão de resposta, item de lista ou resposta rápida do
+  modelo); botão de link abre o endereço. Mensagens interativas novas (fluxos nativos) aparecem só como texto.
+  Conferir a resposta com uma conta comercial de verdade na Fase 15.
 - [ ] **C32 Respostas rápidas e etiquetas** (Business).
 - [x] **E08 Nomes de usuário:** buscar por usuário na aba de contatos ("@usuário" abre a conversa com a conta
   encontrada). A busca da biblioteca é marcada como experimental: conferir na Fase 15.

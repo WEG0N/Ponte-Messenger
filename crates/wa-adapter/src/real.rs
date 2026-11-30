@@ -2603,6 +2603,73 @@ impl WaEngine for WhatsAppRustEngine {
             .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn send_choice(
+        &self,
+        chat: &str,
+        id: &str,
+        quote: &Quote,
+        style: ponte_core_domain::card::ChoiceStyle,
+        option: &ponte_core_domain::card::ChoiceOption,
+        index: u32,
+    ) -> Result<(), EngineError> {
+        use ponte_core_domain::card::ChoiceStyle as S;
+        use waproto::whatsapp as wa;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let mid =
+            whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let ctx = buffa::MessageField::some(quote_context(&client, &jid, quote));
+        let mut msg = wa::Message::default();
+        match style {
+            S::Buttons => {
+                let mut r = wa::message::ButtonsResponseMessage::default();
+                r.selected_button_id = Some(option.id.clone());
+                r.response = Some(
+                    wa::message::buttons_response_message::Response::SelectedDisplayText(
+                        option.text.clone(),
+                    ),
+                );
+                r.r#type = Some(wa::message::buttons_response_message::Type::DISPLAY_TEXT);
+                r.context_info = ctx;
+                msg.buttons_response_message = buffa::MessageField::some(r);
+            }
+            S::List => {
+                let mut sel = wa::message::list_response_message::SingleSelectReply::default();
+                sel.selected_row_id = Some(option.id.clone());
+                let mut r = wa::message::ListResponseMessage::default();
+                r.title = Some(option.text.clone());
+                r.list_type = Some(wa::message::list_response_message::ListType::SINGLE_SELECT);
+                r.single_select_reply = buffa::MessageField::some(sel);
+                r.context_info = ctx;
+                msg.list_response_message = buffa::MessageField::some(r);
+            }
+            S::Template => {
+                let mut r = wa::message::TemplateButtonReplyMessage::default();
+                r.selected_id = Some(option.id.clone());
+                r.selected_display_text = Some(option.text.clone());
+                r.selected_index = Some(index);
+                r.context_info = ctx;
+                msg.template_button_reply_message = buffa::MessageField::some(r);
+            }
+        }
+        self.inflight
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.to_owned(), chat.to_owned());
+        let req = whatsapp_rust::SendRequest::new(&jid, msg)
+            .with_options(send_options(&self.sink, chat, id, mid).await);
+        match client.send(req).await {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                self.inflight
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .remove(id);
+                Err(send_error(e))
+            }
+        }
+    }
+
     async fn set_member_label(&self, group: &str, label: &str) -> Result<(), EngineError> {
         let g = group_jid(group)?;
         let client = self.online().await?;

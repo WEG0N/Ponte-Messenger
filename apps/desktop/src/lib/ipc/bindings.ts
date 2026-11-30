@@ -82,6 +82,11 @@ export const commands = {
 	prepareMedia: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("prepare_media", { path }, options),
 	/**  Descarta um arquivo preparado e não enviado. */
 	discardPrepared: (file: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_prepared", { file }, options),
+	/**
+	 *  Responde a uma mensagem de empresa tocando numa opção (C26): botão, item de lista ou resposta rápida. Botão
+	 *  de link não passa por aqui (a interface abre o endereço no navegador).
+	 */
+	answerChoice: (chat: string, id: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_choice", { chat, id, index }, options),
 	/**  Envia um arquivo preparado, com legenda e resposta opcionais. A miniatura e as dimensões vêm da interface. */
 	sendMedia: (jid: string, prepared: PreparedMedia, caption: string | null, replyTo: string | null, replyChat: string | null, extras: MediaExtras_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_media", { jid, prepared, caption, replyTo, replyChat, extras }, options),
 	/**
@@ -703,13 +708,17 @@ export type Card_Deserialize = { kind: "contacts"; contacts: ContactCard_Deseria
 	kind: "location",
 } & LocationCard_Deserialize | {
 	kind: "link",
-} & LinkCard_Deserialize;
+} & LinkCard_Deserialize | {
+	kind: "choices",
+} & ChoiceCard_Deserialize;
 
 export type Card_Serialize = { kind: "contacts"; contacts: ContactCard_Serialize[] } | {
 	kind: "location",
 } & LocationCard_Serialize | {
 	kind: "link",
-} & LinkCard_Serialize;
+} & LinkCard_Serialize | {
+	kind: "choices",
+} & ChoiceCard_Serialize;
 
 /**  Publicação de canal: a mensagem e o que é só de canal. */
 export type ChannelPostView = ChannelPostView_Serialize | ChannelPostView_Deserialize;
@@ -888,6 +897,55 @@ export type ChatSummary_Serialize = {
 
 /**  Conversas mudaram no banco local: a interface recarrega a lista (eventos agrupados no núcleo). */
 export type ChatsChangedEvent = null;
+
+/**  Botões, lista ou respostas rápidas de uma mensagem de empresa (C26): tocar numa opção responde. */
+export type ChoiceCard = ChoiceCard_Serialize | ChoiceCard_Deserialize;
+
+/**  Botões, lista ou respostas rápidas de uma mensagem de empresa (C26): tocar numa opção responde. */
+export type ChoiceCard_Deserialize = {
+	style: ChoiceStyle,
+	options: ChoiceOption_Deserialize[],
+	/**  Texto do botão que abre a lista ("Ver opções"), quando a empresa manda. */
+	button?: string | null,
+};
+
+/**  Botões, lista ou respostas rápidas de uma mensagem de empresa (C26): tocar numa opção responde. */
+export type ChoiceCard_Serialize = {
+	style: ChoiceStyle,
+	options: ChoiceOption_Serialize[],
+	/**  Texto do botão que abre a lista ("Ver opções"), quando a empresa manda. */
+	button: string | null,
+};
+
+/**  Uma opção de mensagem de empresa (C26). */
+export type ChoiceOption = ChoiceOption_Serialize | ChoiceOption_Deserialize;
+
+/**  Uma opção de mensagem de empresa (C26). */
+export type ChoiceOption_Deserialize = {
+	/**  O id que volta para a empresa na resposta (pode vir vazio). */
+	id: string,
+	text: string,
+	/**  Botão de link: o endereço, aberto no navegador (não responde nada). */
+	url?: string | null,
+};
+
+/**  Uma opção de mensagem de empresa (C26). */
+export type ChoiceOption_Serialize = {
+	/**  O id que volta para a empresa na resposta (pode vir vazio). */
+	id: string,
+	text: string,
+	/**  Botão de link: o endereço, aberto no navegador (não responde nada). */
+	url: string | null,
+};
+
+/**  De que jeito a empresa mandou as opções (C26): cada um tem a sua resposta no protocolo. */
+export type ChoiceStyle = 
+/**  Botões de resposta. */
+"buttons" | 
+/**  Lista de opções (abre com o botão da lista). */
+"list" | 
+/**  Modelo com respostas rápidas e botões de link. */
+"template";
 
 export type CommonGroupView = {
 	jid: string,

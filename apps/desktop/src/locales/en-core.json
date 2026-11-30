@@ -1,4 +1,7 @@
 {
+ "opção não encontrada": "option not found",
+ "opções não encontradas": "options not found",
+ "resposta a botões indisponível": "replying to buttons is unavailable",
  "etiqueta indisponível": "label unavailable",
  "busca por usuário indisponível": "username search unavailable",
  "essa conta só aparece com a chave de usuário dela": "this account only shows up with its username key",
