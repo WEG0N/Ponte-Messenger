@@ -169,6 +169,12 @@
 - [x] Textos de mensagem montados no núcleo: marcadores ("Foto"), mensagens apagadas, visualização única, títulos
   de reserva, "Você" e as linhas de sistema dos grupos saem no idioma da interface (`ponte_core_domain::lang`).
 - [ ] Pipeline completo, revisão visual das telas novas e o pacote de fontes conferido.
+  - [x] Pipeline completo verde depois do último item (A10).
+  - [x] Pacote de fontes (`tools/source-bundle.ps1`): sem chaves nem configurações locais; o caminho da pasta do
+    usuário saiu dos relatórios e logs dos protótipos. O histórico do git ainda tem esses caminhos nos commits
+    antigos: decidir antes de tornar o repositório público.
+  - [ ] Revisão visual das telas novas (respostas rápidas, contas, escolha de janela, botões de empresas): o
+    script de capturas move o mouse, então fica para quando a pessoa puder deixar o computador livre.
 - [x] Primeira pintura: com a máquina ociosa, 1,19 s e 1,22 s (meta 1,5 s). Marcos do log: núcleo, chave e banco
   ~170–230 ms; bandeja ~20 ms; criar a janela do WebView2 ~600 ms (a maior parte, com o perfil do WebView2 criado do
   zero, como no teste de fumaça); página carregada ~70–100 ms depois. Os 1,6–1,7 s vistos antes vieram sempre logo
