@@ -1684,6 +1684,12 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
             deleted: u.action.deleted.unwrap_or(false),
             custom: u.action.r#type
                 == Some(wa::sync_action_value::label_edit_action::ListType::CUSTOM),
+            // Etiqueta comercial (C32): sem tipo de lista (as de lista têm "personalizada", "não lidas" etc.).
+            business: matches!(
+                u.action.r#type,
+                None | Some(wa::sync_action_value::label_edit_action::ListType::NONE)
+            ),
+            color: u.action.color.filter(|c| *c >= 0),
             order: u.action.order_index.unwrap_or(0),
             at_ms: at(&u.timestamp, &u.action_timestamp),
         },
@@ -1692,6 +1698,15 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
             chat: strip_device(&u.chat_jid.to_string()),
             member: u.action.labeled.unwrap_or(false),
             at_ms: at(&u.timestamp, &u.action_timestamp),
+        },
+        Event::QuickReplyUpdate(u) => SyncFact::QuickReply {
+            id: u.id.clone(),
+            shortcut: u.action.shortcut.clone().unwrap_or_default(),
+            message: u.action.message.clone().unwrap_or_default(),
+            keywords: u.action.keywords.clone(),
+            count: u.action.count.unwrap_or(0).max(0),
+            deleted: u.action.deleted.unwrap_or(false),
+            at_ms: u.timestamp.as_millis(),
         },
         Event::LockChatUpdate(u) => SyncFact::ChatLocked {
             chat: strip_device(&u.jid.to_string()),

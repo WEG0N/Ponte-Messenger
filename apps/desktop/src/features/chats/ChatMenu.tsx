@@ -147,7 +147,7 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
                 }}
               >
                 <span className="w-4 text-accent">{on ? "✓" : ""}</span>
-                {t("Lista: {0}", { 0: l.name })}
+                {l.business ? t("Etiqueta: {0}", { 0: l.name }) : t("Lista: {0}", { 0: l.name })}
               </button>
             );
           })}

@@ -202,7 +202,10 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::Gif { chat, id: format!("M{id}") }),
         // Listas (B08): a lista e quem está nela; o mais recente vence.
         1 => (prop::sample::select(vec!["1", "2"]), prop::sample::select(vec!["Família", "Trabalho"]), any::<bool>(), any::<bool>(), at())
-            .prop_map(|(id, n, deleted, custom, at_ms)| SyncFact::ListEdit { id: id.into(), name: n.into(), deleted, custom, order: 0, at_ms }),
+            .prop_map(|(id, n, deleted, custom, at_ms)| SyncFact::ListEdit { id: id.into(), name: n.into(), deleted, custom, business: !custom, color: (!custom).then_some(2), order: 0, at_ms }),
+        // Respostas rápidas (C32): o mais recente vence.
+        1 => (prop::sample::select(vec!["1", "2"]), prop::sample::select(vec!["oi", "tchau"]), any::<bool>(), at())
+            .prop_map(|(id, s, deleted, at_ms)| SyncFact::QuickReply { id: id.into(), shortcut: s.into(), message: format!("{s}!"), keywords: vec![], count: 0, deleted, at_ms }),
         1 => (prop::sample::select(vec!["1", "2"]), chat(), any::<bool>(), at())
             .prop_map(|(l, chat, member, at_ms)| SyncFact::ListMember { list: l.into(), chat, member, at_ms }),
         // Evento (C18): o convite pode ser editado; a resposta pode chegar antes do convite.
@@ -292,6 +295,10 @@ fn visible_state(facts: &[SyncFact], one_by_one: bool) -> String {
     }
     out += &format!("contatos: {:?}\n", contacts(&mut c, None).unwrap());
     out += &format!("listas: {:?}\n", ponte_sync::chat_lists(&mut c).unwrap());
+    out += &format!(
+        "respostas rápidas: {:?}\n",
+        ponte_sync::quick_replies(&mut c).unwrap()
+    );
     out += &format!("grupo: {:?}\n", group_view(&mut c, GROUP).unwrap());
     out += &format!(
         "status: {:?}\n",

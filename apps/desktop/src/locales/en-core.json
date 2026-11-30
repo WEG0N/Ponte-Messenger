@@ -1,4 +1,10 @@
 {
+  "escreva o texto da resposta rápida": "write the quick reply text",
+  "etiquetas comerciais são criadas e apagadas no celular": "business labels are created and deleted on your phone",
+  "já existe uma resposta rápida com esse atalho": "a quick reply with this shortcut already exists",
+  "o atalho precisa ter de 1 a 25 caracteres, sem espaços": "the shortcut must have 1 to 25 characters, with no spaces",
+  "resposta rápida não encontrada": "quick reply not found",
+  "respostas rápidas indisponíveis": "quick replies are unavailable",
  "opção não encontrada": "option not found",
  "opções não encontradas": "options not found",
  "resposta a botões indisponível": "replying to buttons is unavailable",

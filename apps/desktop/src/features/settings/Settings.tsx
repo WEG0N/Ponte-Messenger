@@ -11,6 +11,7 @@ import { StorageSettings } from "./StorageSettings";
 import { ProfileSettings } from "./ProfileSettings";
 import { AppearancePicker } from "./AppearancePicker";
 import { DeviceSettings } from "./DeviceSettings";
+import { QuickReplySettings } from "./QuickReplySettings";
 import { ChatSettings, LanguageSetting, NotificationSettings, StartupSettings, ZoomSetting } from "./PreferenceSettings";
 import { errorText, t } from "../../lib/i18n";
 
@@ -166,6 +167,8 @@ export function Settings({
         <Section title={t("Conversas")}>
           <ChatSettings />
         </Section>
+
+        <QuickReplySettings />
 
         <Section title={t("Privacidade")}>
           <PrivacySettings />

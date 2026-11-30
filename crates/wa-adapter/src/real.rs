@@ -1176,6 +1176,31 @@ impl WaEngine for WhatsAppRustEngine {
             .map_err(|e| EngineError::Engine(e.to_string()))
     }
 
+    async fn save_quick_reply(
+        &self,
+        id: &str,
+        shortcut: &str,
+        message: &str,
+        keywords: Vec<String>,
+        count: i32,
+    ) -> Result<(), EngineError> {
+        let client = self.online().await?;
+        client
+            .quick_replies()
+            .set_quick_reply(id, shortcut, message, keywords, count)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
+    async fn delete_quick_reply(&self, id: &str) -> Result<(), EngineError> {
+        let client = self.online().await?;
+        client
+            .quick_replies()
+            .delete_quick_reply(id)
+            .await
+            .map_err(|e| EngineError::Engine(e.to_string()))
+    }
+
     async fn delete_chat_list(&self, id: &str) -> Result<(), EngineError> {
         let client = self.online().await?;
         client

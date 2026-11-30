@@ -1,6 +1,7 @@
 // Lista de conversas (B01, B07, B03): virtualizada, com busca, filtros, arquivadas e menu de ações.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import { labelColor } from "../../lib/quickReplies";
 import { commands, events, type ChatFilter, type ChatList as Data, type ChatListView, type ChatSummary, type SearchHit } from "../../lib/ipc/bindings";
 import { formatChatTime, isMuted } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -384,6 +385,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
                   setChatList(l.id);
                 }}
               >
+                {l.color != null && <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle" style={{ background: labelColor(l.color) }} />}
                 {l.name}
               </button>
             ))}
@@ -428,7 +430,10 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
             </button>
           </form>
         )}
-        {chatList != null && (
+        {chatList != null && lists.find((l) => l.id === chatList)?.business && (
+          <div className="text-xs text-muted">{t("Etiqueta comercial: ponha ou tire conversas pelo menu de cada uma; crie e apague etiquetas no celular.")}</div>
+        )}
+        {chatList != null && !lists.find((l) => l.id === chatList)?.business && (
           <div className="flex items-center justify-between text-xs text-muted">
             <span>{t("Adicione conversas pelo menu de cada uma (⋮ → Listas).")}</span>
             <button

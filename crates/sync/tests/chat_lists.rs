@@ -15,6 +15,8 @@ fn edit(id: &str, name: &str, deleted: bool, custom: bool, at_ms: i64) -> SyncFa
         name: name.into(),
         deleted,
         custom,
+        business: false,
+        color: None,
         order: 0,
         at_ms,
     }

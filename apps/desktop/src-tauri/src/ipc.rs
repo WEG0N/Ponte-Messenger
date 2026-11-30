@@ -931,6 +931,8 @@ pub(crate) async fn create_chat_list(
         name,
         deleted: false,
         custom: true,
+        business: false,
+        color: None,
         order: 0,
         at_ms: now_ms(),
     };
@@ -951,6 +953,9 @@ pub(crate) async fn delete_chat_list(
     let Some(l) = lists.into_iter().find(|l| l.id == id) else {
         return Err("lista não encontrada".into());
     };
+    if l.business {
+        return Err("etiquetas comerciais são criadas e apagadas no celular".into());
+    }
     engine(&core)
         .await?
         .delete_chat_list(&id)
@@ -961,7 +966,120 @@ pub(crate) async fn delete_chat_list(
         name: l.name,
         deleted: true,
         custom: true,
+        business: false,
+        color: None,
         order: 0,
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
+/// Respostas rápidas (C32) e se a conta é comercial (só aí a interface aparece).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct QuickRepliesView {
+    pub business: bool,
+    pub items: Vec<ponte_sync::QuickReplyView>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn quick_replies(core: State<'_, Core>) -> Result<QuickRepliesView, String> {
+    with_db(&core, |c| {
+        Ok(QuickRepliesView {
+            business: ponte_sync::is_business(c)?,
+            items: ponte_sync::quick_replies(c)?,
+        })
+    })
+    .await
+}
+
+/// Atalho de resposta rápida: sem a barra e sem espaços, até 25 caracteres (como no WhatsApp Business).
+pub(crate) fn quick_shortcut(raw: &str) -> Result<String, String> {
+    let s = raw.trim().trim_start_matches('/').to_owned();
+    if s.is_empty() || s.chars().count() > 25 || s.chars().any(char::is_whitespace) {
+        return Err("o atalho precisa ter de 1 a 25 caracteres, sem espaços".into());
+    }
+    Ok(s)
+}
+
+/// Cria (`id` vazio) ou edita uma resposta rápida (C32), sincronizada com o celular. Devolve o id.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_quick_reply(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: Option<String>,
+    shortcut: String,
+    message: String,
+) -> Result<String, String> {
+    let shortcut = quick_shortcut(&shortcut)?;
+    let message = message.trim().to_owned();
+    if message.is_empty() || message.chars().count() > MAX_TEXT_CHARS {
+        return Err("escreva o texto da resposta rápida".into());
+    }
+    let (items, next) = with_db(&core, |c| {
+        Ok((
+            ponte_sync::quick_replies(c)?,
+            ponte_sync::next_quick_reply_id(c)?,
+        ))
+    })
+    .await?;
+    let old = id
+        .as_deref()
+        .and_then(|i| items.iter().find(|q| q.id == i).cloned());
+    if id.is_some() && old.is_none() {
+        return Err("resposta rápida não encontrada".into());
+    }
+    let id = old.as_ref().map_or(next, |q| q.id.clone());
+    if items
+        .iter()
+        .any(|q| q.id != id && q.shortcut.eq_ignore_ascii_case(&shortcut))
+    {
+        return Err("já existe uma resposta rápida com esse atalho".into());
+    }
+    // Palavras-chave e contagem de uso vêm do celular e são mantidas.
+    let (keywords, count) = old.map_or((vec![], 0), |q| (q.keywords, q.count));
+    engine(&core)
+        .await?
+        .save_quick_reply(&id, &shortcut, &message, keywords.clone(), count)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::QuickReply {
+        id: id.clone(),
+        shortcut,
+        message,
+        keywords,
+        count,
+        deleted: false,
+        at_ms: now_ms(),
+    };
+    with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(id)
+}
+
+/// Apaga a resposta rápida (C32).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn delete_quick_reply(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: String,
+) -> Result<(), String> {
+    engine(&core)
+        .await?
+        .delete_quick_reply(&id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let fact = SyncFact::QuickReply {
+        id,
+        shortcut: String::new(),
+        message: String::new(),
+        keywords: vec![],
+        count: 0,
+        deleted: true,
         at_ms: now_ms(),
     };
     with_db(&core, move |c| ponte_sync::apply(c, &[fact])).await?;
@@ -1583,6 +1701,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             create_chat_list,
             delete_chat_list,
             set_chat_in_list,
+            quick_replies,
+            save_quick_reply,
+            delete_quick_reply,
             crate::status::view_status,
             crate::status::reply_status,
             crate::status::react_status,

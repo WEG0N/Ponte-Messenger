@@ -186,22 +186,57 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             name,
             deleted,
             custom,
+            business,
+            color,
             order,
             at_ms,
         } => {
             // O mais recente vence; no empate, a linha "maior" (mesmo resultado em qualquer ordem).
             diesel::sql_query(
-                "INSERT INTO chat_lists (id, name, deleted, custom, ord, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO chat_lists (id, name, deleted, custom, business, color, ord, at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
                  ON CONFLICT (id) DO UPDATE SET name = excluded.name, deleted = excluded.deleted,
-                     custom = excluded.custom, ord = excluded.ord, at = excluded.at
+                     custom = excluded.custom, business = excluded.business, color = excluded.color,
+                     ord = excluded.ord, at = excluded.at
                  WHERE excluded.at > at OR (excluded.at = at AND (excluded.deleted, excluded.name, excluded.custom,
-                     excluded.ord) > (deleted, name, custom, ord))",
+                     excluded.business, excluded.color, excluded.ord) > (deleted, name, custom, business, color, ord))",
             )
             .bind::<Text, _>(id)
             .bind::<Text, _>(name)
             .bind::<Integer, _>(i32::from(*deleted))
             .bind::<Integer, _>(i32::from(*custom))
+            .bind::<Integer, _>(i32::from(*business))
+            .bind::<Integer, _>(color.unwrap_or(-1))
             .bind::<Integer, _>(*order)
+            .bind::<BigInt, _>(*at_ms)
+            .execute(c)?;
+        }
+        SyncFact::QuickReply {
+            id,
+            shortcut,
+            message,
+            keywords,
+            count,
+            deleted,
+            at_ms,
+        } => {
+            let keywords = keywords.join("\n");
+            diesel::sql_query(
+                "INSERT INTO quick_replies (id, shortcut, message, keywords, count, deleted, at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT (id) DO UPDATE SET shortcut = excluded.shortcut, message = excluded.message,
+                     keywords = excluded.keywords, count = excluded.count, deleted = excluded.deleted,
+                     at = excluded.at
+                 WHERE excluded.at > at OR (excluded.at = at AND (excluded.deleted, excluded.shortcut,
+                     excluded.message, excluded.keywords, excluded.count) > (deleted, shortcut, message, keywords,
+                     count))",
+            )
+            .bind::<Text, _>(id)
+            .bind::<Text, _>(shortcut)
+            .bind::<Text, _>(message)
+            .bind::<Text, _>(keywords)
+            .bind::<Integer, _>(*count)
+            .bind::<Integer, _>(i32::from(*deleted))
             .bind::<BigInt, _>(*at_ms)
             .execute(c)?;
         }
@@ -943,6 +978,89 @@ pub struct ChatListView {
     pub id: String,
     pub name: String,
     pub chats: Vec<String>,
+    /// Etiqueta do WhatsApp Business (C32): editada no celular; aqui só se põe e tira conversas.
+    pub business: bool,
+    /// Cor da etiqueta (índice da paleta do WhatsApp), quando houver.
+    pub color: Option<i32>,
+}
+
+/// Resposta rápida do WhatsApp Business (C32).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct QuickReplyView {
+    pub id: String,
+    /// Sem a barra: "obrigado" para "/obrigado".
+    pub shortcut: String,
+    pub message: String,
+    pub keywords: Vec<String>,
+    pub count: i32,
+}
+
+/// Respostas rápidas, por atalho.
+pub fn quick_replies(c: &mut SqliteConnection) -> R<Vec<QuickReplyView>> {
+    #[derive(QueryableByName)]
+    struct Q {
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = Text)]
+        shortcut: String,
+        #[diesel(sql_type = Text)]
+        message: String,
+        #[diesel(sql_type = Text)]
+        keywords: String,
+        #[diesel(sql_type = Integer)]
+        count: i32,
+    }
+    let rows: Vec<Q> = diesel::sql_query(
+        "SELECT id, shortcut, message, keywords, count FROM quick_replies
+         WHERE deleted = 0 AND shortcut <> '' AND message <> '' ORDER BY shortcut COLLATE NOCASE, id",
+    )
+    .load(c)?;
+    Ok(rows
+        .into_iter()
+        .map(|q| QuickReplyView {
+            id: q.id,
+            shortcut: q.shortcut,
+            message: q.message,
+            keywords: q
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            count: q.count,
+        })
+        .collect())
+}
+
+/// Conta do WhatsApp Business (C32): o celular sincroniza etiquetas comerciais (o Business já vem com as suas) ou
+/// respostas rápidas. Conta comum não tem nenhuma das duas, e a interface comercial não aparece.
+pub fn is_business(c: &mut SqliteConnection) -> R<bool> {
+    #[derive(QueryableByName)]
+    struct B {
+        #[diesel(sql_type = Integer)]
+        b: i32,
+    }
+    let r: B = diesel::sql_query(
+        "SELECT (EXISTS (SELECT 1 FROM chat_lists WHERE business = 1 AND deleted = 0)
+              OR EXISTS (SELECT 1 FROM quick_replies WHERE deleted = 0)) AS b",
+    )
+    .get_result(c)?;
+    Ok(r.b != 0)
+}
+
+/// Próximo id de resposta rápida livre.
+pub fn next_quick_reply_id(c: &mut SqliteConnection) -> R<String> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    let n: N = diesel::sql_query(
+        "SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) + 1 AS n FROM quick_replies WHERE id GLOB '[0-9]*'",
+    )
+    .get_result(c)?;
+    Ok(n.n.max(1).to_string())
 }
 
 /// Listas criadas pela pessoa (B08), na ordem do celular.
@@ -953,6 +1071,10 @@ pub fn chat_lists(c: &mut SqliteConnection) -> R<Vec<ChatListView>> {
         id: String,
         #[diesel(sql_type = Text)]
         name: String,
+        #[diesel(sql_type = Integer)]
+        business: i32,
+        #[diesel(sql_type = Integer)]
+        color: i32,
     }
     #[derive(QueryableByName)]
     struct M {
@@ -962,7 +1084,10 @@ pub fn chat_lists(c: &mut SqliteConnection) -> R<Vec<ChatListView>> {
         chat: String,
     }
     let lists: Vec<L> = diesel::sql_query(
-        "SELECT id, name FROM chat_lists WHERE deleted = 0 AND custom = 1 ORDER BY ord, name, id",
+        // As criadas pela pessoa e as etiquetas do WhatsApp Business (C32); as embutidas do celular ficam de fora.
+        "SELECT id, name, business, color FROM chat_lists
+         WHERE deleted = 0 AND name <> '' AND (custom = 1 OR business = 1)
+         ORDER BY business, ord, name, id",
     )
     .load(c)?;
     let members: Vec<M> = diesel::sql_query(
@@ -979,6 +1104,8 @@ pub fn chat_lists(c: &mut SqliteConnection) -> R<Vec<ChatListView>> {
                 .collect(),
             id: l.id,
             name: l.name,
+            business: l.business != 0,
+            color: (l.color >= 0).then_some(l.color),
         })
         .collect())
 }

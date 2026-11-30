@@ -166,13 +166,18 @@ export const commands = {
 	/**  Põe ou tira a minha etiqueta no grupo (F11): todos do grupo veem ao lado do meu nome. */
 	setMemberLabel: (jid: string, label: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_member_label", { jid, label }, options),
 	/**  Listas de conversas criadas pela pessoa (B08). */
-	chatLists: (options?: InvokeOptions) => __TAURI_INVOKE<ChatListView[]>("chat_lists", undefined, options),
+	chatLists: (options?: InvokeOptions) => __TAURI_INVOKE<ChatListView_Serialize[]>("chat_lists", undefined, options),
 	/**  Cria uma lista de conversas (B08), sincronizada com o celular. Devolve o id. */
 	createChatList: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_chat_list", { name }, options),
 	/**  Apaga a lista (B08); as conversas continuam. */
 	deleteChatList: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_chat_list", { id }, options),
 	/**  Põe ou tira a conversa da lista (B08). */
 	setChatInList: (list: string, jid: string, member: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_chat_in_list", { list, jid, member }, options),
+	quickReplies: (options?: InvokeOptions) => __TAURI_INVOKE<QuickRepliesView>("quick_replies", undefined, options),
+	/**  Cria (`id` vazio) ou edita uma resposta rápida (C32), sincronizada com o celular. Devolve o id. */
+	saveQuickReply: (id: string | null, shortcut: string, message: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_quick_reply", { id, shortcut, message }, options),
+	/**  Apaga a resposta rápida (C32). */
+	deleteQuickReply: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_quick_reply", { id }, options),
 	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
 	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
 	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */
@@ -827,10 +832,28 @@ export type ChatKind = "direct" | "group" | "newsletter" | "broadcast" | "other"
 export type ChatList = ChatList_Serialize | ChatList_Deserialize;
 
 /**  Lista de conversas criada pela pessoa (B08), com quem está nela. */
-export type ChatListView = {
+export type ChatListView = ChatListView_Serialize | ChatListView_Deserialize;
+
+/**  Lista de conversas criada pela pessoa (B08), com quem está nela. */
+export type ChatListView_Deserialize = {
 	id: string,
 	name: string,
 	chats: string[],
+	/**  Etiqueta do WhatsApp Business (C32): editada no celular; aqui só se põe e tira conversas. */
+	business: boolean,
+	/**  Cor da etiqueta (índice da paleta do WhatsApp), quando houver. */
+	color?: number | null,
+};
+
+/**  Lista de conversas criada pela pessoa (B08), com quem está nela. */
+export type ChatListView_Serialize = {
+	id: string,
+	name: string,
+	chats: string[],
+	/**  Etiqueta do WhatsApp Business (C32): editada no celular; aqui só se põe e tira conversas. */
+	business: boolean,
+	/**  Cor da etiqueta (índice da paleta do WhatsApp), quando houver. */
+	color: number | null,
 };
 
 export type ChatList_Deserialize = {
@@ -1899,6 +1922,22 @@ export type ProfileView_Serialize = {
 	devices: number,
 	name_max: number,
 	about_max: number,
+};
+
+/**  Respostas rápidas (C32) e se a conta é comercial (só aí a interface aparece). */
+export type QuickRepliesView = {
+	business: boolean,
+	items: QuickReplyView[],
+};
+
+/**  Resposta rápida do WhatsApp Business (C32). */
+export type QuickReplyView = {
+	id: string,
+	/**  Sem a barra: "obrigado" para "/obrigado". */
+	shortcut: string,
+	message: string,
+	keywords: string[],
+	count: number,
 };
 
 export type QuotedView = QuotedView_Serialize | QuotedView_Deserialize;

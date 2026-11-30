@@ -382,6 +382,25 @@ pub trait WaEngine: Send + Sync + 'static {
             "resposta a botões indisponível".into(),
         ))
     }
+    /// Cria ou edita uma resposta rápida (C32, WhatsApp Business), sincronizada com o celular.
+    async fn save_quick_reply(
+        &self,
+        _id: &str,
+        _shortcut: &str,
+        _message: &str,
+        _keywords: Vec<String>,
+        _count: i32,
+    ) -> Result<(), EngineError> {
+        Err(EngineError::Rejected(
+            "respostas rápidas indisponíveis".into(),
+        ))
+    }
+    /// Apaga a resposta rápida (C32).
+    async fn delete_quick_reply(&self, _id: &str) -> Result<(), EngineError> {
+        Err(EngineError::Rejected(
+            "respostas rápidas indisponíveis".into(),
+        ))
+    }
     /// Minha etiqueta no grupo (F11); vazia tira.
     async fn set_member_label(&self, _group: &str, _label: &str) -> Result<(), EngineError> {
         Err(EngineError::Rejected("etiqueta indisponível".into()))

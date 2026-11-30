@@ -137,7 +137,10 @@
   embaixo do texto e tocar numa delas responde à empresa (botão de resposta, item de lista ou resposta rápida do
   modelo); botão de link abre o endereço. Mensagens interativas novas (fluxos nativos) aparecem só como texto.
   Conferir a resposta com uma conta comercial de verdade na Fase 15.
-- [ ] **C32 Respostas rápidas e etiquetas** (Business).
+- [x] **C32 Respostas rápidas e etiquetas** (Business): as etiquetas comerciais aparecem com cor no filtro da lista
+  e no menu da conversa (pôr e tirar; criar e apagar fica no celular); "/atalho" no começo da mensagem sugere a
+  resposta rápida, e as configurações criam, editam e apagam. Tudo só aparece quando a conta tem etiquetas
+  comerciais ou respostas rápidas (o Business já vem com etiquetas). Conferir com conta Business na Fase 15.
 - [x] **E08 Nomes de usuário:** buscar por usuário na aba de contatos ("@usuário" abre a conversa com a conta
   encontrada). A busca da biblioteca é marcada como experimental: conferir na Fase 15.
 - [ ] **C23 Tradução de mensagens:** adiado. Exige um modelo de tradução local (download de algumas centenas de MB

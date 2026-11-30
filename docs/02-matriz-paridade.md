@@ -92,7 +92,7 @@ Interface existente não conta como concluído.
 | C29 | Busca na conversa | Buscar texto; navegar resultados; filtrar por data | ✅ | 🧩 | FTS5 local | store | < 100 ms em 100 000 mensagens | 🟨 FTS5 por conversa no núcleo (Fase 5); falta a busca dentro da conversa na interface |
 | C30 | Busca global | Conversas, contatos, mensagens; filtros (não lidas, fotos, links, documentos…) | ✅ | 🧩 | FTS5 + índices por tipo | C29 | Resultados agrupados, < 150 ms | 🟨 busca global em conversas e mensagens, sem acentos, com trecho destacado (Fase 5); faltam filtros por tipo |
 | C31 | Carregar histórico antigo | Rolar para cima carrega mensagens antigas (incluindo pedido ao celular) | ✅ | ✅ (history sync on demand) | Paginação, placeholders | A08 | Rolagem contínua sem saltos | 🟨 rolar para cima pagina o que está guardado; no começo da conversa, "Carregar mensagens mais antigas do celular" pede 50 de cada vez ao celular, e elas chegam pelo histórico (Fase 14b); conferir com o celular na Fase 15 |
-| C32 | Respostas rápidas / etiquetas (Business) | Para contas Business | ✅ (conta Business) | ✅ `QuickReplyUpdate`, `Label*` | UI condicional ao tipo de conta | N02 | Testado com conta Business | ⬜ |
+| C32 | Respostas rápidas / etiquetas (Business) | Para contas Business | ✅ (conta Business) | ✅ `QuickReplyUpdate`, `Label*` | UI condicional ao tipo de conta | N02 | Testado com conta Business | 🟨 etiquetas comerciais (com cor) no filtro e no menu da conversa; respostas rápidas com "/" na caixa de texto e criadas, editadas e apagadas nas configurações; só aparecem quando a conta tem etiquetas comerciais ou respostas rápidas; conferir com conta Business na Fase 15 (Fase 14b) |
 
 ## D. Mídia, documentos, áudio e figurinhas
 

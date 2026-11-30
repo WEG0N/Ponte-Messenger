@@ -2,7 +2,8 @@
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { commands, type LinkCard, type MemberView, type MessageView, type PreparedMedia } from "../../lib/ipc/bindings";
+import { commands, type LinkCard, type MemberView, type MessageView, type PreparedMedia, type QuickReplyView } from "../../lib/ipc/bindings";
+import { matchQuickReplies, quickQuery } from "../../lib/quickReplies";
 import { firstLink } from "../../lib/gallery";
 import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions";
 import { Avatar } from "./Avatar";
@@ -83,6 +84,20 @@ export function Composer({
   const [mentionClosed, setMentionClosed] = useState(false);
   const mq = group && !mentionClosed ? mentionQuery(text, caret) : null;
   const suggestions = mq && candidates ? matchCandidates(candidates, mq.query) : [];
+  // Respostas rápidas (C32, conta comercial): "/atalho" no começo da mensagem sugere o texto salvo.
+  const [quick, setQuick] = useState<QuickReplyView[] | null>(null);
+  const [quickClosed, setQuickClosed] = useState(false);
+  const [quickPick, setQuickPick] = useState(0);
+  const qq = !editing && !quickClosed && suggestions.length === 0 ? quickQuery(text) : null;
+  const quickHits = qq != null && quick ? matchQuickReplies(quick, qq) : [];
+  useEffect(() => {
+    if (qq != null && quick == null) {
+      void commands
+        .quickReplies()
+        .then((r) => setQuick(r.business ? r.items : []))
+        .catch(() => setQuick([]));
+    }
+  }, [qq, quick]);
   useEffect(() => {
     if (mq && candidates == null) {
       void commands
@@ -91,6 +106,18 @@ export function Composer({
         .catch(() => setCandidates([]));
     }
   }, [mq, candidates, chat]);
+  function chooseQuick(q: QuickReplyView) {
+    setText(q.message);
+    latest.current = q.message;
+    setQuickPick(0);
+    setQuickClosed(true);
+    const at = q.message.length;
+    setCaret(at);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(at, at);
+    });
+  }
   function chooseMention(m: MemberView) {
     if (!mq) return;
     const r = insertMention(text, mq.start, caret, m);
@@ -438,6 +465,27 @@ export function Composer({
         </div>
       ) : (
       <div className="relative flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
+        {quickHits.length > 0 && (
+          <ul role="listbox" aria-label={t("Respostas rápidas")} className="absolute bottom-full left-0 z-30 mb-2 max-h-72 w-80 list-none overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
+            {quickHits.map((q, i) => (
+              <li key={q.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === quickPick}
+                  className={`flex w-full flex-col rounded-lg px-2 py-1.5 text-left text-sm ${i === quickPick ? "bg-surface-2" : "hover:bg-surface-2"}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    chooseQuick(q);
+                  }}
+                >
+                  <span className="font-medium">/{q.shortcut}</span>
+                  <span className="line-clamp-2 text-xs text-muted">{q.message}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {suggestions.length > 0 && (
           <ul role="listbox" aria-label={t("Mencionar participante")} className="absolute bottom-full left-0 z-30 mb-2 max-h-72 w-72 list-none overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
             {suggestions.map((m, i) => (
@@ -580,6 +628,8 @@ export function Composer({
             setCaret(at);
             setMentionClosed(false);
             setPick(0);
+            setQuickClosed(false);
+            setQuickPick(0);
             if (!editing) latest.current = value;
             if (value && !editing) typing();
           }}
@@ -599,6 +649,24 @@ export function Composer({
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
           onKeyDown={(e) => {
+            if (quickHits.length > 0) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const d = e.key === "ArrowDown" ? 1 : -1;
+                setQuickPick((p) => (p + d + quickHits.length) % quickHits.length);
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                chooseQuick(quickHits[Math.min(quickPick, quickHits.length - 1)]!);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setQuickClosed(true);
+                return;
+              }
+            }
             if (suggestions.length > 0) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();

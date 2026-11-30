@@ -368,13 +368,26 @@ pub enum SyncFact {
         id: String,
     },
     /// Lista de conversas (B08; etiqueta do WhatsApp). `custom`: lista criada pela pessoa (as outras são as
-    /// embutidas do celular, como "Não lidas"). O mais recente vence.
+    /// embutidas do celular, como "Não lidas"). `business`: etiqueta do WhatsApp Business (C32), com `color`
+    /// (índice da paleta do WhatsApp). O mais recente vence.
     ListEdit {
         id: String,
         name: String,
         deleted: bool,
         custom: bool,
+        business: bool,
+        color: Option<i32>,
         order: i32,
+        at_ms: i64,
+    },
+    /// Resposta rápida do WhatsApp Business (C32): "/atalho" vira o texto salvo. O mais recente vence.
+    QuickReply {
+        id: String,
+        shortcut: String,
+        message: String,
+        keywords: Vec<String>,
+        count: i32,
+        deleted: bool,
         at_ms: i64,
     },
     /// A conversa entrou (`member`) ou saiu da lista (B08). O mais recente vence.
@@ -643,6 +656,8 @@ impl std::fmt::Debug for SyncFact {
             Self::Event(e) => return write!(f, "Event(cancelado: {})", e.canceled),
             Self::EventResponse { response, .. } => return write!(f, "EventResponse({response})"),
             Self::ListEdit { deleted, .. } => return write!(f, "ListEdit(apagada: {deleted})"),
+            // Atalho e texto da resposta rápida nunca vão para log.
+            Self::QuickReply { deleted, .. } => return write!(f, "QuickReply(apagada: {deleted})"),
             Self::ListMember { member, .. } => return write!(f, "ListMember({member})"),
             Self::Favorites { chats, .. } => return write!(f, "Favorites({})", chats.len()),
             Self::RevokedByAdmin { .. } => "RevokedByAdmin",
@@ -784,6 +799,7 @@ impl SyncFact {
             | Self::GroupParent { .. }
             | Self::CommunityName { .. }
             | Self::ListEdit { .. }
+            | Self::QuickReply { .. }
             | Self::LidMapped { .. } => {}
         }
     }
