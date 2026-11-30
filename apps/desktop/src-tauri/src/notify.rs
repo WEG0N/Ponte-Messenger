@@ -1,7 +1,8 @@
 //! Avisos do Windows (Fase 7), a partir do protótipo S6: o app é registrado no Windows (AUMID em HKCU) e cada
 //! conversa tem um aviso próprio, que se atualiza a cada mensagem. Pelo aviso dá para responder, marcar como lida ou
-//! abrir a conversa. O clique chega ao processo enquanto o app está aberto ou na bandeja; abrir o app fechado por um
-//! aviso antigo depende do ativador COM, que o instalador registra (Fase 14).
+//! abrir a conversa. O clique chega ao processo pelo evento do aviso enquanto o app está aberto ou na bandeja. Um
+//! aviso antigo, de uma abertura anterior, chega pelo ativador COM: o app registra a classe em HKCU ao abrir e o
+//! Windows o abre (na bandeja) para entregar o clique; o desinstalador apaga o registro.
 
 /// Identidade do app no Windows (avisos e barra de tarefas).
 pub const AUMID: &str = "PonteMessenger.App";
@@ -26,6 +27,27 @@ pub enum ToastAction {
     DeclineCall {
         call: String,
     },
+}
+
+/// Classe COM do ativador dos avisos (a mesma no `installer-hooks.nsh`, que a apaga ao desinstalar).
+pub const ACTIVATOR_CLSID: &str = "{F119F91D-974E-47C3-96C2-F15551CCBEF0}";
+/// Argumento com que o Windows abre o app pelo ativador: o app começa na bandeja e o clique decide se abre a janela.
+pub const ACTIVATED_ARG: &str = "-ToastActivated";
+
+/// O mesmo clique pode chegar pelos dois caminhos (evento do aviso e ativador COM): a repetição da mesma ação em até
+/// 2 segundos é descartada, para uma resposta não sair duas vezes.
+#[derive(Default)]
+pub struct Dedup {
+    last: Option<(ToastAction, std::time::Instant)>,
+}
+
+impl Dedup {
+    pub fn fresh(&mut self, act: &ToastAction, now: std::time::Instant) -> bool {
+        let repeated = matches!(&self.last, Some((a, t))
+            if a == act && now.saturating_duration_since(*t) < std::time::Duration::from_secs(2));
+        self.last = Some((act.clone(), now));
+        !repeated
+    }
 }
 
 /// "Conversa" dos avisos de conversas trancadas (B10): o clique só abre o app.
@@ -219,9 +241,117 @@ mod win {
     use windows::UI::Notifications::{
         ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
     };
+    use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_POINTER};
+    use windows::Win32::System::Com::{
+        CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, CoInitializeEx, CoRegisterClassObject,
+        IClassFactory, IClassFactory_Impl, REGCLS_MULTIPLEUSE,
+    };
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
+    use windows::Win32::UI::Notifications::{
+        INotificationActivationCallback, INotificationActivationCallback_Impl,
+        NOTIFICATION_USER_INPUT_DATA,
+    };
     use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-    use windows::core::{HSTRING, IInspectable, Interface, PCWSTR};
+    use windows::core::{
+        BOOL, GUID, HSTRING, IInspectable, IUnknown, Interface, PCWSTR, Ref, implement,
+    };
+
+    type Tx = tokio::sync::mpsc::UnboundedSender<ToastAction>;
+
+    pub(super) const CLSID: GUID = GUID::from_u128(0xf119f91d_974e_47c3_96c2_f15551ccbef0);
+
+    /// Texto vindo do Windows (terminado em zero), ou vazio.
+    fn wide(p: &PCWSTR) -> Option<String> {
+        if p.is_null() {
+            return None;
+        }
+        // SAFETY: o Windows passa textos válidos, terminados em zero, durante a chamada.
+        unsafe { p.to_string() }.ok()
+    }
+
+    /// Recebe o clique num aviso de uma abertura anterior.
+    #[implement(INotificationActivationCallback)]
+    struct Activator(Tx);
+
+    impl INotificationActivationCallback_Impl for Activator_Impl {
+        fn Activate(
+            &self,
+            _aumid: &PCWSTR,
+            args: &PCWSTR,
+            data: *const NOTIFICATION_USER_INPUT_DATA,
+            count: u32,
+        ) -> windows::core::Result<()> {
+            let inputs = if data.is_null() {
+                &[][..]
+            } else {
+                // SAFETY: `data` aponta para `count` itens válidos durante a chamada.
+                unsafe { std::slice::from_raw_parts(data, count as usize) }
+            };
+            let reply = inputs
+                .iter()
+                .find(|d| wide(&d.Key).as_deref() == Some("reply"))
+                .and_then(|d| wide(&d.Value));
+            if let Some(act) = parse_action(&wide(args).unwrap_or_default(), reply) {
+                let _ = self.0.send(act);
+            }
+            Ok(())
+        }
+    }
+
+    #[implement(IClassFactory)]
+    struct Factory(Tx);
+
+    impl IClassFactory_Impl for Factory_Impl {
+        fn CreateInstance(
+            &self,
+            outer: Ref<IUnknown>,
+            riid: *const GUID,
+            ppv: *mut *mut core::ffi::c_void,
+        ) -> windows::core::Result<()> {
+            if ppv.is_null() {
+                return Err(E_POINTER.into());
+            }
+            // SAFETY: `ppv` não é nulo (conferido acima).
+            unsafe { *ppv = std::ptr::null_mut() };
+            if !outer.is_null() {
+                return Err(CLASS_E_NOAGGREGATION.into());
+            }
+            let cb: INotificationActivationCallback = Activator(self.0.clone()).into();
+            // SAFETY: `riid` e `ppv` vêm do COM e valem durante a chamada.
+            unsafe { cb.query(riid, ppv) }.ok()
+        }
+
+        fn LockServer(&self, _lock: BOOL) -> windows::core::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Registra a classe do ativador no processo (numa thread própria, que fica viva com o registro).
+    pub fn serve_activator(tx: Tx) {
+        let spawned = std::thread::Builder::new()
+            .name("avisos-com".into())
+            .spawn(move || {
+                // SAFETY: inicializa o COM (MTA) nesta thread, que nunca termina.
+                if let Err(e) = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok() {
+                    tracing::warn!(erro = %e, "ativador dos avisos: COM indisponível");
+                    return;
+                }
+                let factory: IClassFactory = Factory(tx).into();
+                // SAFETY: CLSID e fábrica válidos; o registro vale até o processo sair.
+                if let Err(e) = unsafe {
+                    CoRegisterClassObject(&CLSID, &factory, CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE)
+                } {
+                    tracing::warn!(erro = %e, "ativador dos avisos não registrado");
+                    return;
+                }
+                loop {
+                    std::thread::park();
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::warn!(erro = %e, "ativador dos avisos: thread não criada");
+        }
+    }
 
     fn reg_sz(key: &str, name: &str, value: &str) -> Result<(), String> {
         let k = HSTRING::from(key);
@@ -250,6 +380,14 @@ mod win {
         let key = format!("Software\\Classes\\AppUserModelId\\{AUMID}");
         reg_sz(&key, "DisplayName", "Ponte Messenger")?;
         reg_sz(&key, "IconUri", &icon.to_string_lossy())?;
+        // Ativador COM: o Windows abre este executável para entregar o clique num aviso antigo.
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        reg_sz(&key, "CustomActivator", ACTIVATOR_CLSID)?;
+        reg_sz(
+            &format!("Software\\Classes\\CLSID\\{ACTIVATOR_CLSID}\\LocalServer32"),
+            "",
+            &format!("\"{}\" {ACTIVATED_ARG}", exe.display()),
+        )?;
         // SAFETY: chamada simples com HSTRING válido.
         unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(AUMID)) }
             .map_err(|e| e.to_string())
@@ -346,11 +484,40 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{register, remove, remove_call, show, show_call};
+pub use win::{register, remove, remove_call, serve_activator, show, show_call};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn activator_clsid_matches_text() {
+        assert_eq!(
+            format!("{{{:?}}}", super::win::CLSID),
+            ACTIVATOR_CLSID.to_owned()
+        );
+        let hooks = include_str!("../installer-hooks.nsh");
+        assert!(hooks.contains(ACTIVATOR_CLSID));
+        assert!(hooks.contains(AUMID));
+    }
+
+    #[test]
+    fn same_click_from_both_paths_counts_once() {
+        let t0 = std::time::Instant::now();
+        let reply = ToastAction::Reply {
+            chat: "a@s.whatsapp.net".into(),
+            text: "oi".into(),
+        };
+        let mut d = Dedup::default();
+        assert!(d.fresh(&reply, t0));
+        assert!(!d.fresh(&reply, t0 + std::time::Duration::from_millis(300)));
+        assert!(d.fresh(&reply, t0 + std::time::Duration::from_secs(5)));
+        let read = ToastAction::Read {
+            chat: "a@s.whatsapp.net".into(),
+        };
+        assert!(d.fresh(&read, t0 + std::time::Duration::from_secs(5)));
+    }
 
     #[test]
     fn xml_is_escaped_and_actions_parse() {

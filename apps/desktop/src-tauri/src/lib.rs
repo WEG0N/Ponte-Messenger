@@ -573,6 +573,8 @@ async fn on_toast(app: AppHandle, act: notify::ToastAction) {
         A::Reply { chat, .. } | A::Read { chat } if chat == notify::LOCKED_CHAT => {
             open_window(&app)
         }
+        // App travado (K09): responder ou marcar como lida pelo aviso só abre a janela para destravar.
+        A::Reply { .. } | A::Read { .. } if applock::is_locked() => open_window(&app),
         A::Reply { chat, text } => {
             if let Err(e) = ipc::send_text(
                 app.clone(),
@@ -773,11 +775,16 @@ pub fn run() {
                     tracing::warn!(erro = %e, "registro de avisos falhou");
                 }
                 let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+                // Cliques em avisos de aberturas anteriores (e com o app fechado) chegam pelo ativador COM.
+                notify::serve_activator(tx.clone());
                 *core.notify_tx.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
+                    let mut dedup = notify::Dedup::default();
                     while let Some(act) = rx.recv().await {
-                        on_toast(h.clone(), act).await;
+                        if dedup.fresh(&act, Instant::now()) {
+                            on_toast(h.clone(), act).await;
+                        }
                     }
                 });
             }
@@ -825,7 +832,12 @@ pub fn run() {
             });
             let args: Vec<String> = std::env::args().collect();
             let shared = share::shared_files(&args);
-            if !args.iter().any(|a| a == "--minimized") || !shared.is_empty() {
+            // Aberto pelo ativador de avisos: começa na bandeja; o clique decide se abre a janela.
+            if !args
+                .iter()
+                .any(|a| a == "--minimized" || a == notify::ACTIVATED_ARG)
+                || !shared.is_empty()
+            {
                 open_window(app.handle());
             }
             share::receive(app.handle(), shared);

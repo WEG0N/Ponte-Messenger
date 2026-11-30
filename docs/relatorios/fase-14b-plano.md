@@ -113,7 +113,8 @@
 - [ ] **Pendências de avisos e configurações:**
   - [feito] foto da conversa no aviso (a já guardada, decifrada numa pasta que é esvaziada a cada abertura e
     apagada ao desconectar; nunca em conversa trancada nem com o app travado);
-  - abrir o app fechado por um aviso antigo (ativador COM no instalador);
+  - [feito] abrir o app fechado por um aviso antigo (ativador COM registrado pelo app em HKCU e apagado pelo
+    desinstalador; o app abre na bandeja e o clique decide; com o app travado, responder só abre a janela);
   - [feito] papel de parede (seis tons, claros e escuros);
   - [feito] substituição de emoji (":)" e espaço vira 🙂; liga e desliga);
   - [feito] download automático (D16) por tipo nas configurações, e mídia expirada no servidor pedida de novo ao
