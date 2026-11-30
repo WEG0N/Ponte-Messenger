@@ -21,6 +21,8 @@ windows = { workspace = true, features = [
     "Win32_System_Ole",
     "Win32_Graphics_Gdi",
     "Win32_UI_WindowsAndMessaging",
+    "Win32_Storage_Xps",
+    "Win32_Graphics_Dwm",
 ] }
 
 [dev-dependencies]

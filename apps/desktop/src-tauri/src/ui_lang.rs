@@ -15,6 +15,7 @@ pub fn tr(pt: &'static str) -> &'static str {
         "Nova mensagem" => "New message",
         "Monitor" => "Monitor",
         "principal" => "main",
+        "Janela" => "Window",
         "Mensagem" => "Message",
         "Alguém" => "Someone",
         "Grupo" => "Group",

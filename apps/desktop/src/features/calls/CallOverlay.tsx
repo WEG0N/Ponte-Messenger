@@ -361,14 +361,15 @@ export function CallOverlay() {
                   </div>
                 )}
                 {monitors && (
-                  <div role="menu" aria-label={t("Qual monitor compartilhar?")} className="absolute bottom-16 left-1/2 z-20 w-72 -translate-x-1/2 rounded-xl bg-surface p-1 text-sm text-text shadow-xl">
-                    <p className="m-0 px-3 py-2 font-medium">{t("Qual monitor compartilhar?")}</p>
+                  <div role="menu" aria-label={t("O que compartilhar?")} className="absolute bottom-16 left-1/2 z-20 max-h-[60vh] w-80 -translate-x-1/2 overflow-y-auto rounded-xl bg-surface p-1 text-sm text-text shadow-xl">
+                    <p className="m-0 px-3 py-2 font-medium">{t("O que compartilhar?")}</p>
                     {monitors.map((m) => (
                       <button
                         key={m.id}
                         type="button"
                         role="menuitem"
-                        className="flex w-full rounded-lg px-3 py-2 text-left hover:bg-surface-2"
+                        className="flex w-full truncate rounded-lg px-3 py-2 text-left hover:bg-surface-2"
+                        title={m.label}
                         onClick={() => {
                           setMonitors(null);
                           void run(commands.shareScreen(true, m.id));

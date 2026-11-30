@@ -124,9 +124,11 @@
 - [ ] **Pendências de chamadas:**
   - [feito] trocar dispositivo durante a chamada (microfone, alto-falante e câmera, sem desligar);
   - indicador de quem fala: adiado (a biblioteca entrega o áudio do grupo já misturado, sem nível por pessoa);
-  - [feito] escolher o monitor para compartilhar (com mais de um, a chamada pergunta qual); escolher uma janela
-    fica para depois (precisa de outro jeito de capturar);
-  - 720p a 30 qps (se a CPU permitir);
+  - [feito] escolher o que compartilhar: um monitor ou uma janela aberta de outro programa (a janela é desenhada
+    mesmo coberta por outras e encaixada no quadro com faixas pretas; minimizada, não aparece na lista);
+  - 720p a 30 qps: o protocolo vai no máximo a 1280×720 a 20 qps (a biblioteca marca o tempo a 15 ou 20 qps);
+    subir a câmera para 720p a 20 qps fica para testar com a câmera e a pessoa presente (Fase 15), porque a taxa
+    (~2 Mbps) não se adapta à rede sozinha;
   - [feito] cancelar a espera de aprovação (o botão de desligar cancela a entrada por link).
 
 ## Lote 3 — empresas e raros

@@ -811,7 +811,7 @@ pub struct MonitorOption {
     pub label: String,
 }
 
-/// Monitores do computador, o principal primeiro.
+/// Monitores do computador, o principal primeiro, e depois as janelas abertas de outros programas (J06).
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn list_monitors() -> Result<Vec<MonitorOption>, String> {
@@ -835,6 +835,13 @@ pub(crate) async fn list_monitors() -> Result<Vec<MonitorOption>, String> {
                 ),
                 id: m.id,
             })
+            .chain(ponte_video::screen::windows().into_iter().map(|w| {
+                let title: String = w.title.chars().take(60).collect();
+                MonitorOption {
+                    label: format!("{}: {title}", crate::ui_lang::tr("Janela")),
+                    id: w.id,
+                }
+            }))
             .collect())
     }
     #[cfg(not(windows))]

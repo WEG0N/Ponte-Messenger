@@ -239,7 +239,7 @@ export const commands = {
 	setCallApproval: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_approval", { on }, options),
 	/**  Cancela a entrada por link que ainda espera aprovação (J07): a janela some. */
 	cancelCallJoin: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_call_join", undefined, options),
-	/**  Monitores do computador, o principal primeiro. */
+	/**  Monitores do computador, o principal primeiro, e depois as janelas abertas de outros programas (J06). */
 	listMonitors: (options?: InvokeOptions) => __TAURI_INVOKE<MonitorOption[]>("list_monitors", undefined, options),
 	/**  Chama mais alguém para a chamada em grupo (J11), ou toca de novo para quem não entrou. */
 	inviteToCall: (jid: string, ringAgain: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("invite_to_call", { jid, ringAgain }, options),
