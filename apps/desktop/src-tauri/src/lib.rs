@@ -486,6 +486,12 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
         } else {
             preview
         };
+        // Foto da conversa no aviso; nunca na trancada nem com o app travado.
+        let image = if s.locked || applock::is_locked() {
+            None
+        } else {
+            toast_image(&core, &chat).await
+        };
         let tx = core
             .notify_tx
             .lock()
@@ -507,6 +513,7 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
                 body: prefs::toast_body(&prefs, body),
                 count,
                 silent: !prefs.notify_sound,
+                image,
             };
             let r = tauri::async_runtime::spawn_blocking(move || notify::show(&toast, tx)).await;
             if let Ok(Err(e)) = r {
@@ -514,6 +521,40 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             }
         }
     }
+}
+
+/// Pasta das fotos decifradas para os avisos: fica dentro da pasta de mídia, que é apagada ao desconectar, e é
+/// esvaziada a cada abertura do app.
+fn toast_image_dir(dir: &std::path::Path) -> PathBuf {
+    dir.join("media").join("avisos")
+}
+
+/// Foto da conversa para o aviso: a já guardada (sem buscar na rede), decifrada uma vez por abertura do app.
+async fn toast_image(core: &Core, chat: &str) -> Option<PathBuf> {
+    let j = chat.to_owned();
+    let file = ipc::with_db(core, move |c| ponte_sync::avatar_file(c, &j))
+        .await
+        .ok()??;
+    if !media::valid_file_name(&file) {
+        return None;
+    }
+    let key = core.session.read().await.key.clone()?;
+    let src = media::media_dir(core).join(&file);
+    let dest = toast_image_dir(&core.dir).join(format!("{file}.jpg"));
+    tauri::async_runtime::spawn_blocking(move || -> Option<PathBuf> {
+        use std::io::Read as _;
+        if dest.exists() {
+            return Some(dest);
+        }
+        let mut f = ponte_security::media_file::EncFile::open(&src, &key, &file).ok()?;
+        let mut bytes = vec![];
+        f.read_to_end(&mut bytes).ok()?;
+        std::fs::create_dir_all(dest.parent()?).ok()?;
+        std::fs::write(&dest, bytes).ok()?;
+        Some(dest)
+    })
+    .await
+    .ok()?
 }
 
 /// O que o usuário fez num aviso.
@@ -721,6 +762,11 @@ pub fn run() {
             #[cfg(windows)]
             {
                 let core = app.state::<Core>();
+                // Fotos dos avisos da abertura anterior: apagadas sem atrasar a janela.
+                let old = toast_image_dir(&core.dir);
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _ = std::fs::remove_dir_all(old);
+                });
                 let icon = core.dir.join("notify-icon.png");
                 let _ = std::fs::write(&icon, include_bytes!("../icons/128x128.png"));
                 if let Err(e) = notify::register(&icon) {

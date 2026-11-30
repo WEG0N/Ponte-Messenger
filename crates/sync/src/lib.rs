@@ -2707,6 +2707,22 @@ pub fn avatar(c: &mut SqliteConnection, jid: &str, now_ms: i64) -> R<Option<Opti
         .map(|r| r.file))
 }
 
+/// Arquivo da foto guardada, mesmo vencida (para o aviso do Windows, sem buscar de novo na rede).
+pub fn avatar_file(c: &mut SqliteConnection, jid: &str) -> R<Option<String>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        file: String,
+    }
+    Ok(
+        diesel::sql_query("SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL")
+            .bind::<Text, _>(jid)
+            .get_result::<Row>(c)
+            .optional()?
+            .map(|r| r.file),
+    )
+}
+
 /// Guarda o resultado da busca (arquivo novo ou "sem foto"); o arquivo anterior vai para a lixeira.
 pub fn set_avatar(c: &mut SqliteConnection, jid: &str, file: Option<&str>, now_ms: i64) -> R<()> {
     c.immediate_transaction(|c| {

@@ -111,7 +111,8 @@
 - [x] **M04 Atalhos globais**, com o app em segundo plano: Ctrl+Alt+P traz o Ponte para a frente (opção nas
   configurações, desligada por padrão; usa o `RegisterHotKey` do Windows, sem biblioteca nova).
 - [ ] **Pendências de avisos e configurações:**
-  - foto do remetente no aviso;
+  - [feito] foto da conversa no aviso (a já guardada, decifrada numa pasta que é esvaziada a cada abertura e
+    apagada ao desconectar; nunca em conversa trancada nem com o app travado);
   - abrir o app fechado por um aviso antigo (ativador COM no instalador);
   - [feito] papel de parede (seis tons, claros e escuros);
   - [feito] substituição de emoji (":)" e espaço vira 🙂; liga e desliga);

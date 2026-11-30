@@ -40,6 +40,8 @@ pub struct Toast {
     pub count: u32,
     /// Sem som (L02).
     pub silent: bool,
+    /// Foto da conversa (arquivo local já decifrado), mostrada redonda no aviso.
+    pub image: Option<std::path::PathBuf>,
 }
 
 /// Texto seguro dentro do XML do aviso (nada vindo de mensagens vira marcação).
@@ -81,9 +83,22 @@ pub fn toast_xml(t: &Toast) -> String {
     } else {
         ""
     };
+    let image = t.image.as_ref().map_or(String::new(), |p| {
+        let url = format!(
+            "file:///{}",
+            p.to_string_lossy()
+                .replace('\\', "/")
+                .trim_start_matches('/')
+        );
+        format!(
+            r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#,
+            xml_escape(&url)
+        )
+    });
     format!(
         r#"<toast launch="action=open&amp;chat={chat}" displayTimestamp="" >
   <visual><binding template="ToastGeneric">
+    {image}
     <text>{title}</text>
     <text>{body}</text>
     {more}
@@ -345,8 +360,12 @@ mod tests {
             body: "oi\"</text><text>injetado".into(),
             count: 3,
             silent: true,
+            image: Some(std::path::PathBuf::from(r"C:\Dados\media\avisos\ab12.jpg")),
         };
         let x = toast_xml(&t);
+        assert!(x.contains(
+            r#"<image placement="appLogoOverride" hint-crop="circle" src="file:///C:/Dados/media/avisos/ab12.jpg"/>"#
+        ));
         assert!(x.contains("Ana &lt;b&gt;&amp;"));
         assert!(x.contains(r#"<audio silent="true"/>"#), "sem som");
         assert!(
