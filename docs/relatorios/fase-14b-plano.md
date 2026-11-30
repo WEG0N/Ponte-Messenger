@@ -150,7 +150,13 @@
   download e um modelo livre adequado.
 - [x] **F11 Etiquetas de membro:** a etiqueta de cada pessoa aparece ao lado do nome dela nas mensagens do grupo;
   "Sua etiqueta neste grupo" nos dados do grupo põe ou tira a minha.
-- [ ] **A09 Passkey** e **A10 Várias contas.**
+- [ ] **A09 Passkey:** adiado. Vincular por passkey exige assinar o pedido com a passkey da conta, que fica no
+  celular (gerenciador de senhas do Google ou do iCloud). No Windows, isso pede o modo "celular por perto" do
+  WebAuthn (Windows 11; não existe no Windows 10) e que o app se apresente com o endereço do WhatsApp Web, o que o
+  Ponte não faz. O QR e o código por número continuam.
+- [x] **A10 Várias contas:** até cinco contas neste computador, cada uma na sua pasta (chave, banco, mídia,
+  configurações); uma em uso por vez. Configurações → Conta: trocar, adicionar (o app reabre na tela de vinculação)
+  e remover uma conta que não está em uso; a tela de vinculação também volta para outra conta.
 - [ ] **J09 Transferir chamada entre aparelhos:** adiado. A biblioteca não tem transferência de chamada entre
   aparelhos; documentado como limitação.
 

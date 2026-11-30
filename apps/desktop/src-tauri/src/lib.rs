@@ -26,6 +26,7 @@ mod polls;
 mod prefs;
 mod privacy;
 mod profile;
+mod profiles;
 mod session;
 mod share;
 mod status;
@@ -84,11 +85,10 @@ pub struct Core {
     _telemetry: Mutex<Option<ponte_telemetry::TelemetryGuard>>,
 }
 
+/// Pasta da conta em uso (A10: cada conta deste computador tem a sua).
 fn data_dir(app: &AppHandle) -> PathBuf {
-    std::env::var_os("PONTE_DATA_DIR")
-        .map(PathBuf::from)
-        .or_else(|| app.path().app_local_data_dir().ok())
-        .unwrap_or_else(|| std::env::temp_dir().join("ponte"))
+    let root = profiles::root(app);
+    profiles::dir_of(&root, profiles::active(&root))
 }
 
 fn boot_core(app: &AppHandle) -> Core {
@@ -727,6 +727,8 @@ pub(crate) fn open_window(app: &AppHandle) {
 
 pub fn run() {
     PROCESS_START.get_or_init(Instant::now);
+    // Reaberto pela troca de conta (A10): o app anterior precisa ter saído antes do teste de instância única.
+    profiles::wait_previous();
     let specta = ipc::specta_builder();
     #[cfg(debug_assertions)]
     if let Err(e) = ipc::export_bindings(&specta) {

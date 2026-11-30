@@ -1,4 +1,7 @@
 {
+  "conta não encontrada": "account not found",
+  "só dá para remover uma conta que não está em uso": "you can only remove an account that is not in use",
+  "dá para ter até 5 contas neste computador": "you can have up to 5 accounts on this computer",
   "escreva o texto da resposta rápida": "write the quick reply text",
   "etiquetas comerciais são criadas e apagadas no celular": "business labels are created and deleted on your phone",
   "já existe uma resposta rápida com esse atalho": "a quick reply with this shortcut already exists",

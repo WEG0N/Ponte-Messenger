@@ -5,6 +5,7 @@ import { commands, events, type PairingQr } from "../../lib/ipc/bindings";
 import { formatDuration, isPlausiblePhone } from "../../lib/status";
 import { Icon } from "../../ui/Icon";
 import { errorText, t } from "../../lib/i18n";
+import { OtherAccounts } from "../settings/Accounts";
 
 function useCountdown(seconds: number | null, key: unknown): number | null {
   const [left, setLeft] = useState(seconds);
@@ -200,6 +201,7 @@ export function Pairing({ deviceName }: { deviceName: string }) {
             <Icon name={mode === "qr" ? "phone" : "qr"} size={17} />
             {mode === "qr" ? t("Vincular com número de telefone") : t("Vincular com QR code")}
           </button>
+          <OtherAccounts />
           <p className="m-0 inline-flex items-center gap-1.5 text-xs text-muted">
             <Icon name="lock" size={14} />
             {t("As mensagens continuam com criptografia de ponta a ponta.")}

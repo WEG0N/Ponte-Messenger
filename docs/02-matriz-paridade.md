@@ -36,8 +36,8 @@ Interface existente não conta como concluído.
 | A06 | Sessão substituída / conflito | Aviso quando a sessão é aberta em outro lugar | ✅ | ✅ `StreamReplaced` | Diálogo "usar aqui" | A04 | Não entra em loop de reconexão | 🟨 implementado (Fase 3); validação real na Fase 15 |
 | A07 | Cliente desatualizado / restrição de conta | Avisar versão rejeitada, banimento temporário, restrição 463 | ✅ | ✅ `ClientOutdated`, `TemporaryBan`, `ReachoutTimelockUpdate` | Telas de estado, link para atualização do nosso app | M10 | Mensagem clara, sem crash, sem reenvio agressivo | 🟨 implementado (Fase 3); validação real na Fase 15 |
 | A08 | Sincronização inicial e offline | Carregar conversas recentes e mensagens recebidas offline | ✅ | ✅ `HistorySync`, `OfflineSync*` | Materialização em banco próprio, barra de progresso | S (sync) | 1ª sincronização usável em < 60 s com 1 000 conversas | 🟨 implementado (Fase 4); validação real na Fase 15 |
-| A09 | Vinculação por passkey | Vincular com passkey do celular | 🔎 | ◐ feature `passkey` (exige autenticador do app) | Integração Windows Hello/WebAuthn | — | Avaliar após A01/A02 | ⬜ |
-| A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | ⬜ |
+| A09 | Vinculação por passkey | Vincular com passkey do celular | 🔎 | ◐ feature `passkey` (exige autenticador do app) | Integração Windows Hello/WebAuthn | — | Avaliar após A01/A02 | ⬜ adiado: a passkey fica no celular; no Windows exige o modo híbrido do WebAuthn (Windows 11) e assinar como o WhatsApp Web, o que o Ponte não faz (Fase 14b) |
+| A10 | Várias contas no mesmo app | Alternar entre contas | 🔎 | ◐ (um `Client` por conta) | Perfis isolados (banco/chaves por conta) | A03 | Só se confirmado no oficial; senão, extra opcional | 🟨 até cinco contas, cada uma na sua pasta (chave, banco, mídia, configurações), uma em uso por vez; trocar e adicionar reabrem o app (Fase 14b) |
 
 ## B. Lista de conversas e organização
 

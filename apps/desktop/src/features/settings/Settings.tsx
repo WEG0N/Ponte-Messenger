@@ -12,6 +12,7 @@ import { ProfileSettings } from "./ProfileSettings";
 import { AppearancePicker } from "./AppearancePicker";
 import { DeviceSettings } from "./DeviceSettings";
 import { QuickReplySettings } from "./QuickReplySettings";
+import { AccountSettings } from "./Accounts";
 import { ChatSettings, LanguageSetting, NotificationSettings, StartupSettings, ZoomSetting } from "./PreferenceSettings";
 import { errorText, t } from "../../lib/i18n";
 
@@ -219,6 +220,7 @@ export function Settings({
               <dd className="m-0">{status.version}</dd>
             </div>
           </dl>
+          <AccountSettings />
           <LogoutButton />
         </Section>
 

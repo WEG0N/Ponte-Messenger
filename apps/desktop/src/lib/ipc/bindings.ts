@@ -178,6 +178,13 @@ export const commands = {
 	saveQuickReply: (id: string | null, shortcut: string, message: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_quick_reply", { id, shortcut, message }, options),
 	/**  Apaga a resposta rápida (C32). */
 	deleteQuickReply: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_quick_reply", { id }, options),
+	accounts: (options?: InvokeOptions) => __TAURI_INVOKE<AccountsView>("accounts", undefined, options),
+	/**  Cria uma conta e reabre o app nela, na tela de vinculação. */
+	addAccount: (options?: InvokeOptions) => __TAURI_INVOKE<null>("add_account", undefined, options),
+	/**  Passa a usar outra conta deste computador (o app reabre nela). */
+	switchAccount: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("switch_account", { id }, options),
+	/**  Apaga deste computador os dados de uma conta que não está em uso. */
+	removeAccount: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_account", { id }, options),
 	/**  Status aberto na tela (I03): marca como visto aqui e manda o "visto" para quem postou. */
 	viewStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_status", { id }, options),
 	/**  Responder a um status (I04): a resposta vai para a conversa com quem postou, citando o status. */
@@ -405,6 +412,13 @@ export const events = {
 /* Types */
 /**  Uma preferência da conta mudou (aqui ou em outro aparelho). */
 export type AccountSettingsEvent = null;
+
+/**  Contas deste computador e a que está em uso. */
+export type AccountsView = {
+	active: number,
+	items: number[],
+	max: number,
+};
 
 /**  Chamada em andamento (ou tocando), para a interface. */
 export type ActiveCall = ActiveCall_Serialize | ActiveCall_Deserialize;
