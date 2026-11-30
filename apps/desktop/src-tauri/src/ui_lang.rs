@@ -1,12 +1,9 @@
 //! Idioma dos textos que o núcleo escreve sozinho (L07): avisos do Windows, títulos de chamada e nomes padrão. A
 //! interface informa o idioma ao abrir (`set_ui_language`); até lá, português.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
-static ENGLISH: AtomicBool = AtomicBool::new(false);
-
+/// A interface está em inglês (o mesmo sinal vale para os textos montados no núcleo).
 pub fn english() -> bool {
-    ENGLISH.load(Ordering::Relaxed)
+    ponte_core_domain::lang::english()
 }
 
 /// O texto fixo no idioma da interface.
@@ -57,7 +54,7 @@ pub fn call_from(name: &str) -> String {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn set_ui_language(lang: String) -> Result<(), String> {
-    ENGLISH.store(lang == "en", Ordering::Relaxed);
+    ponte_core_domain::lang::set_english(lang == "en");
     Ok(())
 }
 
@@ -67,14 +64,15 @@ mod tests {
 
     #[test]
     fn translates_fixed_texts() {
-        ENGLISH.store(false, Ordering::Relaxed);
+        let set = ponte_core_domain::lang::set_english;
+        set(false);
         assert_eq!(tr("Atender"), "Atender");
         assert_eq!(new_messages(3), "3 mensagens novas");
-        ENGLISH.store(true, Ordering::Relaxed);
+        set(true);
         assert_eq!(tr("Atender"), "Answer");
         assert_eq!(tr("texto sem tradução"), "texto sem tradução");
         assert_eq!(new_messages(2), "2 new messages");
         assert_eq!(call_from("Ana"), "Call from Ana");
-        ENGLISH.store(false, Ordering::Relaxed);
+        set(false);
     }
 }

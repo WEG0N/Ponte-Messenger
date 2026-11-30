@@ -159,7 +159,7 @@ pub fn poll_view(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<Pol
         }
         voters += 1;
         let name = if v.voter == "me" {
-            "Você".to_owned()
+            ponte_core_domain::lang::pick("Você", "You").to_owned()
         } else {
             crate::person_name(c, &v.voter)
         };

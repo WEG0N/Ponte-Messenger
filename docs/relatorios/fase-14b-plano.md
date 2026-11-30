@@ -151,8 +151,8 @@
 - [x] Janela "O que há de novo" na 1ª abertura de cada versão nova, com as notas do `CHANGELOG.md`
   (`tools/changelog.cjs` na compilação). Na instalação nova, não aparece.
   - [x] Notas em inglês: depois de `<!-- en -->` em cada versão do CHANGELOG; a janela mostra conforme a língua.
-- [ ] Textos de mensagem montados no núcleo (marcadores como "Foto", "Você apagou esta mensagem" e as linhas de
-  sistema dos grupos) ainda saem em português com a interface em inglês.
+- [x] Textos de mensagem montados no núcleo: marcadores ("Foto"), mensagens apagadas, visualização única, títulos
+  de reserva, "Você" e as linhas de sistema dos grupos saem no idioma da interface (`ponte_core_domain::lang`).
 - [ ] Pipeline completo, revisão visual das telas novas e o pacote de fontes conferido.
 - [x] Primeira pintura: com a máquina ociosa, 1,19 s e 1,22 s (meta 1,5 s). Marcos do log: núcleo, chave e banco
   ~170–230 ms; bandeja ~20 ms; criar a janela do WebView2 ~600 ms (a maior parte, com o perfil do WebView2 criado do

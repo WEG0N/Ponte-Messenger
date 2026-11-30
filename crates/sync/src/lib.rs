@@ -12,6 +12,7 @@ use diesel::sql_types::{BigInt, Binary, Integer, Nullable, Text};
 use ponte_core_domain::chat::{
     ChatKind, MediaRef, MessageKind, MessageRecord, MessageStatus, Mute, Quote, SyncFact,
 };
+use ponte_core_domain::lang::pick;
 use serde::{Deserialize, Serialize};
 
 mod actions;
@@ -1137,15 +1138,17 @@ struct ChatRow {
 }
 
 static CHAT_SELECT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    CHAT_SELECT_TEMPLATE.replace(
-        "{group_status}",
-        &groups::group_status_sql("c.jid", "c.last_id"),
-    )
+    CHAT_SELECT_TEMPLATE
+        .replace(
+            "{group_status}",
+            &groups::group_status_sql("c.jid", "c.last_id"),
+        )
+        .replace("{self_title}", SELF_TITLE)
 });
 
 const CHAT_SELECT_TEMPLATE: &str = "\
 SELECT c.jid, c.kind,
-       CASE WHEN c.jid = (SELECT value FROM meta WHERE key = 'conta.own_jid') THEN 'Você (mensagem para você)'
+       CASE WHEN c.jid = (SELECT value FROM meta WHERE key = 'conta.own_jid') THEN '{self_title}'
             ELSE COALESCE(c.name, ct.full_name, ct.first_name, ct.push_name) END AS title,
        c.seen_at, c.pinned, c.pinned_at, c.archived, c.muted_until, c.marked_unread, c.read_through,
        c.unread_hint, c.unread_hint_at,
@@ -1177,30 +1180,48 @@ fn fallback_title(jid: &str, kind: ChatKind) -> String {
         {
             format!("+{user}")
         }
-        (ChatKind::Group, _) => "Grupo sem nome".into(),
-        (ChatKind::Newsletter, _) => "Canal".into(),
-        _ => "Contato sem nome".into(),
+        (ChatKind::Group, _) => pick("Grupo sem nome", "Unnamed group").into(),
+        (ChatKind::Newsletter, _) => pick("Canal", "Channel").into(),
+        _ => pick("Contato sem nome", "Unnamed contact").into(),
+    }
+}
+
+/// Título da conversa consigo mesmo (B12), como a consulta devolve.
+const SELF_TITLE: &str = "Você (mensagem para você)";
+
+/// Título guardado, no idioma da interface, ou o de reserva.
+fn shown_title(title: Option<String>, jid: &str, kind: ChatKind) -> String {
+    match title.filter(|t| !t.trim().is_empty()) {
+        Some(t) if t == SELF_TITLE => pick(SELF_TITLE, "You (message yourself)").into(),
+        Some(t) => t,
+        None => fallback_title(jid, kind),
     }
 }
 
 pub(crate) fn preview(kind: MessageKind, body: Option<String>) -> Option<String> {
     let body = body.filter(|b| !b.trim().is_empty());
-    match (kind, body) {
+    let (pt, en) = match (kind, body) {
         // Linha de sistema: o texto é montado depois, com os nomes (ver `system_previews`).
-        (MessageKind::System, b) => b,
-        (_, Some(b)) => Some(b.chars().take(140).collect()),
-        (MessageKind::Image, None) => Some("Foto".into()),
-        (MessageKind::Video, None) => Some("Vídeo".into()),
-        (MessageKind::Audio, None) => Some("Áudio".into()),
-        (MessageKind::VoiceNote, None) => Some("Mensagem de voz".into()),
-        (MessageKind::Document, None) => Some("Documento".into()),
-        (MessageKind::Sticker, None) => Some("Figurinha".into()),
-        (MessageKind::Location, None) => Some("Localização".into()),
-        (MessageKind::Contact, None) => Some("Contato".into()),
-        (MessageKind::Poll, None) => Some("Enquete".into()),
-        (MessageKind::Event, None) => Some("Evento".into()),
-        _ => None,
-    }
+        (MessageKind::System, b) => return b,
+        (_, Some(b)) => return Some(b.chars().take(140).collect()),
+        (MessageKind::Image, None) => ("Foto", "Photo"),
+        (MessageKind::Video, None) => ("Vídeo", "Video"),
+        (MessageKind::Audio, None) => ("Áudio", "Audio"),
+        (MessageKind::VoiceNote, None) => ("Mensagem de voz", "Voice message"),
+        (MessageKind::Document, None) => ("Documento", "Document"),
+        (MessageKind::Sticker, None) => ("Figurinha", "Sticker"),
+        (MessageKind::Location, None) => ("Localização", "Location"),
+        (MessageKind::Contact, None) => ("Contato", "Contact"),
+        (MessageKind::Poll, None) => ("Enquete", "Poll"),
+        (MessageKind::Event, None) => ("Evento", "Event"),
+        _ => return None,
+    };
+    Some(pick(pt, en).into())
+}
+
+/// "Mensagem apagada" no idioma da interface.
+fn revoked_text() -> String {
+    pick(REVOKED, "This message was deleted").into()
 }
 
 /// Estado exibido de uma mensagem enviada: sem registro, ela veio de outro aparelho desta conta e já foi
@@ -1237,7 +1258,7 @@ fn summary(r: ChatRow) -> (ChatSummary, i64) {
             from_me,
             kind: k,
             preview: if r.last_revoked == 1 {
-                Some(REVOKED.into())
+                Some(revoked_text())
             } else {
                 preview(k, r.last_edit_body.or(r.last_body))
             },
@@ -1247,10 +1268,7 @@ fn summary(r: ChatRow) -> (ChatSummary, i64) {
         }
     });
     let s = ChatSummary {
-        title: r
-            .title
-            .filter(|t| !t.trim().is_empty())
-            .unwrap_or_else(|| fallback_title(&r.jid, kind)),
+        title: shown_title(r.title, &r.jid, kind),
         kind,
         last_activity_ms: r.last_ts.unwrap_or(0).max(r.seen_at) as f64,
         last_message,
@@ -1723,15 +1741,25 @@ pub fn messages(
             MessageView {
                 placeholder: if revoked {
                     Some(match r.revoked_by.as_deref() {
-                        Some("me") => "Você apagou esta mensagem como admin".into(),
-                        Some(admin) => format!("Apagada pelo admin {admin}"),
-                        None if from_me => "Você apagou esta mensagem".into(),
-                        None => REVOKED.into(),
+                        Some("me") => pick(
+                            "Você apagou esta mensagem como admin",
+                            "You deleted this message as admin",
+                        )
+                        .into(),
+                        Some(admin) => {
+                            format!("{} {admin}", pick("Apagada pelo admin", "Deleted by admin"))
+                        }
+                        None if from_me => {
+                            pick("Você apagou esta mensagem", "You deleted this message").into()
+                        }
+                        None => revoked_text(),
                     })
                 } else if r.vo == 1 {
                     Some(match kind {
-                        MessageKind::Video => "Vídeo de visualização única".into(),
-                        _ => "Foto de visualização única".into(),
+                        MessageKind::Video => {
+                            pick("Vídeo de visualização única", "View once video").into()
+                        }
+                        _ => pick("Foto de visualização única", "View once photo").into(),
                     })
                 } else if body.is_none() {
                     preview(kind, None)
@@ -2368,10 +2396,7 @@ pub fn search_messages(
         .into_iter()
         .filter(|r| !locked.contains(&r.chat))
         .map(|r| SearchHit {
-            chat_title: r
-                .title
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or_else(|| fallback_title(&r.chat, ChatKind::parse(&r.kind))),
+            chat_title: shown_title(r.title, &r.chat, ChatKind::parse(&r.kind)),
             chat: r.chat,
             id: r.id,
             from_me: r.from_me == 1,

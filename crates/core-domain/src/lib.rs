@@ -8,6 +8,7 @@ pub mod card;
 pub mod channel;
 pub mod chat;
 pub mod group;
+pub mod lang;
 pub mod privacy;
 pub mod status;
 

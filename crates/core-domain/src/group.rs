@@ -301,6 +301,16 @@ pub fn timer_label(secs: u32) -> String {
     }
 }
 
+/// O mesmo prazo em inglês: "after 24 hours".
+fn timer_label_en(secs: u32) -> String {
+    match secs {
+        0 => "never".into(),
+        s if s % 86_400 == 0 && s >= 2 * 86_400 => format!("after {} days", s / 86_400),
+        s if s % 3_600 == 0 => format!("after {} hours", s / 3_600),
+        s => format!("after {s} seconds"),
+    }
+}
+
 /// Código de convite a partir do link ("https://chat.whatsapp.com/CÓDIGO") ou do próprio código. `None` se não
 /// parecer um convite de grupo.
 pub fn invite_code(link: &str) -> Option<String> {
@@ -464,8 +474,17 @@ impl SystemEvent {
         self.actor.iter_mut().chain(self.targets.iter_mut())
     }
 
-    /// Texto em português. `name` devolve o nome de cada identificador (nunca é chamado com [`Self::ME`]).
+    /// Texto no idioma da interface. `name` devolve o nome de cada identificador (nunca é chamado com
+    /// [`Self::ME`]).
     pub fn render(&self, name: impl Fn(&str) -> String) -> String {
+        self.render_in(crate::lang::english(), name)
+    }
+
+    /// Texto em inglês (`en`) ou em português.
+    pub fn render_in(&self, en: bool, name: impl Fn(&str) -> String) -> String {
+        if en {
+            return self.render_en(name);
+        }
         let who = |j: &str, start: bool| -> String {
             if j == Self::ME {
                 if start {
@@ -567,6 +586,82 @@ impl SystemEvent {
                     "ativou as mensagens temporárias:",
                     &format!(" as novas mensagens somem {}", timer_label(s)),
                 ),
+            },
+        }
+    }
+
+    fn render_en(&self, name: impl Fn(&str) -> String) -> String {
+        let who = |j: &str, start: bool| -> String {
+            if j == Self::ME {
+                if start { "You" } else { "you" }.into()
+            } else {
+                name(j)
+            }
+        };
+        let names: Vec<String> = self.targets.iter().map(|t| who(t, false)).collect();
+        let targets = match names.as_slice() {
+            [] => "someone".to_owned(),
+            [one] => one.clone(),
+            [init @ .., last] => format!("{} and {last}", init.join(", ")),
+        };
+        let actor = self.actor.as_deref().map(|a| who(a, true));
+        let by = |rest: &str| match &actor {
+            Some(a) => format!("{a} {rest}"),
+            None => {
+                let mut s = rest.to_owned();
+                if let Some(c) = s.get_mut(0..1) {
+                    c.make_ascii_uppercase();
+                }
+                s
+            }
+        };
+        let first_target = self.targets.first().map(|t| who(t, true));
+        let single_self = self.targets.len() == 1
+            && self.actor.as_deref() == self.targets.first().map(String::as_str);
+        let only_me = self.targets.len() == 1 && self.targets[0] == Self::ME;
+        let many = self.targets.len() > 1;
+        let value = self.value.as_deref().unwrap_or("");
+        let someone = || "Someone".to_owned();
+        match self.op {
+            SystemOp::Create => by(&format!("created the group “{value}”")),
+            SystemOp::Add if single_self || self.actor.is_none() => {
+                format!("{} joined", first_target.unwrap_or_else(someone))
+            }
+            SystemOp::Add => by(&format!("added {targets}")),
+            SystemOp::Leave => format!("{} left", actor.or(first_target).unwrap_or_else(someone)),
+            SystemOp::Remove if single_self => format!("{} left", actor.unwrap_or_default()),
+            SystemOp::Remove => by(&format!("removed {targets}")),
+            SystemOp::Join => format!(
+                "{} joined using the group invite link",
+                actor.or(first_target).unwrap_or_else(someone)
+            ),
+            SystemOp::Promote if only_me => "You're now an admin".into(),
+            SystemOp::Promote if many => format!("{targets} are now admins"),
+            SystemOp::Promote => format!("{targets} is now an admin"),
+            SystemOp::Demote if only_me => "You're no longer an admin".into(),
+            SystemOp::Demote if many => format!("{targets} are no longer admins"),
+            SystemOp::Demote => format!("{targets} is no longer an admin"),
+            SystemOp::Subject => by(&format!("changed the group name to “{value}”")),
+            SystemOp::Description => by("changed the group description"),
+            SystemOp::DescriptionRemoved => by("deleted the group description"),
+            SystemOp::Icon => by("changed the group icon"),
+            SystemOp::Locked => by("changed the settings so only admins can edit the group info"),
+            SystemOp::Unlocked => {
+                by("changed the settings so all participants can edit the group info")
+            }
+            SystemOp::Announce => by("changed the settings so only admins can send messages"),
+            SystemOp::NotAnnounce => {
+                by("changed the settings so all participants can send messages")
+            }
+            SystemOp::ApprovalOn => by("turned on admin approval for new participants"),
+            SystemOp::ApprovalOff => by("turned off admin approval for new participants"),
+            SystemOp::InviteReset => by("reset the group invite link"),
+            SystemOp::Timer => match value.parse::<u32>().unwrap_or(0) {
+                0 => by("turned off disappearing messages"),
+                s => by(&format!(
+                    "turned on disappearing messages: new messages will disappear {}",
+                    timer_label_en(s)
+                )),
             },
         }
     }
@@ -854,7 +949,7 @@ mod tests {
         for (e, want) in cases {
             let back = SystemEvent::decode(&e.encode()).expect("decodifica");
             assert_eq!(back, e);
-            assert_eq!(back.render(name), want);
+            assert_eq!(back.render_in(false, name), want);
         }
         assert!(SystemEvent::decode("texto comum").is_none());
         assert!(SystemEvent::decode("ponte-sys:1\u{1f}desconhecido\u{1f}\u{1f}\u{1f}").is_none());
@@ -867,5 +962,64 @@ mod tests {
                 .as_deref(),
             Some("a b")
         );
+    }
+
+    #[test]
+    fn system_event_text_in_english() {
+        let name = |j: &str| match j {
+            "a" => "Ana".to_owned(),
+            "b" => "Bia".to_owned(),
+            other => format!("+{other}"),
+        };
+        let ev = |op, actor: Option<&str>, targets: &[&str], value: Option<&str>| SystemEvent {
+            op,
+            actor: actor.map(str::to_owned),
+            targets: targets.iter().map(|t| (*t).to_owned()).collect(),
+            value: value.map(str::to_owned),
+        };
+        let cases = [
+            (ev(SystemOp::Add, Some("a"), &["b"], None), "Ana added Bia"),
+            (
+                ev(SystemOp::Add, Some("me"), &["a", "b", "c"], None),
+                "You added Ana, Bia and +c",
+            ),
+            (ev(SystemOp::Add, Some("b"), &["b"], None), "Bia joined"),
+            (ev(SystemOp::Leave, Some("me"), &[], None), "You left"),
+            (
+                ev(SystemOp::Remove, Some("a"), &["me"], None),
+                "Ana removed you",
+            ),
+            (
+                ev(SystemOp::Promote, None, &["me"], None),
+                "You're now an admin",
+            ),
+            (
+                ev(SystemOp::Promote, None, &["a", "b"], None),
+                "Ana and Bia are now admins",
+            ),
+            (
+                ev(SystemOp::Demote, None, &["b"], None),
+                "Bia is no longer an admin",
+            ),
+            (
+                ev(SystemOp::Subject, Some("a"), &[], Some("Família")),
+                "Ana changed the group name to “Família”",
+            ),
+            (
+                ev(SystemOp::Announce, None, &[], None),
+                "Changed the settings so only admins can send messages",
+            ),
+            (
+                ev(SystemOp::Timer, Some("a"), &[], Some("604800")),
+                "Ana turned on disappearing messages: new messages will disappear after 7 days",
+            ),
+            (
+                ev(SystemOp::Timer, Some("me"), &[], Some("0")),
+                "You turned off disappearing messages",
+            ),
+        ];
+        for (e, want) in cases {
+            assert_eq!(e.render_in(true, name), want);
+        }
     }
 }

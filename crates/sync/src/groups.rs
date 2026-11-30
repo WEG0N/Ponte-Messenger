@@ -290,7 +290,7 @@ fn phone_of(jid: &str) -> Option<String> {
 fn display_name(jid: &str, name: Option<String>) -> String {
     name.filter(|n| !n.trim().is_empty())
         .or_else(|| phone_of(jid))
-        .unwrap_or_else(|| "Participante".into())
+        .unwrap_or_else(|| ponte_core_domain::lang::pick("Participante", "Participant").into())
 }
 
 /// Dados do grupo guardados, para a tela "Dados do grupo". `None` se nunca foram buscados.
@@ -303,7 +303,7 @@ pub fn group_view(c: &mut SqliteConnection, jid: &str) -> R<Option<GroupView>> {
         .map(|m| MemberView {
             phone: phone_of(&m.jid),
             name: if m.me == 1 {
-                "Você".into()
+                ponte_core_domain::lang::pick("Você", "You").into()
             } else {
                 display_name(&m.jid, m.name)
             },
@@ -344,7 +344,7 @@ pub fn group_view(c: &mut SqliteConnection, jid: &str) -> R<Option<GroupView>> {
     }))
 }
 
-/// Texto em português de uma linha de sistema guardada (C21, F10), com os nomes atuais.
+/// Texto (no idioma da interface) de uma linha de sistema guardada (C21, F10), com os nomes atuais.
 pub(crate) fn render_system(c: &mut SqliteConnection, body: &str) -> Option<String> {
     let ev = ponte_core_domain::group::SystemEvent::decode(body)?;
     let mut names = std::collections::HashMap::new();
@@ -408,7 +408,7 @@ pub(crate) fn mentions_for(
         out.entry(r.id).or_default().push(MentionView {
             token: r.token,
             name: if me {
-                "Você".into()
+                ponte_core_domain::lang::pick("Você", "You").into()
             } else {
                 display_name(&r.jid, r.name)
             },
@@ -526,7 +526,14 @@ pub fn admin_groups(c: &mut SqliteConnection) -> R<Vec<(String, String)>> {
     .load(c)?;
     Ok(rows
         .into_iter()
-        .map(|r| (r.subject.unwrap_or_else(|| "Grupo sem nome".into()), r.jid))
+        .map(|r| {
+            (
+                r.subject.unwrap_or_else(|| {
+                    ponte_core_domain::lang::pick("Grupo sem nome", "Unnamed group").into()
+                }),
+                r.jid,
+            )
+        })
         .map(|(n, j)| (j, n))
         .collect())
 }

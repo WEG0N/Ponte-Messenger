@@ -160,7 +160,7 @@ pub fn event_view(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<Ev
     for r in rs {
         let name = if r.responder == "me" {
             v.mine = Some(r.response.clone()).filter(|x| !x.is_empty());
-            "Você".to_owned()
+            ponte_core_domain::lang::pick("Você", "You").to_owned()
         } else {
             crate::person_name(c, &r.responder)
         };

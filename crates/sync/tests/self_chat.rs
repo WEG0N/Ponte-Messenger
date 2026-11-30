@@ -43,4 +43,34 @@ fn own_chat_is_labelled() {
     assert_eq!(title(&mut c), "João");
     set_account_setting(&mut c, "own_jid", ME).unwrap();
     assert_eq!(title(&mut c), "Você (mensagem para você)");
+
+    // Com a interface em inglês, o título e os marcadores montados aqui saem em inglês (L07). Este arquivo de
+    // teste tem um teste só: trocar o idioma, que vale para o processo inteiro, não atrapalha os outros.
+    apply(
+        &mut c,
+        &[SyncFact::Message(MessageRecord {
+            chat: ME.into(),
+            id: "N2".into(),
+            sender: None,
+            from_me: true,
+            ts_ms: 6,
+            kind: MessageKind::Image,
+            text: None,
+            quoted: None,
+        })],
+    )
+    .unwrap();
+    let preview = |c: &mut SqliteConnection| {
+        list_chats(c, ChatFilter::All, None).unwrap().chats[0]
+            .last_message
+            .as_ref()
+            .unwrap()
+            .preview
+            .clone()
+    };
+    assert_eq!(preview(&mut c).as_deref(), Some("Foto"));
+    ponte_core_domain::lang::set_english(true);
+    assert_eq!(title(&mut c), "You (message yourself)");
+    assert_eq!(preview(&mut c).as_deref(), Some("Photo"));
+    ponte_core_domain::lang::set_english(false);
 }
