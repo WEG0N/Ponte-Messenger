@@ -18,14 +18,14 @@ const call: ActiveCall = {
   peer_video: true,
   peer_wants_video: false,
   group: "1-2@g.us",
-  participants: [{ jid: "5511900000002@s.whatsapp.net", name: "Bia", state: "ringing", hand: true, sharing: false, reaction: "👍", reaction_at: Date.now() }],
+  participants: [{ jid: "5511900000002@s.whatsapp.net", name: "Bia", state: "ringing", hand: true, speaking: true, sharing: false, reaction: "👍", reaction_at: Date.now() }],
   feeds: [{ id: 0, jid: "5511900000002@s.whatsapp.net" }],
   screen_on: false,
   hand_raised: false,
   link: "https://call.whatsapp.com/audio/x",
   admin: true,
   approval: true,
-  waiting: [{ jid: "5511900000003@s.whatsapp.net", name: "Caio", state: "waiting", hand: false, sharing: false, reaction: null, reaction_at: null }],
+  waiting: [{ jid: "5511900000003@s.whatsapp.net", name: "Caio", state: "waiting", hand: false, speaking: false, sharing: false, reaction: null, reaction_at: null }],
   awaiting_admission: false,
 };
 

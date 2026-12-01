@@ -1,4 +1,5 @@
 //! Canais (Fase 8b, H01–H06): seguidos, publicações, seguir pelo link, deixar de seguir, silenciar e reagir.
+//! Fase 14b (H05): criar, editar nome, descrição e foto, apagar e publicar texto ou enquete.
 
 use ponte_core_domain::channel::{ChannelInfo, channel_code};
 use ponte_core_domain::chat::SyncFact;
@@ -10,7 +11,245 @@ use tauri_specta::Event as _;
 
 use crate::Core;
 use crate::ipc::{ChatsChangedEvent, engine, with_db};
-use crate::limits::{CHANNEL_FOLLOW_DAY, GROUP_FETCH_MINUTE, too_fast};
+use crate::limits::{
+    CHANNEL_CREATE_DAY, CHANNEL_FOLLOW_DAY, CHANNEL_POST_HOUR, CHANNEL_SEARCH_MINUTE,
+    GROUP_FETCH_MINUTE, too_fast,
+};
+
+/// Maior nome de canal aceito (o app oficial corta em 100 caracteres).
+const NAME_MAX: usize = 100;
+/// Maior descrição de canal.
+const DESCRIPTION_MAX: usize = 2048;
+/// Maior publicação de texto.
+const POST_MAX: usize = 65_536;
+
+/// Nome do canal limpo, ou o motivo da recusa.
+fn channel_name(name: &str) -> Result<String, String> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Err("o canal precisa de um nome".into());
+    }
+    if n.chars().count() > NAME_MAX {
+        return Err("nome longo demais (máximo de 100 caracteres)".into());
+    }
+    Ok(n.to_owned())
+}
+
+/// Descrição limpa (vazia vale: tira a descrição), ou o motivo da recusa.
+fn channel_description(d: &str) -> Result<String, String> {
+    let d = d.trim();
+    if d.chars().count() > DESCRIPTION_MAX {
+        return Err("descrição longa demais (máximo de 2048 caracteres)".into());
+    }
+    Ok(d.to_owned())
+}
+
+/// Grava o canal devolvido pelo servidor e avisa a interface.
+async fn store_channel(
+    app: &AppHandle,
+    core: &State<'_, Core>,
+    i: ChannelInfo,
+) -> Result<(), String> {
+    with_db(core, move |c| ponte_sync::apply(c, &[SyncFact::Channel(i)])).await?;
+    let _ = ChatsChangedEvent.emit(app);
+    Ok(())
+}
+
+/// Pesquisar canais no diretório (H03); com a busca vazia, os recomendados. Os que já sigo vêm marcados.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn search_channels(
+    core: State<'_, Core>,
+    query: String,
+) -> Result<Vec<ChannelPreview>, String> {
+    let query = query.trim().chars().take(100).collect::<String>();
+    CHANNEL_SEARCH_MINUTE
+        .take(now_ms())
+        .map_err(|w| too_fast("Buscas de canais", w))?;
+    let found = engine(&core)
+        .await?
+        .search_channels(&query)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mine: std::collections::HashSet<String> = with_db(&core, ponte_sync::list_channels)
+        .await?
+        .into_iter()
+        .map(|c| c.jid)
+        .collect();
+    Ok(found
+        .iter()
+        .map(|i| {
+            let mut p = preview_of(i);
+            p.following |= mine.contains(&i.jid);
+            p
+        })
+        .collect())
+}
+
+/// Criar canal (H05). Devolve o JID do canal novo, que já aparece na lista.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn create_channel(
+    app: AppHandle,
+    core: State<'_, Core>,
+    name: String,
+    description: String,
+) -> Result<String, String> {
+    let name = channel_name(&name)?;
+    let description = channel_description(&description)?;
+    CHANNEL_CREATE_DAY
+        .take(now_ms())
+        .map_err(|w| too_fast("Canais criados", w))?;
+    let i = engine(&core)
+        .await?
+        .create_channel(&name, Some(description.as_str()).filter(|d| !d.is_empty()))
+        .await
+        .map_err(|e| e.to_string())?;
+    let jid = i.jid.clone();
+    store_channel(&app, &core, i).await?;
+    Ok(jid)
+}
+
+/// Mudar nome e descrição do canal (H05, dono ou administrador). Descrição vazia tira a descrição.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn edit_channel(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    name: String,
+    description: String,
+) -> Result<(), String> {
+    is_channel(&jid)?;
+    let name = channel_name(&name)?;
+    let description = channel_description(&description)?;
+    let i = engine(&core)
+        .await?
+        .edit_channel(&jid, Some(&name), Some(&description))
+        .await
+        .map_err(|e| e.to_string())?;
+    store_channel(&app, &core, i).await
+}
+
+/// Trocar (JPEG quadrado, recortado na interface) ou tirar a foto do canal (H05). A foto guardada é esquecida.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_channel_photo(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    jpeg: Option<Vec<u8>>,
+) -> Result<(), String> {
+    is_channel(&jid)?;
+    if let Some(j) = &jpeg {
+        ponte_wa_adapter::check_profile_photo(j).map_err(|e| e.to_string())?;
+    }
+    let i = engine(&core)
+        .await?
+        .set_channel_photo(&jid, jpeg)
+        .await
+        .map_err(|e| e.to_string())?;
+    let j = jid.clone();
+    let _ = with_db(&core, move |c| ponte_sync::set_avatar(c, &j, None, 0)).await;
+    store_channel(&app, &core, i).await
+}
+
+/// Apagar o canal (H05, só o dono): some para todos os seguidores e sai da lista.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn delete_channel(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+) -> Result<(), String> {
+    is_channel(&jid)?;
+    engine(&core)
+        .await?
+        .delete_channel(&jid)
+        .await
+        .map_err(|e| e.to_string())?;
+    with_db(&core, move |c| {
+        ponte_sync::apply(
+            c,
+            &[SyncFact::ChannelLeft {
+                chat: jid,
+                at_ms: now_ms(),
+            }],
+        )
+    })
+    .await?;
+    let _ = ChatsChangedEvent.emit(&app);
+    Ok(())
+}
+
+/// Publicar um texto no canal (H05, dono ou administrador). A publicação aparece ao recarregar as publicações.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn post_channel(
+    core: State<'_, Core>,
+    jid: String,
+    text: String,
+) -> Result<(), String> {
+    is_channel(&jid)?;
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return Err("publicação vazia".into());
+    }
+    if text.chars().count() > POST_MAX {
+        return Err("publicação longa demais".into());
+    }
+    CHANNEL_POST_HOUR
+        .take(now_ms())
+        .map_err(|w| too_fast("Publicações em canais", w))?;
+    engine(&core)
+        .await?
+        .post_channel_text(&jid, &text)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Publicar uma enquete no canal (H05).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn post_channel_poll(
+    core: State<'_, Core>,
+    jid: String,
+    question: String,
+    options: Vec<String>,
+    multiple: bool,
+) -> Result<(), String> {
+    is_channel(&jid)?;
+    let options =
+        ponte_wa_adapter::validate_poll(&question, &options).map_err(|e| e.to_string())?;
+    CHANNEL_POST_HOUR
+        .take(now_ms())
+        .map_err(|w| too_fast("Publicações em canais", w))?;
+    let selectable = if multiple {
+        u32::try_from(options.len()).unwrap_or(1)
+    } else {
+        1
+    };
+    engine(&core)
+        .await?
+        .post_channel_poll(&jid, question.trim(), &options, selectable)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_names_and_descriptions_are_checked() {
+        assert_eq!(channel_name("  Novidades  ").unwrap(), "Novidades");
+        assert!(channel_name("   ").is_err());
+        assert!(channel_name(&"a".repeat(101)).is_err());
+        assert!(channel_name(&"á".repeat(100)).is_ok());
+        assert_eq!(channel_description("  ").unwrap(), "");
+        assert!(channel_description(&"x".repeat(2049)).is_err());
+    }
+}
 
 fn is_channel(jid: &str) -> Result<(), String> {
     if jid.ends_with("@newsletter") && ponte_core_domain::Jid::parse(jid).is_ok() {

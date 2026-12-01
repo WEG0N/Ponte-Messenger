@@ -482,6 +482,22 @@ async fn media_url(core: State<'_, Core>, jid: String, id: String) -> Result<Str
     Ok(crate::media::url_for(&file))
 }
 
+/// Código de segurança da conversa individual (E07): 60 dígitos, ou `null` se ainda não há sessão cifrada.
+#[tauri::command]
+#[specta::specta]
+async fn security_code(core: State<'_, Core>, jid: String) -> Result<Option<String>, String> {
+    if !(jid.ends_with("@s.whatsapp.net") || jid.ends_with("@lid"))
+        || ponte_core_domain::Jid::parse(&jid).is_err()
+    {
+        return Err(EngineError::InvalidChat.to_string());
+    }
+    engine(&core)
+        .await?
+        .security_code(&jid)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Salva uma cópia (decifrada) em Downloads e mostra no Explorador (D05). Devolve o caminho.
 #[tauri::command]
 #[specta::specta]
@@ -1800,6 +1816,15 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::channels::unfollow_channel,
             crate::channels::mute_channel,
             crate::channels::react_channel,
+            crate::channels::create_channel,
+            crate::channels::search_channels,
+            crate::dragout::drag_media_out,
+            security_code,
+            crate::channels::edit_channel,
+            crate::channels::set_channel_photo,
+            crate::channels::delete_channel,
+            crate::channels::post_channel,
+            crate::channels::post_channel_poll,
             crate::transcribe::enable_transcription,
             crate::transcribe::disable_transcription,
             crate::transcribe::transcribe_message,

@@ -10,6 +10,7 @@ mod channels;
 mod communities;
 mod contact;
 mod devices;
+mod dragout;
 mod external;
 #[cfg(test)]
 mod fuzz_tests;
@@ -319,6 +320,16 @@ async fn start_engine_inner(
                         calls::Flag::Reaction(emoji),
                     )
                     .await;
+                }
+                DomainEvent::CallSpeaker {
+                    call_id,
+                    participant,
+                } => {
+                    calls::on_speaker(
+                        &handle,
+                        &call_id,
+                        participant.map(|j| j.expose().to_owned()),
+                    );
                 }
                 DomainEvent::CallHand {
                     call_id,
@@ -768,8 +779,11 @@ pub fn run() {
                 let core = app.state::<Core>();
                 // Fotos dos avisos da abertura anterior: apagadas sem atrasar a janela.
                 let old = toast_image_dir(&core.dir);
+                // Cópias decifradas que foram arrastadas para fora (M05) na abertura anterior.
+                let dragged = dragout::drag_dir(&core.dir);
                 tauri::async_runtime::spawn_blocking(move || {
                     let _ = std::fs::remove_dir_all(old);
+                    let _ = std::fs::remove_dir_all(dragged);
                 });
                 let icon = core.dir.join("notify-icon.png");
                 let _ = std::fs::write(&icon, include_bytes!("../icons/128x128.png"));

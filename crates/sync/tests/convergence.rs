@@ -200,6 +200,7 @@ fn fact() -> impl Strategy<Value = SyncFact> {
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::ViewOnce { chat, id: format!("M{id}") }),
         // GIF (D04): a marca pode chegar antes ou depois do vídeo.
         1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::Gif { chat, id: format!("M{id}") }),
+        1 => (chat(), 0u8..6).prop_map(|(chat, id)| SyncFact::RoundVideo { chat, id: format!("M{id}") }),
         // Listas (B08): a lista e quem está nela; o mais recente vence.
         1 => (prop::sample::select(vec!["1", "2"]), prop::sample::select(vec!["Família", "Trabalho"]), any::<bool>(), any::<bool>(), at())
             .prop_map(|(id, n, deleted, custom, at_ms)| SyncFact::ListEdit { id: id.into(), name: n.into(), deleted, custom, business: !custom, color: (!custom).then_some(2), order: 0, at_ms }),

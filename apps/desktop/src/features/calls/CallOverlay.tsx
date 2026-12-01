@@ -91,8 +91,9 @@ export function CallOverlay() {
               {feeds.map((f) => {
                 const name = feedName(call, f.jid);
                 const sharing = f.jid != null && call.participants.some((p) => p.jid === f.jid && p.sharing);
+                const speaking = f.jid != null && call.participants.some((p) => p.jid === f.jid && p.speaking);
                 return (
-                  <div key={f.id} className="relative aspect-[4/3]">
+                  <div key={f.id} className={`relative aspect-[4/3] ${speaking ? "ring-2 ring-inset ring-accent" : ""}`}>
                     <VideoFeed which={`f/${f.id}`} label={t("Vídeo de {0}", { 0: name })} className={`absolute inset-0 ${sharing ? "[&_img]:object-contain" : ""}`} />
                     {group && (
                       <span className="absolute bottom-1 left-1 max-w-[90%] truncate rounded bg-black/55 px-1.5 py-0.5 text-[11px]">
@@ -191,9 +192,10 @@ export function CallOverlay() {
             {call.participants.map((p) => {
               const r = visibleReaction(p, now);
               return (
-                <li key={p.jid} className="flex items-center gap-2 rounded-lg bg-white/5 px-2 py-1">
+                <li key={p.jid} className={`flex items-center gap-2 rounded-lg bg-white/5 px-2 py-1 ${p.speaking ? "ring-2 ring-accent" : ""}`}>
                   <Avatar id={p.jid} name={p.name} size={24} />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  {p.speaking && <Icon name="mic" size={14} className="text-accent" aria-label={t("{0} está falando", { 0: p.name })} role="img" />}
                   {r && (
                     <span className="text-lg leading-none" aria-label={t("{0} reagiu com {1}", { 0: p.name, 1: r })}>
                       {r}

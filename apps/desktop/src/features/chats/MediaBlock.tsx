@@ -1,6 +1,7 @@
 // Mídia no balão (Fase 6): miniatura borrada até carregar; imagens e figurinhas visíveis baixam sozinhas (até 8 MB),
 // o resto quando o usuário pede. O arquivo vem cifrado do disco pelo protocolo media:// do núcleo.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useDragOut } from "../../lib/dragOut";
 import { commands, type MessageView } from "../../lib/ipc/bindings";
 import { formatClock, formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
@@ -86,6 +87,10 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
   // GIF (D04): baixa sozinho como as imagens e toca em loop, sem som.
   const gif = m.gif && media.kind === "video";
   const size = media.size ?? 0;
+  // Arrastar para o Explorador (M05): só a mídia já baixada.
+  const drag = useDragOut(media.downloaded || !!url || prefetched, () => {
+    void commands.dragMediaOut(chat, m.id).catch((e: unknown) => onError(errorText(e)));
+  });
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -155,7 +160,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
     const sticker = media.kind === "sticker";
     const w = sticker ? 160 : Math.min(320, Math.round(260 * Math.min(Math.max(ratio, 0.6), 1.6)));
     return (
-      <div ref={ref} className={tile ? "relative h-full w-full bg-black/10" : `relative mb-1 overflow-hidden ${sticker ? "" : "rounded-xl bg-black/10"}`} style={tile ? undefined : { width: w, aspectRatio: sticker ? "1" : String(ratio) }}>
+      <div ref={ref} {...drag} className={tile ? "relative h-full w-full bg-black/10" : `relative mb-1 overflow-hidden ${sticker ? "" : "rounded-xl bg-black/10"}`} style={tile ? undefined : { width: w, aspectRatio: sticker ? "1" : String(ratio) }}>
         {media.thumbnail && !url && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
         {url && (
           <button type="button" className="absolute inset-0" aria-label={t("Abrir imagem")} onClick={() => !sticker && setViewer(true)}>
@@ -179,7 +184,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
 
   if (gif) {
     return (
-      <div ref={ref} className="relative mb-1 overflow-hidden rounded-xl bg-black/10" style={{ width: 260, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
+      <div ref={ref} {...drag} className="relative mb-1 overflow-hidden rounded-xl bg-black/10" style={{ width: 260, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
         {url ? (
           <video src={url} autoPlay loop muted playsInline aria-label={t("GIF")} className="h-full w-full object-cover" />
         ) : (
@@ -195,9 +200,41 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
     );
   }
 
+  // Vídeo-mensagem circular (D09): um clique baixa e toca com som; outro pausa.
+  if (media.kind === "video" && m.round && !tile) {
+    return (
+      <div ref={ref} {...drag} className="relative mb-1 h-[220px] w-[220px] overflow-hidden rounded-full bg-black">
+        {url ? (
+          <video
+            src={url}
+            autoPlay
+            playsInline
+            aria-label={t("Vídeo-mensagem")}
+            className="h-full w-full cursor-pointer object-cover"
+            onClick={(e) => {
+              const v = e.currentTarget;
+              if (v.paused) void v.play();
+              else v.pause();
+            }}
+          />
+        ) : (
+          <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()} aria-label={t("Reproduzir vídeo-mensagem")}>
+            {media.thumbnail && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white">
+              {busy ? <span className="h-7 w-7 animate-spin rounded-full border-2 border-white border-t-transparent" /> : "▶"}
+            </span>
+            {media.duration_secs ? (
+              <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded bg-black/60 px-1.5 text-xs text-white">{formatClock(media.duration_secs)}</span>
+            ) : null}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   if (media.kind === "video") {
     return (
-      <div ref={ref} className={tile ? "relative h-full w-full bg-black" : "relative mb-1 overflow-hidden rounded-xl bg-black"} style={tile ? undefined : { width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
+      <div ref={ref} {...drag} className={tile ? "relative h-full w-full bg-black" : "relative mb-1 overflow-hidden rounded-xl bg-black"} style={tile ? undefined : { width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
         {url ? (
           <video src={url} controls autoPlay className="h-full w-full" />
         ) : (
@@ -217,7 +254,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
 
   if (media.kind === "voice_note" || media.kind === "audio") {
     return (
-      <div ref={ref} className="mb-1 flex w-[260px] flex-col gap-1">
+      <div ref={ref} {...drag} className="mb-1 flex w-[260px] flex-col gap-1">
       <div className="flex items-center gap-2">
         {url ? (
           <>
@@ -278,7 +315,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
   // Documento
   const ext = (media.file_name?.split(".").pop() ?? media.mimetype?.split("/").pop() ?? "").slice(0, 5).toUpperCase();
   return (
-    <div ref={ref} className={`mb-1 flex w-[280px] items-center gap-3 rounded-xl p-2.5 ${m.from_me ? "bg-black/10" : "bg-surface-2"}`}>
+    <div ref={ref} {...drag} className={`mb-1 flex w-[280px] items-center gap-3 rounded-xl p-2.5 ${m.from_me ? "bg-black/10" : "bg-surface-2"}`}>
       <span className="flex h-11 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-[10px] font-bold text-on-accent">{ext || "ARQ"}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{media.file_name ?? t("Documento")}</span>

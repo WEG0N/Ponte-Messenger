@@ -7,6 +7,7 @@ mod convert;
 mod map;
 pub mod protocol_db;
 pub mod real;
+pub mod security_code;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
@@ -263,6 +264,49 @@ pub trait WaEngine: Send + Sync + 'static {
         jid: &str,
         server_id: u64,
         emoji: &str,
+    ) -> Result<(), EngineError>;
+    /// Código de segurança da conversa com `peer` (E07): 60 dígitos para comparar com o celular. `None` quando
+    /// ainda não há sessão cifrada com a pessoa (nenhuma mensagem trocada) ou falta o número de um dos lados.
+    async fn security_code(&self, _peer: &str) -> Result<Option<String>, EngineError> {
+        Ok(None)
+    }
+    /// Canais do diretório (H03): os que casam com `query`, ou os recomendados quando a busca está vazia.
+    async fn search_channels(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<ponte_core_domain::channel::ChannelInfo>, EngineError> {
+        Ok(vec![])
+    }
+    /// Criar canal (H05): esta conta fica como dona.
+    async fn create_channel(
+        &self,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError>;
+    /// Mudar o nome e/ou a descrição do canal (H05, dono ou administrador).
+    async fn edit_channel(
+        &self,
+        jid: &str,
+        name: Option<&str>,
+        description: Option<&str>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError>;
+    /// Trocar a foto do canal (JPEG quadrado) ou, com `None`, tirar (H05).
+    async fn set_channel_photo(
+        &self,
+        jid: &str,
+        jpeg: Option<Vec<u8>>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError>;
+    /// Apagar o canal (H05, só o dono). Some para todos os seguidores.
+    async fn delete_channel(&self, jid: &str) -> Result<(), EngineError>;
+    /// Publicar um texto no canal (H05, dono ou administrador). Canais não são cifrados de ponta a ponta.
+    async fn post_channel_text(&self, jid: &str, text: &str) -> Result<(), EngineError>;
+    /// Publicar uma enquete no canal (H05).
+    async fn post_channel_poll(
+        &self,
+        jid: &str,
+        question: &str,
+        options: &[String],
+        selectable: u32,
     ) -> Result<(), EngineError>;
     /// Comunidades de que esta conta participa (G01).
     async fn communities(&self) -> Result<Vec<CommunityInfo>, EngineError>;

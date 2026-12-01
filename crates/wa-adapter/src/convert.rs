@@ -416,6 +416,16 @@ pub(crate) fn album_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<Sync
     })
 }
 
+/// A mensagem é uma vídeo-mensagem circular (D09).
+pub(crate) fn round_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
+    (!msg.is_view_once() && msg.get_base_message().ptv_message.is_set()).then(|| {
+        SyncFact::RoundVideo {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+        }
+    })
+}
+
 /// O vídeo da mensagem é um GIF (D04): o app oficial manda GIF como vídeo com `gif_playback`.
 pub(crate) fn gif_fact(msg: &wa::Message, chat: &str, id: &str) -> Option<SyncFact> {
     if msg.is_view_once() {
@@ -630,6 +640,53 @@ pub(crate) fn chosen_options(options: &[String], hashes: &[Vec<u8>]) -> Vec<Stri
         .collect()
 }
 
+/// Mensagem que não deu para decifrar (C20): a biblioteca já pede o reenvio ao remetente; aqui ela vira
+/// "Aguardando esta mensagem" até a de verdade chegar com o mesmo id e tomar o lugar. Status e conversas de
+/// sistema ficam de fora (não há onde mostrar o aviso).
+pub(crate) fn undecryptable_facts(
+    u: &whatsapp_rust::types::events::UndecryptableMessage,
+) -> Vec<SyncFact> {
+    let info = &u.info;
+    pending_record(
+        &strip_device(&info.source.chat.to_string()),
+        &strip_device(&info.source.sender.to_string()),
+        info.source.is_group,
+        info.source.is_from_me,
+        info.id.as_str(),
+        info.timestamp.as_millis(),
+    )
+    .map(SyncFact::Message)
+    .into_iter()
+    .collect()
+}
+
+/// O registro "aguardando" (C20), separado do tipo da biblioteca para dar para testar.
+pub(crate) fn pending_record(
+    chat: &str,
+    sender: &str,
+    group: bool,
+    from_me: bool,
+    id: &str,
+    ts_ms: i64,
+) -> Option<MessageRecord> {
+    if chat == STATUS_CHAT
+        || id.is_empty()
+        || !(chat.ends_with("@s.whatsapp.net") || chat.ends_with("@lid") || chat.ends_with("@g.us"))
+    {
+        return None;
+    }
+    Some(MessageRecord {
+        chat: chat.to_owned(),
+        id: id.to_owned(),
+        sender: (group && !from_me).then(|| sender.to_owned()),
+        from_me,
+        ts_ms,
+        kind: MessageKind::Pending,
+        text: None,
+        quoted: None,
+    })
+}
+
 /// Mensagem ao vivo (via gancho de durabilidade) → fatos: a mensagem e o nome do autor.
 pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> {
     let info = &m.info;
@@ -697,6 +754,9 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         });
     }
     if let Some(f) = card_fact(&m.message, &chat, &info.id) {
+        out.push(f);
+    }
+    if let Some(f) = round_fact(&m.message, &chat, &info.id) {
         out.push(f);
     }
     if let Some(f) = gif_fact(&m.message, &chat, &info.id) {
@@ -835,7 +895,12 @@ fn media_parts(msg: &wa::Message) -> Option<MediaRef> {
             None,
         );
     }
-    if let Some(m) = b.video_message.as_option() {
+    // Vídeo-mensagem circular (D09): é um vídeo comum, só mostrado em círculo.
+    if let Some(m) = b
+        .video_message
+        .as_option()
+        .or_else(|| b.ptv_message.as_option())
+    {
         return mk(
             MessageKind::Video,
             &m.direct_path,
@@ -1059,6 +1124,59 @@ pub(crate) fn channel_of(
         invite: m.invite_code.clone().filter(|c| !c.is_empty()),
         fetched_ms: now_ms,
     }
+}
+
+/// Canais de uma resposta do diretório (H03, busca ou recomendados): `result[]` com `id` e `thread_metadata`.
+/// Itens sem id de canal ou sem nome são descartados.
+pub(crate) fn directory_channels(
+    result: &serde_json::Value,
+    now_ms: i64,
+) -> Vec<ponte_core_domain::channel::ChannelInfo> {
+    use ponte_core_domain::channel::{ChannelInfo, ChannelRole};
+    let Some(items) = result.as_array() else {
+        return vec![];
+    };
+    items
+        .iter()
+        .filter_map(|it| {
+            let jid = it.get("id")?.as_str()?.trim();
+            if !jid.ends_with("@newsletter") || ponte_core_domain::Jid::parse(jid).is_err() {
+                return None;
+            }
+            let t = it.get("thread_metadata")?;
+            let text = |k: &str| {
+                t.get(k)
+                    .and_then(|v| v.get("text"))
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            };
+            let name = text("name")?;
+            let followers = t
+                .get("subscribers_count")
+                .and_then(|v| {
+                    v.as_u64()
+                        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+                })
+                .unwrap_or(0);
+            Some(ChannelInfo {
+                jid: jid.to_owned(),
+                name,
+                description: text("description"),
+                followers,
+                verified: t.get("verification").and_then(|v| v.as_str()) == Some("VERIFIED"),
+                role: ChannelRole::Guest,
+                muted: false,
+                invite: t
+                    .get("invite")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned),
+                fetched_ms: now_ms,
+            })
+        })
+        .collect()
 }
 
 /// Publicação de canal → fatos: a mensagem (texto ou legenda), o número no servidor com as reações e, se apagada,
@@ -1368,6 +1486,14 @@ pub(crate) fn history_facts(h: &wa::HistorySync) -> Vec<SyncFact> {
                     .as_option()
                     .and_then(|w| w.message.as_option())
                     .and_then(|msg| gif_fact(msg, &m.chat, &m.id))
+                {
+                    out.push(f);
+                }
+                if let Some(f) = hm
+                    .message
+                    .as_option()
+                    .and_then(|w| w.message.as_option())
+                    .and_then(|msg| round_fact(msg, &m.chat, &m.id))
                 {
                     out.push(f);
                 }
@@ -1792,6 +1918,45 @@ pub(crate) fn app_state_facts(ev: &Event) -> Vec<SyncFact> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn undecryptable_becomes_pending_placeholder() {
+        let d = pending_record(
+            "5511900000001@s.whatsapp.net",
+            "5511900000001@s.whatsapp.net",
+            false,
+            false,
+            "X1",
+            7,
+        )
+        .unwrap();
+        assert_eq!(
+            (d.kind, d.sender, d.text),
+            (MessageKind::Pending, None, None)
+        );
+        let g = pending_record(
+            "120363000000000001@g.us",
+            "5511900000002@s.whatsapp.net",
+            true,
+            false,
+            "X2",
+            7,
+        )
+        .unwrap();
+        assert_eq!(g.sender.as_deref(), Some("5511900000002@s.whatsapp.net"));
+        assert!(
+            pending_record(
+                STATUS_CHAT,
+                "5511900000002@s.whatsapp.net",
+                false,
+                false,
+                "X3",
+                7
+            )
+            .is_none()
+        );
+        assert!(pending_record("0@s.whatsapp.net", "x", false, false, "", 7).is_none());
+    }
+
     fn text_msg(t: &str) -> wa::Message {
         let mut m = wa::Message::default();
         m.conversation = Some(t.into());
@@ -1862,6 +2027,50 @@ mod tests {
             Some(SyncFact::AlbumItem { album, .. }) if album == "PAI"
         ));
         assert!(album_fact(&img, "c", "F1").is_none());
+    }
+
+    #[test]
+    fn directory_results_become_channels() {
+        let v = serde_json::json!([
+            {"id": "120363000000000001@newsletter", "thread_metadata": {
+                "name": {"text": "Notícias"}, "description": {"text": " Tudo "},
+                "subscribers_count": "1500", "verification": "VERIFIED", "invite": "ABC"}},
+            {"id": "120363000000000002@newsletter", "thread_metadata": {"name": {"text": "  "}}},
+            {"id": "5511900000001@s.whatsapp.net", "thread_metadata": {"name": {"text": "x"}}},
+            {"thread_metadata": {"name": {"text": "sem id"}}}
+        ]);
+        let l = directory_channels(&v, 7);
+        assert_eq!(l.len(), 1);
+        assert_eq!(
+            (l[0].name.as_str(), l[0].description.as_deref()),
+            ("Notícias", Some("Tudo"))
+        );
+        assert_eq!(
+            (l[0].followers, l[0].verified, l[0].invite.as_deref()),
+            (1500, true, Some("ABC"))
+        );
+        assert!(directory_channels(&serde_json::json!({}), 7).is_empty());
+    }
+
+    #[test]
+    fn round_videos_are_marked_and_downloadable() {
+        let mut m = wa::Message::default();
+        let mut v = wa::message::VideoMessage::default();
+        v.direct_path = Some("/v/t62/x".into());
+        v.media_key = Some(vec![1; 32]);
+        v.file_enc_sha256 = Some(vec![2; 32]);
+        v.seconds = Some(12);
+        m.ptv_message = buffa::MessageField::some(v);
+        assert!(matches!(
+            round_fact(&m, "c", "i"),
+            Some(SyncFact::RoundVideo { .. })
+        ));
+        let media = media_of(&m).unwrap();
+        assert_eq!(
+            (media.kind, media.duration_secs),
+            (MessageKind::Video, Some(12))
+        );
+        assert!(round_fact(&wa::Message::default(), "c", "i").is_none());
     }
 
     #[test]

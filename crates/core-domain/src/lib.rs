@@ -144,6 +144,11 @@ pub enum DomainEvent {
         participant: Jid,
         emoji: Option<String>,
     },
+    /// Quem está falando na chamada em grupo agora (`None`: ninguém).
+    CallSpeaker {
+        call_id: String,
+        participant: Option<Jid>,
+    },
     /// Mão levantada ou abaixada numa chamada em grupo (J10).
     CallHand {
         call_id: String,

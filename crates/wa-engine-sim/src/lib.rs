@@ -58,6 +58,10 @@ struct SimCall {
 
 type SimCalls = Arc<Mutex<HashMap<String, SimCall>>>;
 
+/// Canais criados no simulado (H05): o canal e os textos publicados nele.
+type OwnedChannels =
+    Arc<Mutex<HashMap<String, (ponte_core_domain::channel::ChannelInfo, Vec<String>)>>>;
+
 fn call_record(id: &str, c: &SimCall, outcome: ponte_core_domain::call::CallOutcome) -> SyncFact {
     SyncFact::Call(ponte_core_domain::call::CallRecord {
         id: id.to_owned(),
@@ -605,6 +609,8 @@ pub struct SimulatedEngine {
     requests: Arc<Mutex<HashMap<String, Vec<String>>>>,
     /// Canais seguidos.
     follows: Arc<Mutex<Vec<String>>>,
+    /// Canais criados aqui (H05) e as publicações feitas neles.
+    owned: OwnedChannels,
     /// Comunidades criadas aqui (JID, nome).
     communities: Arc<Mutex<Vec<(String, String)>>>,
     /// Privacidade do status escolhida (I06).
@@ -642,6 +648,7 @@ impl SimulatedEngine {
                 "120363777000000002@newsletter".into(),
             ])),
             communities: Arc::default(),
+            owned: Arc::default(),
             audience: Arc::new(Mutex::new(
                 ponte_core_domain::status::StatusAudience::Contacts,
             )),
@@ -1652,10 +1659,18 @@ impl WaEngine for SimulatedEngine {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
-        Ok(follows
+        let mut out: Vec<_> = follows
             .into_iter()
             .map(|j| synthetic::channel(&j, true))
-            .collect())
+            .collect();
+        out.extend(
+            self.owned
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .values()
+                .map(|(i, _)| i.clone()),
+        );
+        Ok(out)
     }
 
     /// Simulado: 30 publicações fictícias por canal, de hora em hora, com reações.
@@ -1670,9 +1685,42 @@ impl WaEngine for SimulatedEngine {
             return Err(EngineError::InvalidChat);
         }
         self.connected()?;
-        let top = before.unwrap_or(31).min(31);
         let now = now_ms();
         let mut out = vec![];
+        // Canal criado aqui: só as publicações feitas aqui.
+        if let Some((_, posts)) = self
+            .owned
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(jid)
+        {
+            for (k, text) in posts.iter().enumerate() {
+                let sid = k as u64 + 1;
+                if before.is_some_and(|b| sid >= b) {
+                    continue;
+                }
+                let id = format!("SIMMEU{sid}");
+                out.push(SyncFact::Message(MessageRecord {
+                    quoted: None,
+                    chat: jid.to_owned(),
+                    id: id.clone(),
+                    sender: None,
+                    from_me: true,
+                    ts_ms: now - (posts.len() - k) as i64 * 1_000,
+                    kind: MessageKind::Text,
+                    text: Some(text.clone()),
+                }));
+                out.push(SyncFact::ChannelPost {
+                    chat: jid.to_owned(),
+                    id,
+                    server_id: sid,
+                    reactions: vec![],
+                    at_ms: now,
+                });
+            }
+            return Ok(out);
+        }
+        let top = before.unwrap_or(31).min(31);
         for sid in (1..top).rev().take(count as usize) {
             let id = format!("SIMCH{sid}");
             out.push(SyncFact::Message(MessageRecord {
@@ -1727,6 +1775,126 @@ impl WaEngine for SimulatedEngine {
             f.push(jid.to_owned());
         }
         Ok(synthetic::channel(jid, true))
+    }
+
+    /// Simulado: três canais fictícios no diretório, filtrados pelo nome.
+    async fn search_channels(
+        &self,
+        query: &str,
+    ) -> Result<Vec<ponte_core_domain::channel::ChannelInfo>, EngineError> {
+        self.connected()?;
+        let q = query.trim().to_lowercase();
+        Ok((1..=3)
+            .map(|n| synthetic::channel(&format!("12036377700000000{n}@newsletter"), false))
+            .filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q))
+            .collect())
+    }
+
+    /// Simulado: código calculado com chaves fictícias fixas (só para revisar a tela).
+    async fn security_code(&self, peer: &str) -> Result<Option<String>, EngineError> {
+        use ponte_wa_adapter::security_code::{security_code, serialized_key};
+        let user = peer.split('@').next().unwrap_or_default();
+        if user.is_empty() || !peer.ends_with("@s.whatsapp.net") {
+            return Ok(None);
+        }
+        let mine = synthetic::ME.split('@').next().unwrap_or_default();
+        let theirs = user.bytes().fold([3u8; 32], |mut k, b| {
+            k[usize::from(b) % 32] ^= b;
+            k
+        });
+        Ok(Some(security_code(
+            mine,
+            &serialized_key(&[1; 32]),
+            user,
+            &serialized_key(&theirs),
+        )))
+    }
+
+    /// Simulado: o canal criado fica só neste motor, com esta conta como dona.
+    async fn create_channel(
+        &self,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        self.connected()?;
+        let mut owned = self.owned.lock().unwrap_or_else(|p| p.into_inner());
+        let n = owned.len() + 1;
+        let info = ponte_core_domain::channel::ChannelInfo {
+            jid: format!("120363777000100{n:03}@newsletter"),
+            name: name.to_owned(),
+            description: description.map(str::to_owned),
+            followers: 0,
+            verified: false,
+            role: ponte_core_domain::channel::ChannelRole::Owner,
+            muted: false,
+            invite: Some(format!("SIMULADOMEU{n:04}")),
+            fetched_ms: now_ms(),
+        };
+        owned.insert(info.jid.clone(), (info.clone(), vec![]));
+        Ok(info)
+    }
+
+    async fn edit_channel(
+        &self,
+        jid: &str,
+        name: Option<&str>,
+        description: Option<&str>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        self.connected()?;
+        let mut owned = self.owned.lock().unwrap_or_else(|p| p.into_inner());
+        let (i, _) = owned.get_mut(jid).ok_or(EngineError::Forbidden)?;
+        if let Some(n) = name {
+            i.name = n.to_owned();
+        }
+        if let Some(d) = description {
+            i.description = Some(d.to_owned()).filter(|d| !d.is_empty());
+        }
+        Ok(i.clone())
+    }
+
+    async fn set_channel_photo(
+        &self,
+        jid: &str,
+        jpeg: Option<Vec<u8>>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        self.connected()?;
+        if let Some(p) = &jpeg {
+            ponte_wa_adapter::check_profile_photo(p)?;
+        }
+        let owned = self.owned.lock().unwrap_or_else(|p| p.into_inner());
+        owned
+            .get(jid)
+            .map(|(i, _)| i.clone())
+            .ok_or(EngineError::Forbidden)
+    }
+
+    async fn delete_channel(&self, jid: &str) -> Result<(), EngineError> {
+        self.connected()?;
+        self.owned
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(jid)
+            .map(|_| ())
+            .ok_or(EngineError::Forbidden)
+    }
+
+    async fn post_channel_text(&self, jid: &str, text: &str) -> Result<(), EngineError> {
+        self.connected()?;
+        let mut owned = self.owned.lock().unwrap_or_else(|p| p.into_inner());
+        let (_, posts) = owned.get_mut(jid).ok_or(EngineError::Forbidden)?;
+        posts.push(text.to_owned());
+        Ok(())
+    }
+
+    async fn post_channel_poll(
+        &self,
+        jid: &str,
+        question: &str,
+        options: &[String],
+        _selectable: u32,
+    ) -> Result<(), EngineError> {
+        ponte_wa_adapter::validate_poll(question, options)?;
+        self.post_channel_text(jid, &format!("📊 {question}")).await
     }
 
     async fn unfollow_channel(&self, jid: &str) -> Result<(), EngineError> {
@@ -2625,6 +2793,34 @@ mod tests {
             self.0.lock().unwrap().extend(facts);
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn created_channel_is_owned_listed_and_posts_show_up() {
+        let e = SimulatedEngine::new(scripts::linked());
+        let mut rx = e.subscribe();
+        e.start().await.unwrap();
+        wait_for(&e, &mut rx, Duration::from_secs(5), |ev| {
+            *ev == DomainEvent::ConnectionChanged(ConnectionState::Connected)
+        })
+        .await
+        .expect("conectado");
+        let i = e.create_channel("Meu canal", Some("teste")).await.unwrap();
+        assert_eq!(i.role, ponte_core_domain::channel::ChannelRole::Owner);
+        assert!(e.channels().await.unwrap().iter().any(|c| c.jid == i.jid));
+        e.post_channel_text(&i.jid, "primeira").await.unwrap();
+        let posts = e.channel_posts(&i.jid, None, 10).await.unwrap();
+        assert!(posts.iter().any(|f| matches!(f, SyncFact::Message(m) if m.text.as_deref() == Some("primeira") && m.from_me)));
+        assert_eq!(
+            e.edit_channel(&i.jid, Some("Outro"), None)
+                .await
+                .unwrap()
+                .name,
+            "Outro"
+        );
+        e.delete_channel(&i.jid).await.unwrap();
+        assert!(e.post_channel_text(&i.jid, "x").await.is_err());
+        assert!(!e.channels().await.unwrap().iter().any(|c| c.jid == i.jid));
     }
 
     #[test]

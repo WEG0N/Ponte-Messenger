@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, events, type ChannelView, type StatusOverview, type StatusPerson, type StatusPrivacyView } from "../../lib/ipc/bindings";
 import { StatusPrivacyDialog } from "./StatusPrivacyDialog";
 import { FollowChannelDialog } from "../channels/FollowChannelDialog";
+import { CreateChannelDialog } from "../channels/ChannelDialogs";
 import { formatChatTime } from "../../lib/format";
 import { splitPeople } from "../../lib/statusLook";
 import { Icon } from "../../ui/Icon";
@@ -30,6 +31,7 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
   const [showMuted, setShowMuted] = useState(false);
   const [channels, setChannels] = useState<ChannelView[]>([]);
   const [following, setFollowing] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   // Canais (H01): atualiza a lista no servidor ao abrir a aba; depois, só do banco.
   useEffect(() => {
@@ -123,9 +125,14 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
 
         <div className="mt-5 flex items-center justify-between px-3 pb-1">
           <h2 className="m-0 text-xs font-medium uppercase tracking-wide text-muted">{t("Canais")}</h2>
-          <button type="button" aria-label={t("Seguir canal pelo link")} title={t("Seguir canal pelo link")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => setFollowing(true)}>
-            <Icon name="plus" size={18} />
-          </button>
+          <span className="flex gap-1">
+            <button type="button" aria-label={t("Criar canal")} title={t("Criar canal")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => setCreating(true)}>
+              <Icon name="edit" size={17} />
+            </button>
+            <button type="button" aria-label={t("Seguir canal")} title={t("Seguir canal")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => setFollowing(true)}>
+              <Icon name="plus" size={18} />
+            </button>
+          </span>
         </div>
         {channels.length === 0 && <p className="px-3 py-2 text-xs text-muted">{t("Você não segue nenhum canal. Siga pelo link de um canal.")}</p>}
         {channels.map((ch) => {
@@ -152,6 +159,16 @@ export function StatusList({ selected, onOpen }: { selected: StatusTarget | null
           );
         })}
       </div>
+      {creating && (
+        <CreateChannelDialog
+          onClose={() => setCreating(false)}
+          onCreated={(jid) => {
+            setCreating(false);
+            void commands.listChannels(false).then((c) => setChannels(c as ChannelView[]));
+            onOpen({ kind: "channel", jid });
+          }}
+        />
+      )}
       {following && (
         <FollowChannelDialog
           onClose={() => setFollowing(false)}

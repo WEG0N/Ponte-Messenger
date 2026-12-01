@@ -22,7 +22,8 @@ const REVOKE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 /** Ações disponíveis para a mensagem agora (mesmas regras que o núcleo confere). */
 /** `group`: a conversa é um grupo; `groupAdmin`: esta conta é admin dele (apaga para todos a mensagem de outros, C08). */
 export function availableActions(m: MessageView, now = Date.now(), opts: { group?: boolean; groupAdmin?: boolean } = {}) {
-  const sent = m.status !== "pending" && !m.failed;
+  // "Aguardando esta mensagem" (C20) ainda não tem conteúdo: nada a fazer com ela até chegar.
+  const sent = m.status !== "pending" && !m.failed && m.kind !== "pending";
   const age = now - (m.ts_ms ?? 0);
   return {
     react: !m.revoked && sent,
@@ -233,6 +234,11 @@ export function Bubble({
           ) : m.revoked ? (
             <i className="inline-flex items-center gap-1.5 opacity-75">
               <Icon name="ban" size={15} />
+              {m.placeholder}
+            </i>
+          ) : m.kind === "pending" ? (
+            <i className="inline-flex items-center gap-1.5 opacity-75" title={t("O WhatsApp pede a mensagem de novo ao aparelho de quem mandou.")}>
+              <Icon name="refresh" size={15} />
               {m.placeholder}
             </i>
           ) : m.body ? (

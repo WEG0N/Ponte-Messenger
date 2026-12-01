@@ -65,6 +65,8 @@ pub enum MessageKind {
     Poll,
     /// Evento (C18).
     Event,
+    /// Chegou, mas ainda não foi decifrada (C20): "Aguardando esta mensagem" até a de verdade chegar com o mesmo id.
+    Pending,
     System,
     Other,
 }
@@ -83,6 +85,7 @@ impl MessageKind {
             Self::Contact => "contact",
             Self::Poll => "poll",
             Self::Event => "event",
+            Self::Pending => "pending",
             Self::System => "system",
             Self::Other => "other",
         }
@@ -100,6 +103,7 @@ impl MessageKind {
             "contact" => Self::Contact,
             "poll" => Self::Poll,
             "event" => Self::Event,
+            "pending" => Self::Pending,
             "system" => Self::System,
             _ => Self::Other,
         }
@@ -361,6 +365,11 @@ pub enum SyncFact {
         id: String,
         until_ms: i64,
         at_ms: i64,
+    },
+    /// Vídeo-mensagem circular (D09): mostrado num círculo, toca com um clique.
+    RoundVideo {
+        chat: String,
+        id: String,
     },
     /// O vídeo é um GIF (D04): toca em loop, sem som e sem controles.
     Gif {
@@ -649,6 +658,7 @@ impl std::fmt::Debug for SyncFact {
             Self::ChatTimer { secs, .. } => return write!(f, "ChatTimer({secs})"),
             Self::ViewOnce { .. } => "ViewOnce",
             Self::Gif { .. } => "Gif",
+            Self::RoundVideo { .. } => "RoundVideo",
             Self::AlbumItem { .. } => "AlbumItem",
             Self::ChatLocked { locked, .. } => return write!(f, "ChatLocked({locked})"),
             Self::MemberLabel { .. } => "MemberLabel",
@@ -731,6 +741,7 @@ impl SyncFact {
             | Self::Poll { chat, .. }
             | Self::ViewOnce { chat, .. }
             | Self::Gif { chat, .. }
+            | Self::RoundVideo { chat, .. }
             | Self::AlbumItem { chat, .. }
             | Self::ListMember { chat, .. }
             | Self::ChatLocked { chat, .. }
@@ -880,6 +891,7 @@ mod tests {
             MessageKind::Text,
             MessageKind::VoiceNote,
             MessageKind::Poll,
+            MessageKind::Pending,
             MessageKind::Other,
         ] {
             assert_eq!(MessageKind::parse(k.as_str()), k);

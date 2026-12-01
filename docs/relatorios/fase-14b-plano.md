@@ -97,9 +97,11 @@
   cifradas com o segredo do evento, pela biblioteca); "Criar evento" no campo de mensagem dos grupos.
 - [x] **E06 Adicionar e editar contato pelo desktop:** "Salvar como contato" / "Editar nome" nos dados do
   contato; o nome vai também para a agenda do celular.
-- [ ] **E07 Código de segurança:** adiado. A biblioteca não calcula o número de segurança, e calcular por
-  conta própria arriscaria mostrar um código diferente do celular (falsa confiança ou falso alarme), além de
-  esbarrar na regra de não implementar criptografia própria. Fica até a biblioteca oferecer.
+- [x] **E07 Código de segurança:** retomado em 01/12. Não é criptografia nova: é só o jeito de mostrar as chaves
+  que a biblioteca já usa, com o mesmo algoritmo do libsignal (fingerprint numérico, versão 0 do hash, 5200
+  rodadas), conferido com o vetor de teste oficial dele. A dúvida que resta é qual identificador o WhatsApp usa de
+  cada lado (número ou LID); por isso a seção fica desligada (`SECURITY_CODE_READY`) até a Fase 15 comparar com o
+  celular. Mostrar um código diferente faria a pessoa achar que a conversa foi interceptada.
 - [x] **E10 Denunciar** (contato, grupo e mensagem), com confirmação; contato e mensagem fora de grupo também
   podem ser denunciados e bloqueados de uma vez.
 - [x] **M08 Não perturbe:** nas configurações de avisos, silenciar mensagens e chamadas por 1 h, 8 h, até
@@ -123,7 +125,10 @@
   - [feito] editar a lista "Meus contatos, exceto…" (privacidade do status).
 - [ ] **Pendências de chamadas:**
   - [feito] trocar dispositivo durante a chamada (microfone, alto-falante e câmera, sem desligar);
-  - indicador de quem fala: adiado (a biblioteca entrega o áudio do grupo já misturado, sem nível por pessoa);
+  - [feito] indicador de quem fala: a biblioteca mistura o áudio, mas o motor recebe cada participante separado
+    antes; uma alteração pequena na biblioteca vendorizada (`SpeakerTracker` em `voip/group_audio.rs`, evento
+    `CallEvent::ActiveSpeaker`) mede o volume de cada um ali, com 4 testes próprios e os 592 testes de chamada da
+    biblioteca passando; a interface destaca a pessoa na lista e no vídeo. Ver funcionando: Fase 15;
   - [feito] escolher o que compartilhar: um monitor ou uma janela aberta de outro programa (a janela é desenhada
     mesmo coberta por outras e encaixada no quadro com faixas pretas; minimizada, não aparece na lista);
   - 720p a 30 qps: o protocolo vai no máximo a 1280×720 a 20 qps (a biblioteca marca o tempo a 15 ou 20 qps);
@@ -145,7 +150,8 @@
   comerciais ou respostas rápidas (o Business já vem com etiquetas). Conferir com conta Business na Fase 15.
 - [x] **E08 Nomes de usuário:** buscar por usuário na aba de contatos ("@usuário" abre a conversa com a conta
   encontrada). A busca da biblioteca é marcada como experimental: conferir na Fase 15.
-- [ ] **C23 Tradução de mensagens:** adiado. Exige um modelo de tradução local (download de algumas centenas de MB
+- [x] **C23 Tradução de mensagens:** conferido em 01/12: o recurso é só do celular (Android e iPhone, set/2025); o app
+  oficial do Windows e o WhatsApp Web não têm. Fica fora da paridade. Texto anterior: adiado. Exige um modelo de tradução local (download de algumas centenas de MB
   por par de idiomas e conferência da licença); a biblioteca não traduz. Fica para quando houver autorização para o
   download e um modelo livre adequado.
 - [x] **F11 Etiquetas de membro:** a etiqueta de cada pessoa aparece ao lado do nome dela nas mensagens do grupo;
@@ -159,6 +165,27 @@
   e remover uma conta que não está em uso; a tela de vinculação também volta para outra conta.
 - [ ] **J09 Transferir chamada entre aparelhos:** adiado. A biblioteca não tem transferência de chamada entre
   aparelhos; documentado como limitação.
+
+## Lacunas achadas em 01/12 (antes da 0.1.0)
+
+Conferindo a matriz contra o código, quatro itens tinham ficado de fora e três estavam marcados como não iniciados
+embora prontos (D16, M09 e o lado "para dentro" do M05). Pedido do usuário: "temos q sanar tudo antes de fazer a
+versão 0.1.0".
+
+- [x] **C20 Mensagens indecifráveis:** o evento `UndecryptableMessage` da biblioteca vira "Aguardando esta mensagem"
+  (tipo `pending`); a mensagem decifrada que chega depois com o mesmo id toma o lugar, em qualquer ordem, inclusive
+  na prévia da lista. Sem aviso do Windows para o "aguardando"; o aviso sai quando a de verdade chega.
+- [x] **D09 Vídeo-mensagem circular:** a mídia do `ptv_message` passou a ser lida (antes nem dava para baixar) e a
+  marca `RoundVideo` mostra o vídeo num círculo de 220 px.
+- [x] **H05 Criar e administrar canal:** criar, editar nome, descrição e foto, apagar e publicar texto ou enquete.
+  Publicar foto ou vídeo e convidar administradores ficam pelo celular (a biblioteca não tem o envio de mídia de
+  canal nem o convite).
+- [x] **H03 Descobrir canais:** a biblioteca cataloga as consultas do diretório do WhatsApp Web (busca e
+  recomendados) e expõe o jeito de chamá-las; o diálogo "Seguir canal" pesquisa pelo nome e mostra os recomendados.
+- [x] **E07 e indicador de quem fala:** ver acima, nas pendências de contatos e de chamadas.
+- [x] **M05 Arrastar para fora:** arrasto nativo do Windows (`DoDragDrop` com o objeto de dados do Shell), sem
+  dependência nova; a cópia decifrada fica em `media/arrastar` e é apagada na abertura seguinte. Falta conferir à
+  mão, com o mouse, soltando no Explorador.
 
 ## Antes de publicar
 

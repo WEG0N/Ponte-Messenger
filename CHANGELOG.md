@@ -12,8 +12,9 @@ Meta).
   encaminhamento, edição, apagar, reações, menções, enquetes, eventos, mensagens temporárias, fixar, favoritas,
   listas, conversas trancadas e busca.
 - **Mídia:** fotos, vídeos, álbuns, GIFs, documentos, figurinhas (e um criador de figurinhas), mensagens de voz com
-  transcrição feita no próprio computador, editor de imagem antes de enviar e a câmera do PC.
-- **Grupos, comunidades, canais e status.**
+  transcrição feita no próprio computador, vídeo-mensagens circulares, editor de imagem antes de enviar, a câmera do
+  PC e arrastar arquivos de e para o Explorador.
+- **Grupos, comunidades, canais (seguir, criar e publicar) e status.**
 - **Chamadas:** de voz e vídeo, 1:1 e em grupo, com compartilhar a tela, reações, mão levantada e links de chamada.
 - **Privacidade:** controles da conta, contatos bloqueados, bloqueio do app com Windows Hello ou senha, e banco e mídia
   cifrados neste computador.
@@ -31,8 +32,9 @@ First release of Ponte Messenger, an independent client for Windows (not an offi
   deleting, reactions, mentions, polls, events, disappearing messages, pinning, favorites, lists, locked chats and
   search.
 - **Media:** photos, videos, albums, GIFs, documents, stickers (and a sticker maker), voice messages transcribed on
-  this computer, an image editor before sending and the PC camera.
-- **Groups, communities, channels and status.**
+  this computer, round video messages, an image editor before sending, the PC camera and dragging files to and
+  from File Explorer.
+- **Groups, communities, channels (follow, create and post) and status.**
 - **Calls:** voice and video, 1:1 and group, with screen sharing, reactions, raised hand and call links.
 - **Privacy:** account controls, blocked contacts, app lock with Windows Hello or a password, and an encrypted database
   and media on this computer.

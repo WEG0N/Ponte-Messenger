@@ -33,6 +33,7 @@ const person = (over: Partial<CallParticipant> = {}): CallParticipant => ({
   name: "Bia",
   state: "connected",
   hand: false,
+  speaking: false,
   sharing: false,
   reaction: null,
   reaction_at: null,

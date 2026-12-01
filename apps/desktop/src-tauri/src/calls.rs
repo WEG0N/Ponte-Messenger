@@ -70,6 +70,8 @@ pub struct CallParticipant {
     /// "connected", "ringing"… (como o servidor informa).
     pub state: String,
     pub hand: bool,
+    /// Falando agora (o mais alto da chamada, medido no áudio recebido).
+    pub speaking: bool,
     /// Compartilhando a tela.
     pub sharing: bool,
     /// Última reação e quando chegou (ms); a interface mostra por alguns segundos.
@@ -485,6 +487,26 @@ pub(crate) async fn on_participant_flag(
         }
     }
     emit(app);
+}
+
+/// Quem está falando agora (indicador de quem fala): marca só essa pessoa; `None` desmarca todos.
+pub(crate) fn on_speaker(app: &AppHandle, call_id: &str, jid: Option<String>) {
+    let changed = {
+        let mut g = current();
+        let Some(c) = this_call(&mut g, call_id) else {
+            return;
+        };
+        let mut changed = false;
+        for p in &mut c.view.participants {
+            let now = jid.as_deref() == Some(p.jid.as_str());
+            changed |= p.speaking != now;
+            p.speaking = now;
+        }
+        changed
+    };
+    if changed {
+        emit(app);
+    }
 }
 
 /// Sala de espera (J07): quem pede para entrar.

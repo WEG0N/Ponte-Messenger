@@ -59,6 +59,12 @@ pub static GROUP_JOIN_DAY: RateLimit = RateLimit::new(20, 24 * 60 * 60 * 1000);
 
 /// Canais seguidos por dia.
 pub static CHANNEL_FOLLOW_DAY: RateLimit = RateLimit::new(30, 24 * 60 * 60 * 1000);
+/// Buscas no diretório de canais por minuto (H03).
+pub static CHANNEL_SEARCH_MINUTE: RateLimit = RateLimit::new(10, 60_000);
+/// Canais criados por dia (H05): criar em série é padrão de spam.
+pub static CHANNEL_CREATE_DAY: RateLimit = RateLimit::new(5, 24 * 60 * 60 * 1000);
+/// Publicações em canais por hora (H05).
+pub static CHANNEL_POST_HOUR: RateLimit = RateLimit::new(30, 60 * 60 * 1000);
 
 /// Status publicados por dia.
 pub static STATUS_POST_DAY: RateLimit = RateLimit::new(30, 24 * 60 * 60 * 1000);

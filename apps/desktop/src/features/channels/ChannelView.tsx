@@ -1,6 +1,6 @@
 // Canal (H01, H02, H04, H06): publicações com a contagem de reações, reagir, carregar as anteriores, silenciar,
-// deixar de seguir e copiar o link.
-import { useCallback, useEffect, useRef, useState } from "react";
+// deixar de seguir e copiar o link. Dono e administradores (H05) publicam texto ou enquete e editam o canal.
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { commands, type ChannelPostView, type ChannelView as Channel } from "../../lib/ipc/bindings";
 import { formatDayLabel, formatMessageTime, sameDay } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
@@ -8,6 +8,9 @@ import { Avatar } from "../chats/Avatar";
 import { RichText } from "../chats/RichText";
 import { MediaBlock } from "../chats/MediaBlock";
 import { currentLang, errorText, t } from "../../lib/i18n";
+import { EditChannelDialog } from "./ChannelDialogs";
+
+const PollDialog = lazy(() => import("../chats/PollDialog").then((m) => ({ default: m.PollDialog })));
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
@@ -24,7 +27,12 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
   const [busy, setBusy] = useState(false);
   const [reactFor, setReactFor] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [polling, setPolling] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [posting, setPosting] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const admin = channel.role === "owner" || channel.role === "admin";
 
   const load = useCallback(
     (older: boolean) => {
@@ -86,9 +94,22 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
         >
           {channel.muted ? t("Reativar") : t("Silenciar")}
         </button>
-        <button type="button" className="rounded-lg px-2.5 py-1.5 text-sm text-danger hover:bg-surface-2" onClick={() => setConfirmLeave(true)}>
-          {t("Deixar de seguir")}
-        </button>
+        {admin && (
+          <button
+            type="button"
+            aria-label={t("Editar canal")}
+            title={t("Editar canal")}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => setEditing(true)}
+          >
+            <Icon name="edit" size={18} />
+          </button>
+        )}
+        {channel.role !== "owner" && (
+          <button type="button" className="rounded-lg px-2.5 py-1.5 text-sm text-danger hover:bg-surface-2" onClick={() => setConfirmLeave(true)}>
+            {t("Deixar de seguir")}
+          </button>
+        )}
       </header>
       {(error || note) && (
         <p className={`m-0 px-5 py-1 text-xs ${error ? "text-danger" : "text-muted"}`} role={error ? "alert" : "status"}>
@@ -161,7 +182,64 @@ export function ChannelView({ channel, onLeft }: { channel: Channel; onLeft: () 
         })}
         <div ref={end} />
       </div>
-      <footer className="shrink-0 bg-surface px-6 py-3 text-center text-xs text-muted">{t("Só os administradores publicam neste canal.")}</footer>
+      {admin ? (
+        <form
+          className="flex shrink-0 items-end gap-2 bg-surface px-4 py-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!draft.trim() || posting) return;
+            setPosting(true);
+            setError(null);
+            void commands
+              .postChannel(channel.jid, draft)
+              .then(() => {
+                setDraft("");
+                setNote(t("Publicado."));
+                // O servidor leva um instante para devolver a publicação nova.
+                setTimeout(() => void load(false).then(() => end.current?.scrollIntoView()), 1500);
+              }, (err: unknown) => setError(errorText(err)))
+              .finally(() => setPosting(false));
+          }}
+        >
+          <button type="button" aria-label={t("Criar enquete")} title={t("Criar enquete")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text" onClick={() => setPolling(true)}>
+            <Icon name="poll" size={20} />
+          </button>
+          <textarea
+            rows={1}
+            value={draft}
+            aria-label={t("Publicação")}
+            placeholder={t("Escreva uma publicação")}
+            className="max-h-40 min-h-[40px] min-w-0 flex-1 resize-none rounded-[20px] border border-border bg-surface-2 px-4 py-2.5 text-[14.5px] leading-5 outline-none focus:border-accent/60"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+          <button type="submit" aria-label={t("Publicar")} title={t("Publicar")} disabled={!draft.trim() || posting} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:bg-surface-2 disabled:text-muted">
+            <Icon name="send" size={18} />
+          </button>
+        </form>
+      ) : (
+        <footer className="shrink-0 bg-surface px-6 py-3 text-center text-xs text-muted">{t("Só os administradores publicam neste canal.")}</footer>
+      )}
+      {editing && <EditChannelDialog channel={channel} onClose={() => setEditing(false)} onDeleted={onLeft} />}
+      {polling && (
+        <Suspense fallback={null}>
+          <PollDialog
+            chat={channel.jid}
+            onClose={() => setPolling(false)}
+            submit={(q, opts, multiple) => commands.postChannelPoll(channel.jid, q, opts, multiple)}
+            onSent={() => {
+              setPolling(false);
+              setNote(t("Publicado."));
+              setTimeout(() => void load(false).then(() => end.current?.scrollIntoView()), 1500);
+            }}
+          />
+        </Suspense>
+      )}
       {confirmLeave && (
         <div role="dialog" aria-label={t("Deixar de seguir")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
           <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-surface p-5 text-sm shadow-2xl">

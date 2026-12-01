@@ -6,7 +6,18 @@ import { errorText, t } from "../../lib/i18n";
 import { filledOptions, pollProblem, withSpareField } from "../../lib/polls";
 import { Icon } from "../../ui/Icon";
 
-export function PollDialog({ chat, onClose, onSent }: { chat: string; onClose: () => void; onSent: () => void }) {
+/** `submit`: envia de outro jeito (enquete em canal, H05); sem ele, vai para a conversa `chat`. */
+export function PollDialog({
+  chat,
+  onClose,
+  onSent,
+  submit,
+}: {
+  chat: string;
+  onClose: () => void;
+  onSent: () => void;
+  submit?: (question: string, options: string[], multiple: boolean) => Promise<unknown>;
+}) {
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState<string[]>(["", ""]);
   const [multiple, setMultiple] = useState(false);
@@ -26,8 +37,7 @@ export function PollDialog({ chat, onClose, onSent }: { chat: string; onClose: (
     if (problem) return;
     setBusy(true);
     setError(null);
-    void commands
-      .sendPoll(chat, question.trim(), filledOptions(options), multiple)
+    void (submit ? submit(question.trim(), filledOptions(options), multiple) : commands.sendPoll(chat, question.trim(), filledOptions(options), multiple))
       .then(onSent)
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false));

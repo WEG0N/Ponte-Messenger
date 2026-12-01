@@ -391,6 +391,13 @@ fn watch_call(
                                 participants: list,
                             });
                         }
+                        Ok(E::ActiveSpeaker { participant }) => {
+                            let who = match participant {
+                                Some(p) => DomainJid::parse(&pn_of(&client, &p).await).ok(),
+                                None => None,
+                            };
+                            let _ = tx.send(DomainEvent::CallSpeaker { call_id: id.clone(), participant: who });
+                        }
                         Ok(E::HandRaised { participant, raised }) => {
                             if let Ok(j) = DomainJid::parse(&pn_of(&client, &participant).await) {
                                 let _ = tx.send(DomainEvent::CallHand { call_id: id.clone(), participant: j, raised });
@@ -1994,6 +2001,196 @@ impl WaEngine for WhatsAppRustEngine {
         let j = channel_jid(jid)?;
         let client = self.online().await?;
         client.newsletter().leave(&j).await.map_err(channel_error)
+    }
+
+    async fn search_channels(
+        &self,
+        query: &str,
+    ) -> Result<Vec<ponte_core_domain::channel::ChannelInfo>, EngineError> {
+        use wacore::iq::mex_operations::{
+            fetch_newsletter_directory_search_results as search,
+            fetch_recommended_newsletters as recommended,
+        };
+        let client = self.online().await?;
+        let q = query.trim();
+        let (resp, field) = if q.is_empty() {
+            let mut input = recommended::Input::default();
+            input.limit = Some(30);
+            let mut v = recommended::Variables::default();
+            v.input = Some(input);
+            v.fetch_status_metadata = Some(false);
+            (
+                client
+                    .mex()
+                    .execute(whatsapp_rust::mex_operation!(recommended).request(v))
+                    .await,
+                "xwa2_newsletters_recommended",
+            )
+        } else {
+            let mut input = search::Input::default();
+            input.search_text = Some(q.to_owned());
+            input.limit = Some(30);
+            let mut v = search::Variables::default();
+            v.input = Some(input);
+            v.fetch_status_metadata = Some(false);
+            (
+                client
+                    .mex()
+                    .execute(whatsapp_rust::mex_operation!(search).request(v))
+                    .await,
+                "xwa2_newsletters_directory_search",
+            )
+        };
+        let data = resp
+            .map_err(|e| EngineError::Engine(e.to_string()))?
+            .data
+            .unwrap_or_default();
+        Ok(convert::directory_channels(
+            &data[field]["result"],
+            now_ms(),
+        ))
+    }
+
+    async fn security_code(&self, peer: &str) -> Result<Option<String>, EngineError> {
+        use wacore::types::jid::JidExt as _;
+        let client = self.client().await?;
+        let jid: Jid = convert::strip_device(peer)
+            .parse()
+            .map_err(|_| EngineError::InvalidChat)?;
+        // O número e o LID da pessoa (a sessão cifrada pode estar guardada por qualquer um dos dois).
+        let entry = client.get_lid_pn_entry(&jid).await.ok().flatten();
+        let pn_user = if peer.ends_with("@s.whatsapp.net") {
+            Some(jid.user.to_string())
+        } else {
+            entry.as_ref().map(|e| e.phone_number.to_string())
+        };
+        let mut addrs: Vec<Jid> = vec![jid.clone()];
+        if let Some(e) = &entry {
+            for j in [
+                format!("{}@lid", e.lid),
+                format!("{}@s.whatsapp.net", e.phone_number),
+            ] {
+                if let Ok(j) = j.parse::<Jid>()
+                    && !addrs.contains(&j)
+                {
+                    addrs.push(j);
+                }
+            }
+        }
+        let backend = client.persistence_manager().backend();
+        let mut remote = None;
+        for a in &addrs {
+            if let Ok(Some(k)) = backend.load_identity(&a.to_protocol_address_string()).await {
+                remote = Some(k);
+                break;
+            }
+        }
+        let (Some(remote), Some(peer_id)) = (remote, pn_user) else {
+            return Ok(None);
+        };
+        let Some(own) = client.pn().map(|j| j.user.to_string()) else {
+            return Ok(None);
+        };
+        let local = *client
+            .persistence_manager()
+            .get_device_snapshot()
+            .identity_key
+            .public_key
+            .public_key_bytes();
+        use crate::security_code::{security_code, serialized_key};
+        Ok(Some(security_code(
+            &own,
+            &serialized_key(&local),
+            &peer_id,
+            &serialized_key(&remote),
+        )))
+    }
+
+    async fn create_channel(
+        &self,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        let client = self.online().await?;
+        let m = client
+            .newsletter()
+            .create(name, description)
+            .await
+            .map_err(channel_error)?;
+        let mut i = convert::channel_of(&m, now_ms());
+        // Quem cria é o dono, mesmo que a resposta não traga o papel.
+        i.role = ponte_core_domain::channel::ChannelRole::Owner;
+        Ok(i)
+    }
+
+    async fn edit_channel(
+        &self,
+        jid: &str,
+        name: Option<&str>,
+        description: Option<&str>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        let m = client
+            .newsletter()
+            .update(&j, name, description)
+            .await
+            .map_err(channel_error)?;
+        Ok(convert::channel_of(&m, now_ms()))
+    }
+
+    async fn set_channel_photo(
+        &self,
+        jid: &str,
+        jpeg: Option<Vec<u8>>,
+    ) -> Result<ponte_core_domain::channel::ChannelInfo, EngineError> {
+        if let Some(p) = &jpeg {
+            crate::check_profile_photo(p)?;
+        }
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        let n = client.newsletter();
+        let m = match jpeg {
+            Some(p) => n.set_picture(&j, &p).await,
+            None => n.remove_picture(&j).await,
+        }
+        .map_err(channel_error)?;
+        Ok(convert::channel_of(&m, now_ms()))
+    }
+
+    async fn delete_channel(&self, jid: &str) -> Result<(), EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        client.newsletter().delete(&j).await.map_err(channel_error)
+    }
+
+    async fn post_channel_text(&self, jid: &str, text: &str) -> Result<(), EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        let mut m = waproto::whatsapp::Message::default();
+        m.conversation = Some(text.to_owned());
+        client
+            .send_message(&j, m)
+            .await
+            .map(|_| ())
+            .map_err(send_error)
+    }
+
+    async fn post_channel_poll(
+        &self,
+        jid: &str,
+        question: &str,
+        options: &[String],
+        selectable: u32,
+    ) -> Result<(), EngineError> {
+        let j = channel_jid(jid)?;
+        let client = self.online().await?;
+        client
+            .newsletter()
+            .send_poll(&j, question, options, selectable)
+            .await
+            .map(|_| ())
+            .map_err(channel_error)
     }
 
     async fn mute_channel(&self, jid: &str, muted: bool) -> Result<(), EngineError> {
@@ -3897,6 +4094,7 @@ async fn on_sync_event(
             }
         }
         Event::Receipt(r) => convert::receipt_facts(r),
+        Event::UndecryptableMessage(u) => convert::undecryptable_facts(u),
         Event::GroupUpdate(u) => convert::group_update_facts(u, now_ms()),
         Event::ServerAck(a) if a.class.as_deref() == Some("message") => {
             let chat = inflight

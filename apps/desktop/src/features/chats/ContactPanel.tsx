@@ -8,6 +8,45 @@ import { firstLink } from "../../lib/gallery";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { ChatTimerSetting } from "./ChatTimer";
+import { codeGroups, SECURITY_CODE_READY } from "../../lib/securityCode";
+
+/** Código de segurança (E07): para comparar com o celular do contato. */
+function SecurityCode({ jid }: { jid: string }) {
+  const [code, setCode] = useState<string | null | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open || code !== undefined) return;
+    void commands.securityCode(jid).then(setCode, () => setCode(null));
+  }, [open, code, jid]);
+  const groups = code ? codeGroups(code) : [];
+  return (
+    <section className="flex flex-col gap-2">
+      <button type="button" aria-expanded={open} className="flex items-center gap-2 self-start rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2" onClick={() => setOpen((o) => !o)}>
+        <Icon name="lock" size={16} /> {t("Código de segurança")}
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
+          {code === undefined ? (
+            <span className="text-muted">{t("Calculando…")}</span>
+          ) : groups.length === 0 ? (
+            <span className="text-muted">{t("Ainda não há uma conversa cifrada com esta pessoa. Troque uma mensagem e volte aqui.")}</span>
+          ) : (
+            <>
+              <div className="grid grid-cols-4 gap-x-4 gap-y-1 font-mono text-base tracking-wider" aria-label={t("Código de segurança")}>
+                {groups.map((g, i) => (
+                  <span key={i}>{g}</span>
+                ))}
+              </div>
+              <p className="m-0 text-xs text-muted">
+                {t("Compare com o código no celular da outra pessoa. Se forem iguais, as mensagens entre vocês estão cifradas de ponta a ponta com as chaves certas.")}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Galeria da conversa: abas Mídia, Documentos e Links, com "carregar mais". */
 export function Gallery({ chat }: { chat: string }) {
@@ -201,6 +240,7 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
             <div>{info.about ?? t("Sem recado ou não visível")}</div>
           </section>
           <ChatTimerSetting chat={info.jid} canEdit />
+          {SECURITY_CODE_READY && <SecurityCode jid={info.jid} />}
           <section className="flex flex-col gap-2">
             <div className="text-xs font-semibold uppercase tracking-wide text-muted">{t("Mídia, links e documentos")}</div>
             <Gallery chat={info.jid} />

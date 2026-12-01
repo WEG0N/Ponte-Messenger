@@ -1,4 +1,11 @@
 {
+  "arrastar para fora só no Windows": "dragging out only works on Windows",
+  "baixe a mídia antes de arrastar": "download the media before dragging it",
+  "descrição longa demais (máximo de 2048 caracteres)": "description too long (up to 2048 characters)",
+  "nome longo demais (máximo de 100 caracteres)": "name too long (up to 100 characters)",
+  "o canal precisa de um nome": "the channel needs a name",
+  "publicação longa demais": "post too long",
+  "publicação vazia": "empty post",
   "conta não encontrada": "account not found",
   "só dá para remover uma conta que não está em uso": "you can only remove an account that is not in use",
   "dá para ter até 5 contas neste computador": "you can have up to 5 accounts on this computer",

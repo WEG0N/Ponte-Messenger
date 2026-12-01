@@ -378,6 +378,27 @@ export const commands = {
 	muteChannel: (jid: string, muted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mute_channel", { jid, muted }, options),
 	/**  Reagir a uma publicação (H04); emoji vazio remove. */
 	reactChannel: (jid: string, id: string, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("react_channel", { jid, id, emoji }, options),
+	/**  Criar canal (H05). Devolve o JID do canal novo, que já aparece na lista. */
+	createChannel: (name: string, description: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_channel", { name, description }, options),
+	/**  Pesquisar canais no diretório (H03); com a busca vazia, os recomendados. Os que já sigo vêm marcados. */
+	searchChannels: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<ChannelPreview_Serialize[]>("search_channels", { query }, options),
+	/**
+	 *  Começa a arrastar o arquivo da mensagem. Só funciona com o botão do mouse ainda apertado (o arrasto começa no
+	 *  gesto); se ele já foi solto, nada acontece. Devolve `true` se o arquivo foi solto em algum lugar.
+	 */
+	dragMediaOut: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("drag_media_out", { jid, id }, options),
+	/**  Código de segurança da conversa individual (E07): 60 dígitos, ou `null` se ainda não há sessão cifrada. */
+	securityCode: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("security_code", { jid }, options),
+	/**  Mudar nome e descrição do canal (H05, dono ou administrador). Descrição vazia tira a descrição. */
+	editChannel: (jid: string, name: string, description: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("edit_channel", { jid, name, description }, options),
+	/**  Trocar (JPEG quadrado, recortado na interface) ou tirar a foto do canal (H05). A foto guardada é esquecida. */
+	setChannelPhoto: (jid: string, jpeg: number[] | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_channel_photo", { jid, jpeg }, options),
+	/**  Apagar o canal (H05, só o dono): some para todos os seguidores e sai da lista. */
+	deleteChannel: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_channel", { jid }, options),
+	/**  Publicar um texto no canal (H05, dono ou administrador). A publicação aparece ao recarregar as publicações. */
+	postChannel: (jid: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("post_channel", { jid, text }, options),
+	/**  Publicar uma enquete no canal (H05). */
+	postChannelPoll: (jid: string, question: string, options: string[], multiple: boolean, _options?: InvokeOptions) => __TAURI_INVOKE<null>("post_channel_poll", { jid, question, options, multiple }, _options),
 	/**  Ativa a transcrição: baixa o modelo em segundo plano (o andamento chega por `TranscriptionStateEvent`). */
 	enableTranscription: (options?: InvokeOptions) => __TAURI_INVOKE<null>("enable_transcription", undefined, options),
 	/**  Desativa: cancela o download, se houver, e apaga o modelo. As transcrições já feitas continuam nas mensagens. */
@@ -638,6 +659,8 @@ export type CallParticipant_Deserialize = {
 	/**  "connected", "ringing"… (como o servidor informa). */
 	state: string,
 	hand: boolean,
+	/**  Falando agora (o mais alto da chamada, medido no áudio recebido). */
+	speaking: boolean,
 	/**  Compartilhando a tela. */
 	sharing: boolean,
 	/**  Última reação e quando chegou (ms); a interface mostra por alguns segundos. */
@@ -652,6 +675,8 @@ export type CallParticipant_Serialize = {
 	/**  "connected", "ringing"… (como o servidor informa). */
 	state: string,
 	hand: boolean,
+	/**  Falando agora (o mais alto da chamada, medido no áudio recebido). */
+	speaking: boolean,
 	/**  Compartilhando a tela. */
 	sharing: boolean,
 	/**  Última reação e quando chegou (ms); a interface mostra por alguns segundos. */
@@ -1573,7 +1598,9 @@ export type MessageAction =
 /**  Tipo de mensagem, para prévia e ícone na lista (o conteúdo completo é da Fase 5). */
 export type MessageKind = "text" | "image" | "video" | "audio" | "voice_note" | "document" | "sticker" | "location" | "contact" | "poll" | 
 /**  Evento (C18). */
-"event" | "system" | "other";
+"event" | 
+/**  Chegou, mas ainda não foi decifrada (C20): "Aguardando esta mensagem" até a de verdade chegar com o mesmo id. */
+"pending" | "system" | "other";
 
 /**
  *  Estado de entrega de uma mensagem enviada por esta conta (C13). Só avança: um recibo atrasado nunca rebaixa
@@ -1619,6 +1646,8 @@ export type MessageView_Deserialize = {
 	view_once: boolean,
 	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
 	gif: boolean,
+	/**  Vídeo-mensagem circular (D09). */
+	round: boolean,
 	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
 	album?: string | null,
 	/**  Etiqueta de quem mandou, no grupo (F11). */
@@ -1659,6 +1688,8 @@ export type MessageView_Serialize = {
 	view_once: boolean,
 	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
 	gif: boolean,
+	/**  Vídeo-mensagem circular (D09). */
+	round: boolean,
 	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
 	album: string | null,
 	/**  Etiqueta de quem mandou, no grupo (F11). */
