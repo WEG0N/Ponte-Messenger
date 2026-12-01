@@ -15,7 +15,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | A08 | Sincronização inicial e offline | 🟨 | ok | 01/12/2026 | histórico inicial chegou (blocos RECENT e bootstrap); aviso de app state incompleto no começo |
 | A09 | Vinculação por passkey | ⬜ |  |  |  |
 | A10 | Várias contas no mesmo app | 🟨 |  |  |  |
-| B01 | Lista de conversas | 🟨 | falha → corrigido | 01/12/2026 | apareciam conversas vazias (cascas do histórico: contatos da agenda, uma farmácia aberta sem mensagens no celular de teste); o celular esconde. Corrigido: a lista só mostra conversas com mensagem, grupos, fixadas, favoritas, com rascunho ou limpas. Conferir na próxima instalação |
+| B01 | Lista de conversas | 🟨 | falha → corrigido | 01/12/2026 | apareciam conversas vazias (cascas do histórico: contatos da agenda, uma farmácia aberta sem mensagens no celular de teste); o celular esconde. Corrigido: a lista só mostra conversas com mensagem, grupos, fixadas, favoritas, com rascunho ou limpas. Conferido na 2ª instalação: ok |
 | B02 | Fixar conversa | 🟨 | ok | 01/12/2026 | fixar e desafixar sincronizam nos dois sentidos |
 | B03 | Arquivar | 🟨 | ok | 01/12/2026 | arquivar no Ponte e desarquivar no celular sincronizam |
 | B04 | Silenciar conversa | 🟨 | ok | 01/12/2026 | silenciar 8 h sincroniza e suprime o aviso do Windows |
@@ -72,14 +72,14 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | D10 | Figurinhas | 🟨 | ok | 01/12/2026 | figurinha recebida sem fundo |
 | D11 | Criador de figurinhas | 🟨 |  |  |  |
 | D12 | Visualizador de mídia | 🟨 | ok | 01/12/2026 | foto abre grande no visualizador |
-| D13 | Editor antes de enviar | 🟨 | falha → corrigido | 01/12/2026 | prévia vazia e editor com "Não foi possível abrir a imagem": o protocolo media:// só servia arquivos já no banco, e o anexo preparado ainda não está (defeito desde a Fase 6b). Corrigido: o núcleo guarda na memória o tipo dos anexos preparados. Conferir na próxima instalação |
+| D13 | Editor antes de enviar | 🟨 | falha → corrigido | 01/12/2026 | prévia vazia e editor com "Não foi possível abrir a imagem": o protocolo media:// só servia arquivos já no banco, e o anexo preparado ainda não está (defeito desde a Fase 6b). Corrigido: o núcleo guarda na memória o tipo dos anexos preparados. Conferido na 2ª instalação: prévia e editor ok |
 | D14 | Câmera do PC | 🟨 |  |  |  |
 | D15 | Mídia, links e documentos | 🟨 |  |  |  |
 | D16 | Download automático e armazenamento | 🟨 |  |  |  |
 | E01 | Lista de contatos | 🟨 |  |  |  |
 | E02 | Pesquisa de contatos | 🟨 |  |  |  |
 | E03 | Fotos de perfil | 🟨 |  |  |  |
-| E04 | Dados do contato | 🟨 | falha → corrigido | 01/12/2026 | na conversa individual o topo (foto e nome) estava desligado e os dados do contato não abriam. Corrigido, e a foto na lista ganhou o cartão de perfil do app oficial (mensagem, voz, vídeo, dados). Conferir na próxima instalação |
+| E04 | Dados do contato | 🟨 | falha → corrigido | 01/12/2026 | na conversa individual o topo (foto e nome) estava desligado e os dados do contato não abriam. Corrigido, e a foto na lista ganhou o cartão de perfil do app oficial (mensagem, voz, vídeo, dados). Conferido na 2ª instalação: ok. Depois, clicar fora do cartão ou dar Enter num botão dele também abria a conversa por baixo; corrigido |
 | E05 | Bloquear/desbloquear | 🟨 |  |  |  |
 | E06 | Adicionar/editar contato pelo desktop | 🟨 |  |  |  |
 | E07 | Código de segurança | 🟨 |  |  |  |
@@ -124,7 +124,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | J04 | Chamada em grupo | 🟨 | ok | 01/12/2026 | chamada no grupo de teste; destaque de quem fala acompanha P |
 | J05 | Controles | 🟨 | ok | 01/12/2026 | mudo e desligar nos dois lados |
 | J06 | Compartilhar tela | 🟨 | ok | 01/12/2026 | compartilhar uma janela: P vê só a janela |
-| J07 | Links de chamada / sala de espera | 🟨 |  |  |  |
+| J07 | Links de chamada / sala de espera | 🟨 | falha → corrigido | 01/12/2026 | link de vídeo ok; o de voz não abria no celular: o Ponte gerava `call.whatsapp.com/audio/…`, e o celular só abre `/voice/…`. Corrigido (links antigos com `/audio/` continuam aceitos ao colar). Conferir na próxima instalação |
 | J08 | Histórico de chamadas | 🟨 | ok | 01/12/2026 | histórico com direção e horário, incluindo chamada feita pelo celular de teste |
 | J09 | Transferir chamada entre dispositivos | ⬜ |  |  |  |
 | J10 | Reações e levantar a mão | 🟨 | ok | 01/12/2026 | reações e mão levantada no grupo |
@@ -146,10 +146,10 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | K12 | Logs sem dados privados | 🟨 |  |  |  |
 | L01 | Perfil | 🟨 |  |  |  |
 | L02 | Notificações | 🟨 |  |  |  |
-| L03 | Aparência | 🟨 |  |  |  |
+| L03 | Aparência | 🟨 | ok | 01/12/2026 | papel de parede "Desenhos" (traços próprios) conferido; a pedido do usuário virou o padrão, com a opção "Liso" |
 | L04 | Conversas | 🟨 |  |  |  |
 | L05 | Armazenamento | 🟨 |  |  |  |
-| L06 | Dispositivos conectados | 🟨 |  |  |  |
+| L06 | Dispositivos conectados | 🟨 | falha → corrigido | 01/12/2026 | no celular, o Ponte aparecia em Aparelhos conectados sem nome nem plataforma: ia com o tipo UNKNOWN da biblioteca. Agora vai como aplicativo de computador (DESKTOP) com o nome "Ponte Messenger"; no código por número, o sistema vai como "Windows". Só vale para vinculações novas. Conferir na próxima vinculação |
 | L07 | Idioma | 🟨 |  |  |  |
 | L08 | Atalhos de teclado | 🟨 |  |  |  |
 | L09 | Áudio e vídeo | 🟨 |  |  |  |
@@ -174,7 +174,10 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 ## Observações
 
 - **Atualizador:** a cada abertura registra erro ao buscar o `latest.json`, porque a versão ainda não está publicada
-  (repositório privado). Esperado até a publicação.
+  (repositório privado). Esperado até a publicação. "Procurar atualizações" mostrava o erro cru do plugin em inglês
+  ("Could not fetch a valid release JSON from the remote"); agora mostra uma frase em português.
+- **Repositório:** publicado como `WEG0N/Ponte-Messenger` (o GitHub troca o espaço por hífen); o endereço do
+  `latest.json` acompanha o nome novo.
 
 - **Contatos (E01):** a aba mostra a agenda do celular de teste (sincronizada pela conta Google, com pessoas que só
   falaram com a conta pessoal). É o comportamento oficial: o WhatsApp sincroniza a agenda do aparelho principal.

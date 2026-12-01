@@ -36,7 +36,23 @@ export function ProfileCard({
   };
   const action = "flex flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-xs text-accent hover:bg-surface-2";
   return (
-    <div className="fixed inset-0 z-40" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
+    // O cartão fica dentro da linha da conversa: cliques e teclas não podem subir até ela (abririam a conversa).
+    <div
+      className="fixed inset-0 z-40"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-label={t("Perfil de {0}", { 0: chat.title })}

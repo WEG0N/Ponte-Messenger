@@ -259,10 +259,10 @@ button {
 }
 
 /* Papel de parede da conversa (configuração): tons claros e escuros; "default" usa o fundo da paleta. */
-/* "Desenhos": padrão de traços próprio do Ponte (desenhos.svg, gerado por um script e desenhado do zero), usado
+/* Padrão, "Desenhos": traços próprios do Ponte (desenhos.svg, gerado por um script e desenhado do zero), usado
    como máscara sobre a cor do tema, para acompanhar a paleta e o modo escuro. */
-[data-wallpaper="doodles"] { position: relative; isolation: isolate; background-color: var(--chat-bg); }
-[data-wallpaper="doodles"]::before {
+[data-wallpaper="default"] { position: relative; isolation: isolate; background-color: var(--chat-bg); }
+[data-wallpaper="default"]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -273,8 +273,8 @@ button {
   -webkit-mask: url("./desenhos.svg") repeat 0 0 / 320px 320px;
   mask: url("./desenhos.svg") repeat 0 0 / 320px 320px;
 }
-:root[data-theme="dark"] [data-wallpaper="doodles"]::before { background-color: var(--muted); opacity: 0.14; }
-.wallpaper-swatch[data-wallpaper="doodles"]::before { -webkit-mask-size: 110px 110px; mask-size: 110px 110px; opacity: 0.35; }
+:root[data-theme="dark"] [data-wallpaper="default"]::before { background-color: var(--muted); opacity: 0.14; }
+.wallpaper-swatch[data-wallpaper="default"]::before { -webkit-mask-size: 110px 110px; mask-size: 110px 110px; opacity: 0.35; }
 [data-wallpaper="sage"] { background-color: #dfe9df; }
 [data-wallpaper="sand"] { background-color: #efe6d4; }
 [data-wallpaper="sky"] { background-color: #dce8f0; }

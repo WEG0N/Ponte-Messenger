@@ -95,8 +95,8 @@ export function NotificationSettings() {
 }
 
 const WALLPAPERS: { id: string; label: string }[] = [
-  { id: "default", label: t("Padrão do tema") },
-  { id: "doodles", label: t("Desenhos") },
+  { id: "default", label: t("Desenhos (padrão)") },
+  { id: "plain", label: t("Liso") },
   { id: "sage", label: t("Sálvia") },
   { id: "sand", label: t("Areia") },
   { id: "sky", label: t("Céu") },
@@ -191,7 +191,7 @@ export function ChatSettings() {
               aria-label={w.label}
               title={w.label}
               data-wallpaper={w.id}
-              className={`wallpaper-swatch relative h-7 w-7 overflow-hidden rounded-full border-2 ${w.id === "default" || w.id === "doodles" ? "bg-chat" : ""} ${p.wallpaper === w.id ? "border-accent" : "border-border"}`}
+              className={`wallpaper-swatch relative h-7 w-7 overflow-hidden rounded-full border-2 ${w.id === "default" || w.id === "plain" ? "bg-chat" : ""} ${p.wallpaper === w.id ? "border-accent" : "border-border"}`}
               onClick={() => saveAll({ ...p, wallpaper: w.id })}
             />
           ))}

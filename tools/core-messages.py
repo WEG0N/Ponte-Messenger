@@ -29,7 +29,8 @@ PATTERNS = [
     r"\bmap_err\(\s*\|_\|\s*" + STR,
     r"\bthrow_ui\(\s*" + STR,
 ]
-MARKED = re.compile(STR + r"[^\n]*//\s*texto da interface")
+# Uma linha só: senão o fim de uma aspa anterior vira o começo de um "texto" que atravessa linhas.
+MARKED = re.compile(r'"((?:[^"\\\n]|\\.)*)"[^\n]*//\s*texto da interface')
 
 
 def files():

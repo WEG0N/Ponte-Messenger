@@ -216,11 +216,12 @@ pub fn parse_call_link(s: &str) -> Option<(bool, String)> {
     ok(s).then(|| (false, s.to_owned()))
 }
 
-/// O endereço do link de chamada.
+/// O endereço do link de chamada, no formato que o app do celular abre (`/voice/` ou `/video/`). O protocolo
+/// chama a mídia de voz de "audio", mas um endereço com `/audio/` não abre a chamada no celular.
 pub fn call_link_url(video: bool, token: &str) -> String {
     format!(
         "https://call.whatsapp.com/{}/{token}",
-        if video { "video" } else { "audio" }
+        if video { "video" } else { "voice" }
     )
 }
 
@@ -314,6 +315,9 @@ mod tests {
         assert_eq!(parse_call_link(&"a".repeat(65)), None);
         let url = call_link_url(true, "AbC");
         assert_eq!(parse_call_link(&url), Some((true, "AbC".into())));
+        let url = call_link_url(false, "AbC");
+        assert_eq!(url, "https://call.whatsapp.com/voice/AbC");
+        assert_eq!(parse_call_link(&url), Some((false, "AbC".into())));
     }
 
     use super::*;

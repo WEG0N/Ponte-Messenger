@@ -37,10 +37,28 @@ fn enabled(core: &Core) -> bool {
 
 async fn find(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
     app.updater()
-        .map_err(|e| e.to_string())?
+        .map_err(explain)?
         .check()
         .await
-        .map_err(|e| e.to_string())
+        .map_err(explain)
+}
+
+/// O erro do atualizador em palavras do Ponte (o plugin só fala inglês técnico). O original vai para o log.
+fn explain(e: tauri_plugin_updater::Error) -> String {
+    use tauri_plugin_updater::Error as E;
+    tracing::debug!(erro = %e, "atualizador");
+    match e {
+        E::ReleaseNotFound | E::TargetNotFound(_) | E::TargetsNotFound(_) => {
+            "Nenhuma versão publicada foi encontrada. Tente de novo mais tarde.".into() // texto da interface
+        }
+        E::Reqwest(_) | E::Network(_) => {
+            "Sem conexão com o servidor de atualizações. Confira a internet e tente de novo.".into() // texto da interface
+        }
+        E::Minisign(_) | E::Base64(_) | E::SignatureUtf8(_) => {
+            "A atualização não passou na conferência da assinatura e não foi instalada.".into() // texto da interface
+        }
+        _ => "Não foi possível atualizar agora. Tente de novo mais tarde.".into(), // texto da interface
+    }
 }
 
 fn info(u: &tauri_plugin_updater::Update) -> UpdateInfo {
@@ -78,7 +96,7 @@ pub(crate) async fn install_update(app: AppHandle) -> Result<(), String> {
         || tracing::info!("atualização baixada e conferida; instalando"),
     )
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(explain)?;
     app.restart();
 }
 

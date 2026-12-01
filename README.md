@@ -1,37 +1,126 @@
-# Ponte
+<p align="center">
+  <img src="apps/desktop/src-tauri/icons/128x128.png" width="96" alt="">
+</p>
 
-Cliente desktop independente para WhatsApp no Windows, com núcleo em Rust e interface Tauri 2 + React.
-**Não é um produto oficial do WhatsApp nem da Meta.** Uso pessoal e privado (ADR 0007).
+<h1 align="center">Ponte Messenger</h1>
 
-Estado: **Fase 2 — Fundação.** A arquitetura definitiva foi aprovada em 23/11/2026.
+<p align="center">
+  Cliente desktop independente para WhatsApp no Windows: leve, nativo e em português.<br>
+  <strong>Não é um produto oficial do WhatsApp nem da Meta.</strong>
+</p>
 
-## Documentos
+<p align="center">
+  <a href="https://github.com/WEG0N/Ponte-Messenger/releases/latest"><strong>Baixar a versão mais recente</strong></a>
+  · <a href="#recursos">Recursos</a>
+  · <a href="#instalação">Instalação</a>
+  · <a href="#privacidade-e-segurança">Privacidade</a>
+  · <a href="#compilar-a-partir-do-código">Compilar</a>
+  · <a href="#english">English</a>
+</p>
 
-- [Arquitetura definitiva](docs/03-arquitetura-definitiva.md) e [ADRs](docs/adr/README.md)
-- [Matriz de paridade funcional](docs/02-matriz-paridade.md)
-- [Análise técnica inicial](docs/01-analise-tecnica.md) (histórico)
-- [Protótipos da Fase 1 e relatórios](spikes/README.md)
+![Ponte Messenger com uma conversa aberta](docs/imagens/demo/01-conversa.png)
 
-## Estrutura
+> As imagens desta página foram feitas com o **motor simulado** do Ponte, que mostra só conversas e pessoas
+> fictícias (por isso a faixa "Motor simulado" no topo). No uso normal essa faixa não aparece.
 
+## O que é
+
+O Ponte Messenger conecta ao WhatsApp como um **aparelho conectado**, do mesmo jeito que o WhatsApp Web: o celular
+continua sendo a conta principal e o Ponte aparece em *Aparelhos conectados*. O núcleo é escrito em Rust e a
+interface usa Tauri 2 com React, então o app abre rápido, ocupa pouca memória e funciona como um programa do Windows
+de verdade: bandeja, avisos com resposta direta, iniciar com o Windows, atalhos de teclado e arrastar arquivos de e
+para o Explorador.
+
+<table>
+  <tr>
+    <td><img src="docs/imagens/demo/02-conversa-escuro.png" alt="Conversa no tema escuro"></td>
+    <td><img src="docs/imagens/demo/03-cartao-perfil.png" alt="Cartão de perfil aberto pela foto na lista"></td>
+  </tr>
+  <tr>
+    <td align="center">Tema escuro, paleta Floresta</td>
+    <td align="center">Cartão de perfil: mensagem, voz, vídeo e dados</td>
+  </tr>
+  <tr>
+    <td><img src="docs/imagens/demo/04-dados-contato.png" alt="Painel de dados do contato"></td>
+    <td><img src="docs/imagens/demo/05-configuracoes.png" alt="Configurações"></td>
+  </tr>
+  <tr>
+    <td align="center">Dados do contato</td>
+    <td align="center">Configurações: paletas, tema, papel de parede e mais</td>
+  </tr>
+</table>
+
+## Recursos
+
+- **Conversas:** vinculação por QR ou por código no número, conversas e contatos sincronizados, respostas,
+  encaminhamento, edição, apagar, reações, menções, enquetes, eventos, mensagens temporárias, fixar, favoritas, listas,
+  conversas trancadas e busca.
+- **Mídia:** fotos, vídeos, álbuns, GIFs, documentos, figurinhas (com criador de figurinhas), mensagens de voz com
+  transcrição feita no próprio computador, vídeo-mensagens circulares, editor de imagem antes de enviar, câmera do PC
+  e arrastar arquivos de e para o Explorador.
+- **Grupos, comunidades, canais** (seguir, buscar, criar e publicar) **e status.**
+- **Chamadas:** voz e vídeo, individuais e em grupo, compartilhar a tela, reações, mão levantada, destaque de quem
+  está falando e links de chamada.
+- **WhatsApp Business:** etiquetas, respostas rápidas e mensagens com botões.
+- **Privacidade:** controles da conta (visto por último, foto, recado, confirmação de leitura), contatos bloqueados e
+  bloqueio do app com Windows Hello ou senha.
+- **Aparência:** paletas próprias em verde, tema claro e escuro, papel de parede com desenhos próprios, zoom e
+  interface em português e inglês.
+- **Atualização automática:** as versões são assinadas, e nada é instalado sem você pedir.
+
+A lista completa, item por item e com o estado de cada um, está na
+[matriz de paridade](docs/02-matriz-paridade.md).
+
+## Instalação
+
+Requisitos: Windows 10 ou 11, 64 bits. O WebView2 já vem no Windows 11. No Windows 10, se faltar, o instalador
+instala.
+
+1. Baixe `PonteMessenger_<versão>_x64-setup.exe` na [página de versões](https://github.com/WEG0N/Ponte-Messenger/releases/latest).
+2. Abra o instalador. Ele instala só para o seu usuário e não pede senha de administrador.
+3. O instalador ainda não tem assinatura de código da Microsoft, então o Windows pode mostrar "O Windows protegeu o
+   computador". Clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+Para conferir se o arquivo é o mesmo que foi publicado, compare o resultado deste comando com o `SHA256SUMS.txt` da
+versão:
+
+```powershell
+Get-FileHash .\PonteMessenger_0.1.0_x64-setup.exe -Algorithm SHA256
 ```
-crates/
-  core-domain/     tipos de domínio, sem IO (identidades, estado de conexão, eventos)
-  telemetry/       logs com redação obrigatória de dados pessoais
-  security/        chave mestra protegida por DPAPI, derivação de subchaves (HKDF)
-  store/           app.db cifrado (SQLCipher): validação rápida de chave, migrações
-  wa-adapter/      trait WaEngine (camada anti-corrupção) e protocol.db cifrado
-  wa-engine-sim/   motor simulado para testes e desenvolvimento sem conta real
-apps/desktop/      app Tauri 2 (src-tauri/) + React (src/)
-tools/             dev-env, fetch-vendor, smoke, measure-tree
-vendor/            whatsapp-rust no commit de vendor/WHATSAPP_RUST_REV (obtido por tools/fetch-vendor.ps1)
-spikes/            protótipos descartáveis da Fase 1
-```
 
-## Desenvolvimento (Windows)
+### Vincular ao celular
 
-Pré-requisitos: Visual Studio Build Tools 18 (MSVC + Windows SDK), Rust via rustup, Node.js 24, Strawberry Perl
-(portátil em `tools/strawberry-perl/` ou instalado), WebView2 Runtime.
+1. No celular, abra o WhatsApp e vá em **Aparelhos conectados** › **Conectar um aparelho**.
+2. Aponte a câmera para o QR que aparece no Ponte. Se preferir, escolha **Vincular com número de telefone** no Ponte
+   e digite no celular o código mostrado.
+3. As conversas recentes chegam em alguns instantes. Para desconectar, use **Configurações** › **Desconectar este
+   computador** no Ponte ou *Aparelhos conectados* no celular.
+
+### Atualizações
+
+O Ponte procura versões novas uma vez por dia (dá para desligar em Configurações) e também pelo botão
+**Procurar atualizações**. Uma versão só é instalada se a assinatura dela confere com a chave embutida no app.
+
+## Privacidade e segurança
+
+- **Criptografia de ponta a ponta:** feita pela biblioteca [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust),
+  no mesmo protocolo do WhatsApp. O Ponte não implementa criptografia própria.
+- **Dados neste computador:** conversas, contatos e mídia ficam num banco cifrado (SQLCipher), com a chave protegida
+  pelo Windows (DPAPI) e presa à sua conta de usuário.
+- **Sem dados de uso:** o Ponte não envia estatísticas nem relatórios a ninguém. Fora os servidores do WhatsApp, ele
+  só acessa o GitHub (atualizações), o Hugging Face (o modelo de transcrição, se você ativar), o site de um link que
+  você recebe (para a prévia) e o OpenStreetMap (mapas de localização).
+- **Registros sem dados pessoais:** os logs locais nunca guardam conteúdo de mensagens, nomes nem números.
+- **Proteção da conta:** limites de envio, encaminhamento e criação de canais parecidos com os do app oficial, para
+  reduzir o risco de restrição ([ADR 0011](docs/adr/0011-reduzir-risco-de-restricao.md)).
+
+> **Atenção:** o Ponte é um cliente não oficial. Os termos de uso do WhatsApp não preveem clientes de terceiros, e
+> existe o risco de a conta ser restringida. Use por sua conta e risco.
+
+## Compilar a partir do código
+
+Pré-requisitos: Visual Studio Build Tools (MSVC e Windows SDK), Rust via rustup, Node.js 24, Strawberry Perl
+(portátil em `tools/strawberry-perl/` ou instalado) e WebView2 Runtime.
 
 ```powershell
 . .\tools\dev-env.ps1
@@ -53,14 +142,60 @@ cd apps\desktop; npm ci; npm test; npx tauri build --no-bundle
 .\tools\smoke.ps1 -Exe "$env:CARGO_TARGET_DIR\release\ponte.exe"
 ```
 
-Para rodar com o motor simulado (sem conectar ao WhatsApp): `$env:PONTE_ENGINE = 'sim'` antes de abrir o app.
-A interface indica sempre quando o motor é o simulado.
+Para abrir sem conectar ao WhatsApp, com conversas fictícias, defina `$env:PONTE_ENGINE = 'sim'` antes de abrir o
+app. A interface sempre avisa quando o motor simulado está ligado.
+
+### Estrutura
+
+```
+crates/
+  core-domain/     tipos de domínio, sem IO
+  telemetry/       logs com redação obrigatória de dados pessoais
+  security/        chave mestra protegida por DPAPI, derivação de subchaves (HKDF)
+  store/           banco cifrado (SQLCipher) e migrações
+  sync/            conversas, mensagens e mídia no banco local
+  wa-adapter/      camada entre o Ponte e o whatsapp-rust
+  wa-engine-sim/   motor simulado para testes e demonstração
+  audio/           captura, reprodução e processamento de áudio das chamadas
+  video/           câmera, codificação e compartilhamento de tela
+  transcribe/      transcrição de áudio no próprio computador
+apps/desktop/      app Tauri 2 (src-tauri/) e React (src/)
+tools/             ambiente, pipeline, teste de fumaça, versão e pacote de código-fonte
+vendor/            whatsapp-rust no commit de vendor/WHATSAPP_RUST_REV
+```
+
+### Documentos
+
+- [Arquitetura](docs/03-arquitetura-definitiva.md) e [decisões (ADRs)](docs/adr/README.md)
+- [Matriz de paridade funcional](docs/02-matriz-paridade.md)
+- [Roteiro de homologação](docs/roteiro-homologacao.md)
+- [Notas de versão](CHANGELOG.md)
 
 ## Licença
 
-Código do Ponte Messenger: [MIT](LICENSE). O programa distribuído, com todas as dependências, é oferecido nos termos
-da [AGPL-3.0](LICENSES/AGPL-3.0.txt), com o código-fonte completo de cada versão (`tools/source-bundle.ps1`). O
-motivo é a cadeia criptográfica do whatsapp-rust: veja o [NOTICE](NOTICE) e o
+O código do Ponte Messenger está sob a [MIT](LICENSE). O programa distribuído, com todas as dependências, é oferecido
+nos termos da [AGPL-3.0](LICENSES/AGPL-3.0.txt), com o código-fonte completo de cada versão anexado à página da
+versão. O motivo é a cadeia criptográfica do whatsapp-rust: veja o [NOTICE](NOTICE) e o
 [ADR 0012](docs/adr/0012-distribuicao-agpl-com-codigo-fonte.md).
 
-O Ponte Messenger é um cliente independente. Não é um produto oficial do WhatsApp nem da Meta.
+O Ponte Messenger é um cliente independente. Não é afiliado, patrocinado nem aprovado pelo WhatsApp ou pela Meta.
+"WhatsApp" é uma marca da WhatsApp LLC, citada aqui só para dizer com qual serviço o Ponte conecta.
+
+---
+
+## English
+
+**Ponte Messenger** is an independent WhatsApp desktop client for Windows, with a Rust core and a Tauri 2 + React
+interface. It links as a *linked device*, like WhatsApp Web, and supports chats, media, groups, communities,
+channels, status, voice and video calls (1:1 and group, with screen sharing), WhatsApp Business labels and quick
+replies, app lock with Windows Hello, an encrypted local database, signed automatic updates, and a Portuguese and
+English interface.
+
+- **Download:** [latest release](https://github.com/WEG0N/Ponte-Messenger/releases/latest). The installer is not
+  code-signed yet, so Windows SmartScreen may warn you: choose *More info* › *Run anyway*.
+- **Privacy:** end-to-end encryption comes from the whatsapp-rust library (no custom cryptography). No usage data is
+  sent anywhere, and local logs never contain message content, names or numbers.
+- **Warning:** this is an unofficial client, and using it may put your account at risk of restriction.
+- **License:** source code under MIT; the distributed program under AGPL-3.0, with full source for every release.
+
+Not affiliated with, sponsored or endorsed by WhatsApp or Meta.

@@ -49,7 +49,8 @@ pub struct Preferences {
     pub global_shortcut: bool,
     /// Trocar texto por emoji ao digitar (":)" vira 🙂).
     pub emoji_replace: bool,
-    /// Papel de parede da conversa: "default", "doodles" (desenhos do Ponte) ou um dos tons de `WALLPAPERS`.
+    /// Papel de parede da conversa: "default" (os desenhos do Ponte), "plain" (só a cor do tema) ou um dos tons de
+    /// `WALLPAPERS`.
     pub wallpaper: String,
     /// Baixar sozinho (D16), quando aparece na tela: fotos, áudios, vídeos e documentos (até 8 MB, 16 MB nos
     /// vídeos).
@@ -60,7 +61,7 @@ pub struct Preferences {
 }
 
 /// Papéis de parede aceitos (a interface tem as cores de cada tema).
-pub const WALLPAPERS: [&str; 7] = ["default", "doodles", "sage", "sand", "sky", "rose", "slate"];
+pub const WALLPAPERS: [&str; 7] = ["default", "plain", "sage", "sand", "sky", "rose", "slate"];
 
 impl Default for Preferences {
     fn default() -> Self {
@@ -92,7 +93,8 @@ impl Preferences {
     /// Corrige valores fora da faixa (arquivo editado à mão, versão antiga).
     pub fn sanitized(mut self) -> Self {
         self.zoom = self.zoom.clamp(ZOOM_MIN, ZOOM_MAX);
-        if !WALLPAPERS.contains(&self.wallpaper.as_str()) {
+        // "doodles" era a opção dos desenhos antes de eles virarem o padrão.
+        if self.wallpaper == "doodles" || !WALLPAPERS.contains(&self.wallpaper.as_str()) {
             "default".clone_into(&mut self.wallpaper);
         }
         self

@@ -22,7 +22,7 @@ const call: ActiveCall = {
   feeds: [{ id: 0, jid: "5511900000002@s.whatsapp.net" }],
   screen_on: false,
   hand_raised: false,
-  link: "https://call.whatsapp.com/audio/x",
+  link: "https://call.whatsapp.com/voice/x",
   admin: true,
   approval: true,
   waiting: [{ jid: "5511900000003@s.whatsapp.net", name: "Caio", state: "waiting", hand: false, speaking: false, sharing: false, reaction: null, reaction_at: null }],

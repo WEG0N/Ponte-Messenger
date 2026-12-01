@@ -497,6 +497,16 @@ fn watch_call(
     });
 }
 
+/// Como o Ponte se apresenta ao vincular (o que o celular mostra em "Aparelhos conectados"): o nome do Ponte e o tipo
+/// "aplicativo de computador" (DESKTOP), que é o que ele é. Sem tipo (UNKNOWN, o padrão da biblioteca) o celular não
+/// mostra nome nem plataforma. Não se passa por navegador nem pelo app oficial do Windows (UWP). Só vale para as
+/// vinculações feitas depois: o servidor guarda o que foi informado no pareamento.
+fn device_props() -> DevicePropsOverride {
+    DevicePropsOverride::new()
+        .with_os(DEVICE_NAME)
+        .with_platform_type(waproto::whatsapp::device_props::PlatformType::DESKTOP)
+}
+
 fn link_media(video: bool) -> whatsapp_rust::wacore::types::group_call::CallLinkMedia {
     use whatsapp_rust::wacore::types::group_call::CallLinkMedia as M;
     if video { M::Video } else { M::Audio }
@@ -610,7 +620,7 @@ impl WaEngine for WhatsAppRustEngine {
         });
         let bot = Bot::builder()
             .with_backend(store)
-            .with_device_props(DevicePropsOverride::new().with_os(DEVICE_NAME))
+            .with_device_props(device_props())
             .with_inbound_durability_hook_arc(durability)
             .with_history_sync_capture_hook_arc(keeper)
             .on_event(move |ev, client| {
@@ -690,6 +700,8 @@ impl WaEngine for WhatsAppRustEngine {
             .pair_with_code(PairCodeOptions {
                 phone_number,
                 show_push_notification: true,
+                // O código por número exige um sistema de verdade no nome exibido; sem isso o nome do Ponte vira "Linux".
+                display_os: Some("Windows".into()),
                 ..Default::default()
             })
             .await
@@ -2624,7 +2636,8 @@ impl WaEngine for WhatsAppRustEngine {
             .create_call_link(link_media(video))
             .await
             .map_err(call_error)?;
-        Ok(link.url())
+        // `link.url()` da biblioteca usa `/audio/` para voz, que o celular não abre.
+        Ok(ponte_core_domain::call::call_link_url(video, &link.token))
     }
 
     async fn preview_call_link(&self, link: &str) -> Result<crate::CallLinkInfo, EngineError> {

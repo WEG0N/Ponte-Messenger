@@ -1,5 +1,9 @@
 {
-  "arrastar para fora só no Windows": "dragging out only works on Windows",
+  "Nenhuma versão publicada foi encontrada. Tente de novo mais tarde.": "No published version was found. Try again later.",
+  "Sem conexão com o servidor de atualizações. Confira a internet e tente de novo.": "Can't reach the update server. Check your internet connection and try again.",
+  "A atualização não passou na conferência da assinatura e não foi instalada.": "The update failed the signature check and was not installed.",
+  "Não foi possível atualizar agora. Tente de novo mais tarde.": "Couldn't update right now. Try again later.",
+  "arrastar para fora só no Windows":"dragging out only works on Windows",
   "baixe a mídia antes de arrastar": "download the media before dragging it",
   "descrição longa demais (máximo de 2048 caracteres)": "description too long (up to 2048 characters)",
   "nome longo demais (máximo de 100 caracteres)": "name too long (up to 100 characters)",

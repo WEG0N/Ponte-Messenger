@@ -20,6 +20,7 @@ Meta).
   cifrados neste computador.
 - **Avisos do Windows:** com resposta direta, mais a bandeja, iniciar com o Windows, atalhos de teclado e a interface em
   português e inglês.
+- **Aparência:** paletas próprias em verde, tema claro e escuro e papel de parede com desenhos próprios.
 - **Atualização automática:** as versões são assinadas, e nada é instalado sem você pedir.
 
 O programa é distribuído nos termos da AGPL-3.0, e o código-fonte completo acompanha esta versão (veja o NOTICE).
@@ -40,6 +41,7 @@ First release of Ponte Messenger, an independent client for Windows (not an offi
   and media on this computer.
 - **Windows notifications:** with direct reply, plus the tray, start with Windows, keyboard shortcuts and the
   interface in Portuguese and English.
+- **Look:** our own green palettes, light and dark themes and a wallpaper with our own doodles.
 - **Automatic updates:** releases are signed, and nothing is installed unless you ask.
 
 The program is distributed under the AGPL-3.0, and the complete source code comes with this release (see NOTICE).

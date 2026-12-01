@@ -90,7 +90,7 @@ describe("chamadas", () => {
     expect(feedName(c, "5511900000009@s.whatsapp.net")).toBe("5511900000009");
     expect(feedName(call(), null)).toBe("Ana");
     expect(isGroupCall(c)).toBe(true);
-    expect(isGroupCall(call({ link: "https://call.whatsapp.com/audio/x" }))).toBe(true);
+    expect(isGroupCall(call({ link: "https://call.whatsapp.com/voice/x" }))).toBe(true);
     expect(isGroupCall(call())).toBe(false);
     expect(phaseLabel(call({ phase: { kind: "connecting" }, awaiting_admission: true }), 0)).toBe("Aguardando aprovação…");
   });

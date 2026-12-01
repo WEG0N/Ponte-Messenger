@@ -3457,7 +3457,7 @@ mod tests {
 
         // Link próprio: administra e aprova quem espera.
         let url = e.create_call_link(false).await.unwrap();
-        assert!(url.starts_with("https://call.whatsapp.com/audio/"));
+        assert!(url.starts_with("https://call.whatsapp.com/voice/"));
         let info = e.preview_call_link(&url).await.unwrap();
         assert!(info.is_admin && !info.video);
         assert!(e.preview_call_link("https://evil.example/x").await.is_err());

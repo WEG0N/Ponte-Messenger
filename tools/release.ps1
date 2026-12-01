@@ -18,7 +18,7 @@
   powershell -File tools\release.ps1 -AllowDirty   # só para testar o script
 #>
 param(
-  [string] $Repo = 'WEG0N/ponte',
+  [string] $Repo = 'WEG0N/Ponte-Messenger',
   [string] $Key = (Join-Path $env:USERPROFILE '.ponte\updater.key'),
   [switch] $AllowDirty
 )
