@@ -132,19 +132,19 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | J12 | Encerrar para todos / remover participante | 🟨 |  |  |  |
 | J13 | Qualidade e resiliência | 🟨 |  |  |  |
 | J14 | Silenciar chamadas desconhecidas | 🟨 |  |  |  |
-| K01 | Visto por último e online | 🟨 |  |  |  |
-| K02 | Foto do perfil | 🟨 |  |  |  |
-| K03 | Recado | 🟨 |  |  |  |
-| K04 | Confirmação de leitura | 🟨 |  |  |  |
-| K05 | Quem pode me adicionar a grupos | 🟨 |  |  |  |
-| K06 | Contatos bloqueados | 🟨 |  |  |  |
+| K01 | Visto por último e online | 🟨 | ok | 01/12/2026 | visto por último e online em "Ninguém": P deixou de ver; voltou ao normal |
+| K02 | Foto do perfil | 🟨 | ok | 01/12/2026 | privacidade da foto aplicada: P perdeu a foto e recuperou |
+| K03 | Recado | 🟨 | ok | 01/12/2026 | privacidade do recado aplicada em P |
+| K04 | Confirmação de leitura | 🟨 | ok | 01/12/2026 | confirmação de leitura desligada: P não viu tiques azuis; religada |
+| K05 | Quem pode me adicionar a grupos | 🟨 | ok | 01/12/2026 | quem pode adicionar a grupos: o celular de teste mostra o mesmo valor |
+| K06 | Contatos bloqueados | 🟨 | ok | 01/12/2026 | P bloqueada (não consegue mandar mensagem, aparece em Contatos bloqueados) e desbloqueada |
 | K07 | Temporizador padrão | 🟨 |  |  |  |
 | K08 | Privacidade avançada | 🟨 |  |  |  |
-| K09 | Bloqueio do app | 🟨 |  |  |  |
+| K09 | Bloqueio do app | 🟨 | ok | 01/12/2026 | Windows Hello e senha; nada aparece travado (Ctrl+L), nem no aviso do Windows |
 | K10 | Verificação em duas etapas, mudar número, apagar conta | 🟨 |  |  |  |
 | K11 | Criptografia local | 🟨 |  |  |  |
-| K12 | Logs sem dados privados | 🟨 |  |  |  |
-| L01 | Perfil | 🟨 |  |  |  |
+| K12 | Logs sem dados privados | 🟨 | ok | 01/12/2026 | log do dia (264 linhas) conferido por contagem, sem exibir conteúdo: nenhum número de telefone nem e-mail; os endereços aparecem só como marcadores (`<jid>`) |
+| L01 | Perfil | 🟨 | ok | 01/12/2026 | nome, recado e foto trocados no Ponte e vistos no celular de teste e em P |
 | L02 | Notificações | 🟨 |  |  |  |
 | L03 | Aparência | 🟨 | ok | 01/12/2026 | papel de parede "Desenhos" (traços próprios) conferido; a pedido do usuário virou o padrão, com a opção "Liso" |
 | L04 | Conversas | 🟨 |  |  |  |
@@ -172,6 +172,11 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | N05 | Conversas de terceiros (interoperabilidade UE) | 🟨 |  |  |  |
 
 ## Observações
+
+- **Narrador (bloco 8):** lista de conversas lida com nome, última mensagem e não lidas; conversa e botões da chamada
+  com nome falado. Sem falhas.
+- **Câmera e tela de verdade:** as chamadas reais (J03, J06) já usaram a câmera e o compartilhamento de tela; os testes
+  manuais `--ignored` da câmera e da tela ficam para quando o usuário pedir.
 
 - **Atualizador:** a cada abertura registra erro ao buscar o `latest.json`, porque a versão ainda não está publicada
   (repositório privado). Esperado até a publicação. "Procurar atualizações" mostrava o erro cru do plugin em inglês
