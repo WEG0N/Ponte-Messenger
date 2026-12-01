@@ -53,13 +53,14 @@ fn sim_script() -> Vec<ponte_wa_engine_sim::Step> {
     }
 }
 
-/// Grava os fatos de sincronização no `app.db` (materializador `ponte-sync`), numa transação por lote.
+/// Grava os fatos de sincronização no `app.db` (materializador `ponte-sync`): uma transação por lote, e os lotes
+/// grandes (blocos de histórico) em pedaços, para não prender o banco.
 pub struct DbSink(pub AppDb);
 
 impl SyncSink for DbSink {
     fn apply(&self, facts: Vec<SyncFact>) -> Result<(), String> {
         let mut conn = self.0.conn().map_err(|e| e.to_string())?;
-        ponte_sync::apply(&mut conn, &facts).map_err(|e| e.to_string())
+        ponte_sync::apply_chunked(&mut conn, &facts).map_err(|e| e.to_string())
     }
 
     fn link_card(&self, chat: &str, id: &str) -> Option<ponte_core_domain::card::LinkCard> {

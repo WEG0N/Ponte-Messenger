@@ -969,6 +969,31 @@ pub fn apply(c: &mut SqliteConnection, facts: &[SyncFact]) -> R<()> {
     })
 }
 
+/// Tamanho de cada pedaço de [`apply_chunked`]: perto de 0,4 s de trava de escrita (cerca de 2 700 fatos por segundo,
+/// medido em `tests/perf.rs`).
+pub const APPLY_CHUNK: usize = 1_000;
+
+/// Como [`apply`], mas os lotes grandes (blocos de histórico, com dezenas de milhares de fatos) vão em pedaços de
+/// [`APPLY_CHUNK`], cada um na sua transação. Uma transação só segurava a trava de escrita do banco por 10 a 15 s: o
+/// bloco seguinte desistia ("database is locked") e o resto do app ficava sem conexão.
+///
+/// O resultado é o mesmo de [`apply`]: os fatos convergem em qualquer ordem e repetidos (`tests/convergence.rs`).
+/// Os mapeamentos LID → número vão primeiro, para os pedaços seguintes já os acharem no banco. Se um pedaço falhar,
+/// os anteriores ficam gravados e quem chamou reenvia o lote inteiro (reaplicar não muda nada).
+pub fn apply_chunked(c: &mut SqliteConnection, facts: &[SyncFact]) -> R<()> {
+    if facts.len() <= APPLY_CHUNK {
+        return apply(c, facts);
+    }
+    let (maps, rest): (Vec<&SyncFact>, Vec<&SyncFact>) = facts
+        .iter()
+        .partition(|f| matches!(f, SyncFact::LidMapped { .. }));
+    let ordered: Vec<SyncFact> = maps.into_iter().chain(rest).cloned().collect();
+    for part in ordered.chunks(APPLY_CHUNK) {
+        apply(c, part)?;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------- consultas
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -20,7 +20,7 @@ const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 // Silencia o log do SQLCipher (por padrão ele escreve erros direto no stderr) antes de qualquer outra coisa.
 const QUIET: &str = "PRAGMA cipher_log_level = NONE;";
 // Por conexão. `busy_timeout` vem primeiro, antes de qualquer acesso que precise de trava.
-const BUSY: &str = "PRAGMA busy_timeout = 15000;";
+const BUSY: &str = "PRAGMA busy_timeout = 30000;";
 const PER_CONNECTION: &str = "PRAGMA foreign_keys = ON;";
 // O modo WAL fica gravado no arquivo: é aplicado uma vez, na conexão de validação. Aplicá-lo em cada conexão
 // do pool fazia as conexões disputarem a trava exclusiva e o pool esperar (~470 ms na Fase 2).
@@ -111,11 +111,13 @@ impl AppDb {
         }
 
         // 2. Pool com a chave em cada conexão.
-        // Conexões abertas sob demanda: o arranque espera só por uma.
+        // Conexões abertas sob demanda: o arranque espera só por uma. Com o WAL, quem só lê não espera quem grava;
+        // folga de conexões para a interface não ficar sem nenhuma enquanto o histórico grava, e espera maior que a
+        // do `busy_timeout` (antes eram 4 conexões e 5 s, e a sincronização de uma conta grande esgotava as duas).
         let pool = Pool::builder()
-            .max_size(4)
+            .max_size(8)
             .min_idle(Some(1))
-            .connection_timeout(Duration::from_secs(5))
+            .connection_timeout(Duration::from_secs(40))
             .connection_customizer(Box::new(Keyed(pragma)))
             .build(ConnectionManager::<SqliteConnection>::new(url))
             .map_err(|e| StoreError::Pool(e.to_string()))?;

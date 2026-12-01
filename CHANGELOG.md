@@ -3,6 +3,22 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.1
+
+Correção para contas com muito histórico.
+
+- Na primeira sincronização de uma conta grande, o banco deste computador ficava ocupado por vários segundos de cada
+  vez: aparecia "erro no pool de conexões: timed out waiting for connection" e partes do histórico demoravam a entrar.
+  Agora o histórico é gravado em pedaços menores, sem travar o resto do app.
+
+<!-- en -->
+
+Fix for accounts with a lot of history.
+
+- During the first sync of a large account, the database on this computer stayed busy for several seconds at a time:
+  "erro no pool de conexões: timed out waiting for connection" showed up and parts of the history took a while to
+  arrive. History is now written in smaller pieces, without blocking the rest of the app.
+
 ## 0.1.0
 
 Primeira versão do Ponte Messenger, cliente independente para Windows (não é um produto oficial do WhatsApp nem da
