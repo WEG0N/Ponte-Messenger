@@ -5,22 +5,22 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 
 | Item | Nome | Antes | Resultado | Data | Observação |
 |---|---|---|---|---|---|
-| A01 | Vincular por QR code | 🟨 |  |  |  |
+| A01 | Vincular por QR code | 🟨 | ok | 01/12/2026 | QR com o instalador da 0.1.0; conectou e sincronizou o histórico. A 1ª instalação foi feita pelas ferramentas do Claude e caiu na área redirecionada do pacote MSIX dele; refeita pelo usuário |
 | A02 | Vincular por número de telefone (código) | 🟨 |  |  |  |
-| A03 | Sessão persistente | 🟨 |  |  |  |
-| A04 | Reconexão inteligente | 🟨 |  |  |  |
+| A03 | Sessão persistente | 🟨 | ok | 01/12/2026 | saiu pela bandeja e reabriu: conectou em 0,7 s com a sessão guardada, sem QR |
+| A04 | Reconexão inteligente | 🟨 | ok | 01/12/2026 | internet cortada: Desconectado e de volta sozinho em ~13 s |
 | A05 | Desvinculação remota | 🟨 |  |  |  |
 | A06 | Sessão substituída / conflito | 🟨 |  |  |  |
 | A07 | Cliente desatualizado / restrição de conta | 🟨 |  |  |  |
-| A08 | Sincronização inicial e offline | 🟨 |  |  |  |
+| A08 | Sincronização inicial e offline | 🟨 | ok | 01/12/2026 | histórico inicial chegou (blocos RECENT e bootstrap); aviso de app state incompleto no começo |
 | A09 | Vinculação por passkey | ⬜ |  |  |  |
 | A10 | Várias contas no mesmo app | 🟨 |  |  |  |
-| B01 | Lista de conversas | 🟨 |  |  |  |
-| B02 | Fixar conversa | 🟨 |  |  |  |
-| B03 | Arquivar | 🟨 |  |  |  |
-| B04 | Silenciar conversa | 🟨 |  |  |  |
-| B05 | Marcar como lida/não lida | 🟨 |  |  |  |
-| B06 | Apagar / limpar conversa | 🟨 |  |  |  |
+| B01 | Lista de conversas | 🟨 | falha → corrigido | 01/12/2026 | apareciam conversas vazias (cascas do histórico: contatos da agenda, uma farmácia aberta sem mensagens no celular de teste); o celular esconde. Corrigido: a lista só mostra conversas com mensagem, grupos, fixadas, favoritas, com rascunho ou limpas. Conferir na próxima instalação |
+| B02 | Fixar conversa | 🟨 | ok | 01/12/2026 | fixar e desafixar sincronizam nos dois sentidos |
+| B03 | Arquivar | 🟨 | ok | 01/12/2026 | arquivar no Ponte e desarquivar no celular sincronizam |
+| B04 | Silenciar conversa | 🟨 | ok | 01/12/2026 | silenciar 8 h sincroniza e suprime o aviso do Windows |
+| B05 | Marcar como lida/não lida | 🟨 | ok | 01/12/2026 | abrir a conversa zera a contagem e P vê os tiques azuis |
+| B06 | Apagar / limpar conversa | 🟨 | ok | 01/12/2026 | limpar some as mensagens no celular e a conversa fica na lista |
 | B07 | Filtros | 🟨 |  |  |  |
 | B08 | Listas personalizadas | 🟨 |  |  |  |
 | B09 | Favoritos | 🟨 |  |  |  |
@@ -28,25 +28,25 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | B11 | Rascunhos | 🟨 |  |  |  |
 | B12 | Mensagem para si mesmo | 🟨 |  |  |  |
 | B13 | Nova conversa | 🟨 |  |  |  |
-| C01 | Enviar/receber texto | 🟨 |  |  |  |
-| C02 | Formatação de texto | 🟨 |  |  |  |
-| C03 | Responder (citar) | ✅ |  |  |  |
+| C01 | Enviar/receber texto | 🟨 | ok | 01/12/2026 | receber de P na hora; enviar respondendo pelo aviso do Windows chegou em P |
+| C02 | Formatação de texto | 🟨 | ok | 01/12/2026 | emojis, parágrafos, negrito e itálico iguais ao celular |
+| C03 | Responder (citar) | ✅ | ok | 01/12/2026 | resposta citando mensagem antiga: trecho aparece e leva à original |
 | C04 | Responder em privado | ✅ |  |  |  |
-| C05 | Encaminhar | 🟨 |  |  |  |
-| C06 | Editar mensagem | 🟨 |  |  |  |
+| C05 | Encaminhar | 🟨 | ok | 01/12/2026 | encaminhada chega em P com o rótulo |
+| C06 | Editar mensagem | 🟨 | ok | 01/12/2026 | edição dentro do prazo: P vê o texto novo com "Editada" |
 | C07 | Apagar para mim | 🟨 |  |  |  |
-| C08 | Apagar para todos | 🟨 |  |  |  |
-| C09 | Reações | 🟨 |  |  |  |
-| C10 | Menções | 🟨 |  |  |  |
+| C08 | Apagar para todos | 🟨 | ok | 01/12/2026 | apagar para todos: P vê "Mensagem apagada" |
+| C09 | Reações | 🟨 | ok | 01/12/2026 | reação do Ponte aparece em P |
+| C10 | Menções | 🟨 | ok | 01/12/2026 | menção a T no grupo: aviso e destaque |
 | C11 | Fixar mensagem | 🟨 |  |  |  |
 | C12 | Mensagens favoritas | 🟨 |  |  |  |
-| C13 | Recibos | 🟨 |  |  |  |
+| C13 | Recibos | 🟨 | ok | 01/12/2026 | enviado, entregue e lido nos dois sentidos |
 | C14 | Digitando / gravando | 🟨 |  |  |  |
-| C15 | Mensagens temporárias | 🟨 |  |  |  |
+| C15 | Mensagens temporárias | 🟨 | ok | 01/12/2026 | temporárias de 24 h ligadas e desligadas: P vê o aviso |
 | C16 | Visualização única | 🟨 |  |  |  |
-| C17 | Enquetes | 🟨 |  |  |  |
+| C17 | Enquetes | 🟨 | ok | 01/12/2026 | enquete criada no Ponte; voto de P aparece no Ponte |
 | C18 | Eventos | 🟨 |  |  |  |
-| C19 | Prévia de links | 🟨 |  |  |  |
+| C19 | Prévia de links | 🟨 | ok | 01/12/2026 | prévia de link recebido com título e imagem |
 | C20 | Mensagens indecifráveis | 🟨 |  |  |  |
 | C21 | Mensagens de sistema | 🟨 |  |  |  |
 | C22 | Seleção múltipla | ✅ |  |  |  |
@@ -54,81 +54,81 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | C24 | Contato (vCard) | 🟨 |  |  |  |
 | C25 | Localização | 🟨 |  |  |  |
 | C26 | Mensagens de empresas | 🟨 |  |  |  |
-| C27 | Colar / arrastar e soltar | 🟨 |  |  |  |
+| C27 | Colar / arrastar e soltar | 🟨 | ok | 01/12/2026 | imagem colada com Ctrl+V e arquivo arrastado do Explorador chegam em P |
 | C28 | Emojis | 🟨 |  |  |  |
 | C29 | Busca na conversa | 🟨 |  |  |  |
-| C30 | Busca global | 🟨 |  |  |  |
+| C30 | Busca global | 🟨 | ok | 01/12/2026 | palavra de mensagem antiga aparece nos resultados e leva até ela |
 | C31 | Carregar histórico antigo | 🟨 |  |  |  |
 | C32 | Respostas rápidas / etiquetas (Business) | 🟨 |  |  |  |
-| D01 | Imagens | 🟨 |  |  |  |
+| D01 | Imagens | 🟨 | ok | 01/12/2026 | foto recebida com miniatura e aberta grande; envio de foto chegou em P (prévia antes do envio: ver D13) |
 | D02 | Álbuns | 🟨 |  |  |  |
-| D03 | Vídeos | 🟨 |  |  |  |
+| D03 | Vídeos | 🟨 | ok | 01/12/2026 | vídeo recebido toca |
 | D04 | GIFs | 🟨 |  |  |  |
-| D05 | Documentos | 🟨 |  |  |  |
-| D06 | Gravar mensagem de voz | 🟨 |  |  |  |
-| D07 | Reproduzir voz | 🟨 |  |  |  |
-| D08 | Transcrição de voz | 🟨 |  |  |  |
-| D09 | Vídeo-mensagem circular | 🟨 |  |  |  |
-| D10 | Figurinhas | 🟨 |  |  |  |
+| D05 | Documentos | 🟨 | ok | 01/12/2026 | PDF recebido abre e "Salvar" põe cópia em Downloads |
+| D06 | Gravar mensagem de voz | 🟨 | ok | 01/12/2026 | mensagem de voz gravada no Ponte, P ouve bem |
+| D07 | Reproduzir voz | 🟨 | ok | 01/12/2026 | mensagem de voz recebida toca |
+| D08 | Transcrição de voz | 🟨 | ok | 01/12/2026 | transcrição, segundo o usuário (bloco 5 "tudo certo") |
+| D09 | Vídeo-mensagem circular | 🟨 | ok | 01/12/2026 | vídeo-mensagem circular de P aparece em círculo e toca com som |
+| D10 | Figurinhas | 🟨 | ok | 01/12/2026 | figurinha recebida sem fundo |
 | D11 | Criador de figurinhas | 🟨 |  |  |  |
-| D12 | Visualizador de mídia | 🟨 |  |  |  |
-| D13 | Editor antes de enviar | 🟨 |  |  |  |
+| D12 | Visualizador de mídia | 🟨 | ok | 01/12/2026 | foto abre grande no visualizador |
+| D13 | Editor antes de enviar | 🟨 | falha → corrigido | 01/12/2026 | prévia vazia e editor com "Não foi possível abrir a imagem": o protocolo media:// só servia arquivos já no banco, e o anexo preparado ainda não está (defeito desde a Fase 6b). Corrigido: o núcleo guarda na memória o tipo dos anexos preparados. Conferir na próxima instalação |
 | D14 | Câmera do PC | 🟨 |  |  |  |
 | D15 | Mídia, links e documentos | 🟨 |  |  |  |
 | D16 | Download automático e armazenamento | 🟨 |  |  |  |
 | E01 | Lista de contatos | 🟨 |  |  |  |
 | E02 | Pesquisa de contatos | 🟨 |  |  |  |
 | E03 | Fotos de perfil | 🟨 |  |  |  |
-| E04 | Dados do contato | 🟨 |  |  |  |
+| E04 | Dados do contato | 🟨 | falha → corrigido | 01/12/2026 | na conversa individual o topo (foto e nome) estava desligado e os dados do contato não abriam. Corrigido, e a foto na lista ganhou o cartão de perfil do app oficial (mensagem, voz, vídeo, dados). Conferir na próxima instalação |
 | E05 | Bloquear/desbloquear | 🟨 |  |  |  |
 | E06 | Adicionar/editar contato pelo desktop | 🟨 |  |  |  |
 | E07 | Código de segurança | 🟨 |  |  |  |
 | E08 | Nomes de usuário | 🟨 |  |  |  |
 | E09 | Perfil comercial | 🟨 |  |  |  |
 | E10 | Denunciar | 🟨 |  |  |  |
-| F01 | Criar grupo | 🟨 |  |  |  |
-| F02 | Editar nome, descrição, foto | 🟨 |  |  |  |
+| F01 | Criar grupo | 🟨 | ok | 01/12/2026 | grupo de teste criado no Ponte com P |
+| F02 | Editar nome, descrição, foto | 🟨 | ok | 01/12/2026 | nome, foto e descrição mudados no Ponte; P vê |
 | F03 | Adicionar/remover participantes | 🟨 |  |  |  |
-| F04 | Administradores | 🟨 |  |  |  |
+| F04 | Administradores | 🟨 | ok | 01/12/2026 | promover e rebaixar P |
 | F05 | Configurações do grupo | 🟨 |  |  |  |
-| F06 | Link de convite | 🟨 |  |  |  |
-| F07 | Pedidos de entrada | 🟨 |  |  |  |
+| F06 | Link de convite | 🟨 | ok | 01/12/2026 | link de convite gerado |
+| F07 | Pedidos de entrada | 🟨 | ok | 01/12/2026 | com aprovação ligada, o pedido de P pelo link aparece para aprovar |
 | F08 | Sair / apagar grupo | 🟨 |  |  |  |
 | F09 | Participantes | 🟨 |  |  |  |
 | F10 | Histórico de alterações | 🟨 |  |  |  |
 | F11 | Etiquetas de membro | 🟨 |  |  |  |
-| G01 | Ver comunidades | 🟨 |  |  |  |
-| G02 | Criar comunidade | 🟨 |  |  |  |
-| G03 | Gerenciar grupos vinculados | 🟨 |  |  |  |
+| G01 | Ver comunidades | 🟨 | ok | 01/12/2026 | nome da comunidade aparece na lista |
+| G02 | Criar comunidade | 🟨 | ok | 01/12/2026 | comunidade criada no Ponte |
+| G03 | Gerenciar grupos vinculados | 🟨 | ok | 01/12/2026 | grupo de teste vinculado à comunidade |
 | G04 | Avisos da comunidade | 🟨 |  |  |  |
 | G05 | Entrar em grupos da comunidade | 🟨 |  |  |  |
 | G06 | Sair / desativar comunidade | 🟨 |  |  |  |
-| H01 | Atualizações de canais | 🟨 |  |  |  |
-| H02 | Seguir / deixar de seguir | 🟨 |  |  |  |
-| H03 | Descobrir/pesquisar | 🟨 |  |  |  |
+| H01 | Atualizações de canais | 🟨 | ok | 01/12/2026 | publicações do canal seguido aparecem |
+| H02 | Seguir / deixar de seguir | 🟨 | ok | 01/12/2026 | seguir pela busca; P seguiu o canal de teste pelo link |
+| H03 | Descobrir/pesquisar | 🟨 | ok | 01/12/2026 | pesquisa pelo nome achou o canal conhecido |
 | H04 | Reagir e votar | 🟨 |  |  |  |
-| H05 | Criar e administrar canal | 🟨 |  |  |  |
+| H05 | Criar e administrar canal | 🟨 | ok | 01/12/2026 | canal de teste criado, nome e foto mudados, texto e enquete publicados, P viu; canal apagado no fim |
 | H06 | Silenciar / encaminhar / compartilhar link | 🟨 |  |  |  |
-| I01 | Ver status | 🟨 |  |  |  |
+| I01 | Ver status | 🟨 | ok | 01/12/2026 | status de P aparece no Ponte |
 | I02 | Reproduzir | 🟨 |  |  |  |
 | I03 | Marcar como visto | 🟨 |  |  |  |
 | I04 | Reagir e responder | 🟨 |  |  |  |
-| I05 | Publicar status | 🟨 |  |  |  |
+| I05 | Publicar status | 🟨 | ok | 01/12/2026 | status de texto publicado no Ponte; P vê |
 | I06 | Privacidade do status | 🟨 |  |  |  |
 | I07 | Quem viu meu status | 🟨 |  |  |  |
 | I08 | Silenciar status de contato | 🟨 |  |  |  |
 | I09 | Notificação de novo status | 🟨 |  |  |  |
-| J01 | Chamada recebida | 🟨 |  |  |  |
-| J02 | Voz 1:1 (originar e receber) | 🟨 |  |  |  |
-| J03 | Vídeo 1:1 | 🟨 |  |  |  |
-| J04 | Chamada em grupo | 🟨 |  |  |  |
-| J05 | Controles | 🟨 |  |  |  |
-| J06 | Compartilhar tela | 🟨 |  |  |  |
+| J01 | Chamada recebida | 🟨 | ok | 01/12/2026 | chamada de P atendida pelo aviso do Windows |
+| J02 | Voz 1:1 (originar e receber) | 🟨 | ok | 01/12/2026 | voz 1:1 nos dois sentidos, sem eco no alto-falante do PC |
+| J03 | Vídeo 1:1 | 🟨 | ok | 01/12/2026 | vídeo 1:1, câmera desligada e religada no meio; qualidade boa em P (720p) |
+| J04 | Chamada em grupo | 🟨 | ok | 01/12/2026 | chamada no grupo de teste; destaque de quem fala acompanha P |
+| J05 | Controles | 🟨 | ok | 01/12/2026 | mudo e desligar nos dois lados |
+| J06 | Compartilhar tela | 🟨 | ok | 01/12/2026 | compartilhar uma janela: P vê só a janela |
 | J07 | Links de chamada / sala de espera | 🟨 |  |  |  |
-| J08 | Histórico de chamadas | 🟨 |  |  |  |
+| J08 | Histórico de chamadas | 🟨 | ok | 01/12/2026 | histórico com direção e horário, incluindo chamada feita pelo celular de teste |
 | J09 | Transferir chamada entre dispositivos | ⬜ |  |  |  |
-| J10 | Reações e levantar a mão | 🟨 |  |  |  |
-| J11 | Voz ↔ vídeo, adicionar participante | 🟨 |  |  |  |
+| J10 | Reações e levantar a mão | 🟨 | ok | 01/12/2026 | reações e mão levantada no grupo |
+| J11 | Voz ↔ vídeo, adicionar participante | 🟨 | ok | 01/12/2026 | pedido de vídeo durante chamada de voz |
 | J12 | Encerrar para todos / remover participante | 🟨 |  |  |  |
 | J13 | Qualidade e resiliência | 🟨 |  |  |  |
 | J14 | Silenciar chamadas desconhecidas | 🟨 |  |  |  |
@@ -156,11 +156,11 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | L10 | Inicialização | 🟨 |  |  |  |
 | L11 | Sobre, ajuda, licenças | 🟨 |  |  |  |
 | L12 | Sair | 🟨 |  |  |  |
-| M01 | Notificações nativas | 🟨 |  |  |  |
+| M01 | Notificações nativas | 🟨 | ok | 01/12/2026 | aviso do Windows com nome e foto; resposta direta pelo aviso |
 | M02 | Contador na barra de tarefas | 🟨 |  |  |  |
 | M03 | Bandeja do sistema | 🟨 |  |  |  |
 | M04 | Atalhos globais | 🟨 |  |  |  |
-| M05 | Arrastar e soltar | 🟨 |  |  |  |
+| M05 | Arrastar e soltar | 🟨 | ok | 01/12/2026 | para dentro (anexa) e para fora (foto da conversa vira arquivo na área de trabalho) |
 | M06 | Compartilhar do Windows | 🟨 |  |  |  |
 | M07 | Instância única | 🟨 |  |  |  |
 | M08 | Não perturbe | 🟨 |  |  |  |
@@ -170,3 +170,12 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | N03 | Listas de transmissão | 🟨 |  |  |  |
 | N04 | Avatares | 🟨 |  |  |  |
 | N05 | Conversas de terceiros (interoperabilidade UE) | 🟨 |  |  |  |
+
+## Observações
+
+- **Atualizador:** a cada abertura registra erro ao buscar o `latest.json`, porque a versão ainda não está publicada
+  (repositório privado). Esperado até a publicação.
+
+- **Contatos (E01):** a aba mostra a agenda do celular de teste (sincronizada pela conta Google, com pessoas que só
+  falaram com a conta pessoal). É o comportamento oficial: o WhatsApp sincroniza a agenda do aparelho principal.
+  Nenhum dado da conta pessoal chega ao Ponte.

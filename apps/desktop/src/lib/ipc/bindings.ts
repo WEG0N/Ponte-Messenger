@@ -1829,7 +1829,7 @@ export type Preferences_Deserialize = {
 	global_shortcut?: boolean,
 	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
 	emoji_replace?: boolean,
-	/**  Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`. */
+	/**  Papel de parede da conversa: "default", "doodles" (desenhos do Ponte) ou um dos tons de `WALLPAPERS`. */
 	wallpaper?: string,
 	/**
 	 *  Baixar sozinho (D16), quando aparece na tela: fotos, áudios, vídeos e documentos (até 8 MB, 16 MB nos
@@ -1873,7 +1873,7 @@ export type Preferences_Serialize = {
 	global_shortcut: boolean,
 	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
 	emoji_replace: boolean,
-	/**  Papel de parede da conversa: "default" ou um dos tons de `WALLPAPERS`. */
+	/**  Papel de parede da conversa: "default", "doodles" (desenhos do Ponte) ou um dos tons de `WALLPAPERS`. */
 	wallpaper: string,
 	/**
 	 *  Baixar sozinho (D16), quando aparece na tela: fotos, áudios, vídeos e documentos (até 8 MB, 16 MB nos

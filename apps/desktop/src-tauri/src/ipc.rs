@@ -789,6 +789,7 @@ async fn discard_prepared(core: State<'_, Core>, file: String) -> Result<(), Str
     if !crate::media::valid_file_name(&file) {
         return Err("arquivo inválido".into());
     }
+    crate::media::forget_prepared(&file);
     let f = file.clone();
     if with_db(&core, move |c| ponte_sync::media_file_mime(c, &f))
         .await?

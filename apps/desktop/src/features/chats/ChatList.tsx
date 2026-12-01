@@ -1,5 +1,6 @@
 // Lista de conversas (B01, B07, B03): virtualizada, com busca, filtros, arquivadas e menu de ações.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ProfileCard } from "./ProfileCard";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { labelColor } from "../../lib/quickReplies";
 import { commands, events, type ChatFilter, type ChatList as Data, type ChatListView, type ChatSummary, type SearchHit } from "../../lib/ipc/bindings";
@@ -31,6 +32,7 @@ function preview(c: ChatSummary): string {
 }
 
 function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected: boolean; onOpen: () => void; onError: (e: string) => void }) {
+  const [card, setCard] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState(false);
   const muted = isMuted(chat.muted_until_ms);
   const badge = chat.unread > 0 ? String(chat.unread) : chat.marked_unread ? "" : null;
@@ -53,7 +55,20 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
         aria-current={selected ? "true" : undefined}
         onKeyDown={(e) => e.key === "Enter" && onOpen()}
       >
-        <Avatar id={chat.jid} name={chat.title} size={48} group={chat.kind === "group"} />
+        <button
+          type="button"
+          className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+          aria-label={t("Ver perfil de {0}", { 0: chat.title })}
+          title={t("Ver perfil")}
+          onClick={(e) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            setCard({ x: r.right + 8, y: r.top });
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Avatar id={chat.jid} name={chat.title} size={48} group={chat.kind === "group"} />
+        </button>
         <div className="min-w-0 flex-1">
           {chat.community && <div className="truncate text-[11px] leading-tight text-muted">{chat.community}</div>}
           <div className="flex items-baseline justify-between gap-2">
@@ -99,6 +114,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
           </div>
         </div>
         {menu && <ChatMenu chat={chat} onClose={() => setMenu(false)} onError={onError} />}
+        {card && <ProfileCard chat={chat} at={card} onOpen={onOpen} onClose={() => setCard(null)} onError={onError} />}
       </div>
     </div>
   );

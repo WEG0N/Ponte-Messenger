@@ -1473,6 +1473,17 @@ pub fn list_chats(
         s.favorite = favs.contains(&s.jid);
         s.locked = locked.contains(&s.jid);
     }
+    // Cascas: o histórico do celular manda conversas sem nenhuma mensagem (o contato foi aberto e nada foi enviado,
+    // muitas vezes alguém da agenda). O celular e o WhatsApp Web não mostram; aqui também não. Ficam os grupos, as
+    // fixadas, as favoritas, as que têm rascunho e as limpas (já tiveram mensagens; "limpar" mantém a conversa). Abrir uma delas por "Nova conversa" continua funcionando (`chat_summary`).
+    let drafted = kept_empty_chats(c)?;
+    all.retain(|(s, _)| {
+        s.last_message.is_some()
+            || s.kind == ChatKind::Group
+            || s.pinned
+            || s.favorite
+            || drafted.contains(&s.jid)
+    });
     let locked_count = all.iter().filter(|(s, _)| s.locked).count() as u32;
     // Trancadas (B10) ficam fora de tudo, menos da própria pasta.
     if filter != ChatFilter::Locked {
@@ -2463,6 +2474,22 @@ pub fn draft(c: &mut SqliteConnection, chat: &str) -> R<Option<String>> {
 }
 
 /// Grava o rascunho; texto vazio apaga.
+/// Conversas vazias que continuam na lista: com rascunho guardado (B11) ou limpas (B06).
+fn kept_empty_chats(c: &mut SqliteConnection) -> R<std::collections::HashSet<String>> {
+    #[derive(QueryableByName)]
+    struct D {
+        #[diesel(sql_type = Text)]
+        chat: String,
+    }
+    Ok(diesel::sql_query(
+        "SELECT chat FROM drafts UNION SELECT jid AS chat FROM chats WHERE cleared_at > 0",
+    )
+    .load::<D>(c)?
+    .into_iter()
+    .map(|d| d.chat)
+    .collect())
+}
+
 pub fn set_draft(c: &mut SqliteConnection, chat: &str, body: &str, now_ms: i64) -> R<()> {
     if body.trim().is_empty() {
         diesel::sql_query("DELETE FROM drafts WHERE chat = ?")

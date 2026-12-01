@@ -1,5 +1,6 @@
 // Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onInfoRequest, takeInfoRequest } from "../../lib/infoRequest";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView } from "../../lib/ipc/bindings";
 import { memberSummary, sendBlockedReason } from "../../lib/group";
@@ -42,7 +43,10 @@ export function Conversation({
 }) {
   const isGroup = chat.kind === "group";
   const [group, setGroup] = useState<GroupView | null>(null);
-  const [panel, setPanel] = useState(false);
+  // Painel de dados: aberto pelo topo da conversa ou pelo cartão de perfil da lista ("Dados").
+  const [panel, setPanel] = useState(() => takeInfoRequest(chat.jid));
+  useEffect(() => onInfoRequest(chat.jid, () => setPanel(true)), [chat.jid]);
+  const direct = chat.jid.endsWith("@s.whatsapp.net");
   const timer = timerLabel(useChatTimer(chat.jid));
 
   // Dados do grupo (Fase 8): buscados no servidor ao abrir quando estão velhos; depois, lidos do banco local.
@@ -220,10 +224,10 @@ export function Conversation({
       <header className="flex h-16 shrink-0 items-center border-b border-border bg-surface px-3">
         <button
           type="button"
-          className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-left ${isGroup ? "hover:bg-surface-2" : "cursor-default"}`}
-          onClick={() => (isGroup || chat.jid.endsWith("@s.whatsapp.net")) && setPanel((p) => !p)}
-          title={isGroup ? t("Dados do grupo") : undefined}
-          disabled={!isGroup}
+          className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-left ${isGroup || direct ? "hover:bg-surface-2" : "cursor-default"}`}
+          onClick={() => (isGroup || direct) && setPanel((p) => !p)}
+          title={isGroup ? t("Dados do grupo") : direct ? t("Dados do contato") : undefined}
+          disabled={!(isGroup || direct)}
         >
           <Avatar id={chat.jid} name={chat.title} size={40} group={isGroup} />
           <div className="min-w-0">

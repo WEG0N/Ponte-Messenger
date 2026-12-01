@@ -65,5 +65,6 @@ fn latest_list_wins_and_filters() {
     assert_eq!(fav(&mut c), vec![A.to_owned()]);
     let all = list_chats(&mut c, ChatFilter::All, None).unwrap().chats;
     assert!(all.iter().any(|s| s.jid == A && s.favorite));
-    assert!(all.iter().any(|s| s.jid == B && !s.favorite));
+    // A Bia deixou de ser favorita e nunca teve mensagem: é uma casca e sai da lista, como no app oficial.
+    assert!(!all.iter().any(|s| s.jid == B));
 }

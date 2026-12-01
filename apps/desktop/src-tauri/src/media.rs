@@ -14,6 +14,34 @@ use crate::Core;
 /// Maior trecho entregue por resposta: vídeos grandes são lidos aos pedaços, sem ocupar memória.
 pub const MAX_CHUNK: u64 = 4 * 1024 * 1024;
 
+/// Anexos preparados e ainda não enviados (arquivo → tipo): o protocolo `media://` os serve para a prévia e o
+/// editor antes de existirem no banco. Só na memória; some ao descartar ou ao fechar o app.
+static PREPARED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn remember_prepared(p: &PreparedMedia) {
+    PREPARED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(p.file.clone(), p.mimetype.clone());
+}
+
+/// O anexo preparado foi descartado (ou enviado e já está no banco).
+pub fn forget_prepared(file: &str) {
+    PREPARED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(file);
+}
+
+fn prepared_mime(file: &str) -> Option<String> {
+    PREPARED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(file)
+        .cloned()
+}
+
 pub fn media_dir(core: &Core) -> PathBuf {
     core.dir.join("media")
 }
@@ -117,10 +145,14 @@ async fn serve(
         let mut c = db
             .conn()
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        let mime = ponte_sync::media_file_mime(&mut c, &file)
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-            .ok_or((StatusCode::NOT_FOUND, "mídia não encontrada".to_owned()))?
-            .unwrap_or_else(|| "application/octet-stream".into());
+        let known = ponte_sync::media_file_mime(&mut c, &file)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        // Anexo ainda não enviado: não está no banco, mas a prévia e o editor precisam dele.
+        let mime = match known {
+            Some(m) => m.unwrap_or_else(|| "application/octet-stream".into()),
+            None => prepared_mime(&file)
+                .ok_or((StatusCode::NOT_FOUND, "mídia não encontrada".to_owned()))?,
+        };
         drop(c);
         let io = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
         let mut f = EncFile::open(&path, &key, &file).map_err(io)?;
@@ -332,6 +364,16 @@ pub fn prepare(
     dir: &Path,
     key: &ponte_security::MasterKey,
 ) -> Result<PreparedMedia, String> {
+    let p = prepare_file(path, dir, key)?;
+    remember_prepared(&p);
+    Ok(p)
+}
+
+fn prepare_file(
+    path: &Path,
+    dir: &Path,
+    key: &ponte_security::MasterKey,
+) -> Result<PreparedMedia, String> {
     let meta =
         std::fs::metadata(path).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
     if !meta.is_file() {
@@ -405,6 +447,17 @@ pub fn prepare(
 
 /// Imagem colada da área de transferência (C27): os bytes vão direto para um arquivo cifrado.
 pub fn prepare_bytes(
+    name: &str,
+    bytes: &[u8],
+    dir: &Path,
+    key: &ponte_security::MasterKey,
+) -> Result<PreparedMedia, String> {
+    let p = prepare_bytes_file(name, bytes, dir, key)?;
+    remember_prepared(&p);
+    Ok(p)
+}
+
+fn prepare_bytes_file(
     name: &str,
     bytes: &[u8],
     dir: &Path,
@@ -580,6 +633,19 @@ mod tests {
             parse_range(Some("bytes=0-"), big),
             Ok(Some((0, MAX_CHUNK - 1)))
         );
+    }
+
+    #[test]
+    fn prepared_attachments_are_servable_until_discarded() {
+        let key = ponte_security::MasterKey::generate();
+        let dir = std::env::temp_dir().join(format!("ponte-prep-{}", std::process::id()));
+        // O tipo vem da extensão; o conteúdo não importa aqui.
+        let p = prepare_bytes("print.png", b"conteudo de teste", &dir, &key).unwrap();
+        assert_eq!(prepared_mime(&p.file).as_deref(), Some(p.mimetype.as_str()));
+        assert!(p.url.ends_with(&p.file));
+        forget_prepared(&p.file);
+        assert!(prepared_mime(&p.file).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
