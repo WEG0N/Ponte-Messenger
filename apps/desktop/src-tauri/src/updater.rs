@@ -48,6 +48,15 @@ fn explain(e: tauri_plugin_updater::Error) -> String {
     use tauri_plugin_updater::Error as E;
     tracing::debug!(erro = %e, "atualizador");
     match e {
+        // Resposta que não é o arquivo de versões esperado (o `json()` do reqwest também falha como erro de rede).
+        E::Serialization(_) => {
+            "O arquivo de versões publicado veio num formato inesperado. Tente de novo mais tarde."
+                .into()
+        } // texto da interface
+        E::Reqwest(ref r) if r.is_decode() => {
+            "O arquivo de versões publicado veio num formato inesperado. Tente de novo mais tarde."
+                .into() // texto da interface
+        }
         E::ReleaseNotFound | E::TargetNotFound(_) | E::TargetsNotFound(_) => {
             "Nenhuma versão publicada foi encontrada. Tente de novo mais tarde.".into() // texto da interface
         }

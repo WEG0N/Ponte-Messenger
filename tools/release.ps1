@@ -66,8 +66,14 @@ $latest = [ordered]@{
     }
   }
 }
-$latest | ConvertTo-Json -Depth 5 | Out-File -Encoding utf8 (Join-Path $out 'latest.json')
-$notes | Out-File -Encoding utf8 (Join-Path $out 'NOTAS.md')
+# UTF-8 sem BOM: o `Out-File -Encoding utf8` do PowerShell 5.1 põe o BOM, e o leitor de JSON do atualizador o recusa
+# (na 0.1.1 isso apareceu como "sem conexão" para quem procurava a atualização).
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[IO.File]::WriteAllText((Join-Path $out 'latest.json'), ($latest | ConvertTo-Json -Depth 5), $utf8)
+[IO.File]::WriteAllText((Join-Path $out 'NOTAS.md'), $notes, $utf8)
+$bom = [IO.File]::ReadAllBytes((Join-Path $out 'latest.json'))[0..2] -join ','
+if ($bom -eq '239,187,191') { throw 'latest.json saiu com BOM' }
+$null = (Get-Content (Join-Path $out 'latest.json') -Raw | ConvertFrom-Json)
 $sums = Get-ChildItem $out -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
   ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
 $sums | Out-File -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')

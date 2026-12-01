@@ -143,6 +143,7 @@
 "número de telefone inválido: use só dígitos, com DDI (ex.: 5511999990000)",
 "o arquivo da mídia sumiu",
 "o arquivo da mídia sumiu: {0}",
+"O arquivo de versões publicado veio num formato inesperado. Tente de novo mais tarde.",
 "o arquivo está vazio",
 "o arquivo passa do limite de 2 GB",
 "o arquivo preparado não existe mais",

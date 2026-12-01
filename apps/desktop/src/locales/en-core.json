@@ -1,4 +1,5 @@
 {
+  "O arquivo de versões publicado veio num formato inesperado. Tente de novo mais tarde.": "The published release file came in an unexpected format. Try again later.",
   "Nenhuma versão publicada foi encontrada. Tente de novo mais tarde.": "No published version was found. Try again later.",
   "Sem conexão com o servidor de atualizações. Confira a internet e tente de novo.": "Can't reach the update server. Check your internet connection and try again.",
   "A atualização não passou na conferência da assinatura e não foi instalada.": "The update failed the signature check and was not installed.",
