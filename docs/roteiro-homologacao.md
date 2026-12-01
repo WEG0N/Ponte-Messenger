@@ -71,6 +71,27 @@ pessoal.
 - **Microfone, câmera e tela de verdade:** os testes manuais (`cargo test -- --ignored`).
 - **Narrador do Windows:** percorrer a lista de conversas e a janela de chamada.
 
+### 6b. O que entrou na Fase 14b
+
+- **Avisos com o app fechado:** fechar o Ponte (sair pela bandeja), P manda mensagem, clicar no aviso: o app abre na
+  conversa; responder pelo aviso com o app fechado envia.
+- **Conta Business (C26, C32):** se o número de teste for Business, conferir etiquetas com cor no filtro e no menu e
+  as respostas rápidas ("/atalho"). Mensagens de empresa com botões só aparecem se alguma empresa mandar; registrar
+  se não houver como testar.
+- **Várias contas (A10):** "Adicionar conta" reabre o app no QR; voltar para a conta 1 pelas configurações mantém a
+  sessão. Não vincular a conta pessoal: cancelar no QR.
+- **Compartilhar uma janela (J06):** na chamada em grupo, escolher uma janela (não o monitor); P vê só a janela.
+- **Câmera em 720p a 20 qps:** conferir a qualidade que P recebe numa chamada de vídeo.
+- **Quem fala:** na chamada em grupo, o nome de quem fala ganha destaque (P fala, depois T).
+- **Código de segurança (E07):** comparar o código calculado pelo Ponte (ligado só para o teste) com o do celular
+  de teste, em Dados do contato > Criptografia. Se forem iguais, ligar `SECURITY_CODE_READY`; se não, testar o LID
+  como identificador antes de desistir.
+- **Canais (H03, H05):** pesquisar um canal pelo nome; criar um canal de teste, editar, publicar texto e enquete, P
+  segue pelo link e vê; apagar o canal no fim.
+- **Vídeo circular (D09):** P manda uma vídeo-mensagem circular; o Ponte mostra em círculo e toca.
+- **Arrastar para fora (M05):** arrastar uma foto da conversa para a área de trabalho.
+- **Aguardando mensagem (C20):** difícil de provocar; registrar se aparecer em algum momento e se é trocada sozinha.
+
 ### 7. Atualização
 
 - Instalar a versão N−1 e publicar a N num repositório de teste. O aviso aparece, e "Atualizar e reiniciar" termina na
