@@ -1,6 +1,7 @@
 // Menu de ações de uma conversa (B02–B06). Cada item chama `chatAction` no núcleo, que envia ao WhatsApp
 // (sincroniza com o celular) e grava no banco local. Ações destrutivas pedem confirmação.
 import { useEffect, useRef, useState } from "react";
+import { labelColor } from "../../lib/quickReplies";
 import { commands, type ChatAction, type ChatListView, type ChatSummary } from "../../lib/ipc/bindings";
 import { isMuted, MUTE_OPTIONS } from "../../lib/format";
 import { errorText, t } from "../../lib/i18n";
@@ -147,6 +148,7 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
                 }}
               >
                 <span className="w-4 text-accent">{on ? "✓" : ""}</span>
+                {l.business && l.color != null && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: labelColor(l.color) }} />}
                 {l.business ? t("Etiqueta: {0}", { 0: l.name }) : t("Lista: {0}", { 0: l.name })}
               </button>
             );

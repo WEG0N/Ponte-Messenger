@@ -147,6 +147,14 @@ pub mod scripts {
         s
     }
 
+    /// Conta comercial fictícia (C26, C32): conversas sintéticas, etiquetas coloridas, respostas rápidas e
+    /// mensagens de empresa com botões e lista. Para revisar a interface comercial sem conta Business real.
+    pub fn business() -> Vec<Step> {
+        let mut s = linked_with_chats();
+        s.push(Step::Sync(synthetic::business(now_ms())));
+        s
+    }
+
     /// Longa duração (Fase 13): conversas fictícias e tráfego sem parar, com quedas periódicas.
     pub fn soak(interval_ms: u64) -> Vec<Step> {
         let mut s = linked_with_chats();
@@ -201,6 +209,122 @@ pub mod synthetic {
             invite: Some(format!("SIMULADOCANAL{n:04}")),
             fetched_ms: super::now_ms(),
         }
+    }
+
+    /// Dados comerciais fictícios (C26, C32): quatro etiquetas com cor e duas conversas em cada, três respostas
+    /// rápidas, e na conversa 39 uma mensagem de empresa com botões e outra com lista.
+    pub fn business(now_ms: i64) -> Vec<SyncFact> {
+        use ponte_core_domain::card::{Card, ChoiceCard, ChoiceOption, ChoiceStyle};
+        let jid = |i: u32| format!("5500900000{i:03}@s.whatsapp.net");
+        let mut out = vec![];
+        let labels = [
+            ("Novo cliente", 1, [39, 37]),
+            ("Pedido novo", 3, [36, 35]),
+            ("Pagamento pendente", 5, [34, 33]),
+            ("Pago", 7, [32, 30]),
+        ];
+        for (i, (name, color, chats)) in labels.into_iter().enumerate() {
+            let id = (i + 1).to_string();
+            out.push(SyncFact::ListEdit {
+                id: id.clone(),
+                name: name.into(),
+                deleted: false,
+                custom: false,
+                business: true,
+                color: Some(color),
+                order: i32::try_from(i).unwrap_or(0),
+                at_ms: now_ms,
+            });
+            for c in chats {
+                out.push(SyncFact::ListMember {
+                    list: id.clone(),
+                    chat: jid(c),
+                    member: true,
+                    at_ms: now_ms,
+                });
+            }
+        }
+        let replies = [
+            (
+                "ola",
+                "Olá! Obrigado pelo contato. Em que posso ajudar?",
+                "oi",
+            ),
+            (
+                "horario",
+                "Atendemos de segunda a sexta, das 9h às 18h.",
+                "hora",
+            ),
+            (
+                "pix",
+                "A chave Pix é o e-mail da loja (exemplo fictício).",
+                "pagamento",
+            ),
+        ];
+        for (i, (shortcut, message, kw)) in replies.into_iter().enumerate() {
+            out.push(SyncFact::QuickReply {
+                id: (i + 1).to_string(),
+                shortcut: shortcut.into(),
+                message: message.into(),
+                keywords: vec![kw.into()],
+                count: 0,
+                deleted: false,
+                at_ms: now_ms,
+            });
+        }
+        let chat = jid(39);
+        let opt = |id: &str, text: &str| ChoiceOption {
+            id: id.into(),
+            text: text.into(),
+            url: None,
+        };
+        let cards = [
+            (
+                "SIMBIZ1",
+                "Olá! Escolha uma opção para continuar (loja fictícia).",
+                ChoiceCard {
+                    style: ChoiceStyle::Buttons,
+                    options: vec![
+                        opt("pedido", "Fazer um pedido"),
+                        opt("status", "Ver meu pedido"),
+                        opt("atendente", "Falar com atendente"),
+                    ],
+                    button: None,
+                },
+            ),
+            (
+                "SIMBIZ2",
+                "Qual horário de entrega fica melhor?",
+                ChoiceCard {
+                    style: ChoiceStyle::List,
+                    options: vec![
+                        opt("manha", "Manhã"),
+                        opt("tarde", "Tarde"),
+                        opt("noite", "Noite"),
+                    ],
+                    button: Some("Ver horários".into()),
+                },
+            ),
+        ];
+        for (k, (id, text, card)) in cards.into_iter().enumerate() {
+            out.push(SyncFact::Message(MessageRecord {
+                quoted: None,
+                chat: chat.clone(),
+                id: id.into(),
+                // Conversa individual: o remetente fica vazio, como nas mensagens reais.
+                sender: None,
+                from_me: false,
+                ts_ms: now_ms - 60_000 + i64::try_from(k).unwrap_or(0) * 1_000,
+                kind: MessageKind::Text,
+                text: Some(text.into()),
+            }));
+            out.push(SyncFact::Card {
+                chat: chat.clone(),
+                id: id.into(),
+                card: Card::Choices(card),
+            });
+        }
+        out
     }
 
     /// Status fictícios das últimas horas (texto com cor de fundo), de cinco contatos sintéticos.
@@ -2501,6 +2625,47 @@ mod tests {
             self.0.lock().unwrap().extend(facts);
             Ok(())
         }
+    }
+
+    #[test]
+    fn business_script_has_labels_replies_and_choices() {
+        let facts = synthetic::business(1);
+        let labels = facts
+            .iter()
+            .filter(|f| {
+                matches!(
+                    f,
+                    SyncFact::ListEdit {
+                        business: true,
+                        color: Some(_),
+                        ..
+                    }
+                )
+            })
+            .count();
+        let replies = facts
+            .iter()
+            .filter(|f| matches!(f, SyncFact::QuickReply { .. }))
+            .count();
+        let cards = facts
+            .iter()
+            .filter(|f| {
+                matches!(
+                    f,
+                    SyncFact::Card {
+                        card: ponte_core_domain::card::Card::Choices(_),
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!((labels, replies, cards), (4, 3, 2));
+        // Só conversas individuais da faixa fictícia (as de número 3, 10, 17... são grupos).
+        assert!(facts.iter().all(|f| match f {
+            SyncFact::ListMember { chat, .. } =>
+                chat.starts_with("5500900000") && chat.ends_with("@s.whatsapp.net"),
+            _ => true,
+        }));
     }
 
     #[tokio::test]

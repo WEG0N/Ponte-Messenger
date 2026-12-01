@@ -80,6 +80,8 @@ export function Composer({
   const [candidates, setCandidates] = useState<MemberView[] | null>(null);
   const [caret, setCaret] = useState(0);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  // Caixa estreita: câmera, enquete, evento e contato vão para o menu "Mais opções".
+  const [more, setMore] = useState(false);
   const [pick, setPick] = useState(0);
   const [mentionClosed, setMentionClosed] = useState(false);
   const mq = group && !mentionClosed ? mentionQuery(text, caret) : null;
@@ -464,7 +466,7 @@ export function Composer({
           </button>
         </div>
       ) : (
-      <div className="relative flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
+      <div className="@container relative flex items-end gap-2 rounded-[22px] border border-border bg-surface py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] focus-within:border-accent/60">
         {quickHits.length > 0 && (
           <ul role="listbox" aria-label={t("Respostas rápidas")} className="absolute bottom-full left-0 z-30 mb-2 max-h-72 w-80 list-none overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
             {quickHits.map((q, i) => (
@@ -562,11 +564,61 @@ export function Composer({
           </button>
         )}
         {!editing && (
+          <span
+            className="relative hidden shrink-0 @max-[30rem]:flex"
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMore(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && more) {
+                e.stopPropagation();
+                setMore(false);
+              }
+            }}
+          >
+            <button
+              type="button"
+              aria-label={t("Mais opções")}
+              title={t("Mais opções")}
+              aria-haspopup="menu"
+              aria-expanded={more}
+              className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+              onClick={() => setMore((o) => !o)}
+            >
+              <Icon name="plus" size={20} />
+            </button>
+            {more && (
+              <div role="menu" aria-label={t("Mais opções")} className="absolute bottom-full left-0 z-30 mb-2 w-52 rounded-xl border border-border bg-surface p-1 shadow-xl">
+                {[
+                  { icon: "camera" as const, label: t("Câmera"), run: () => setCamera(true) },
+                  { icon: "poll" as const, label: t("Criar enquete"), run: () => setPollOpen(true) },
+                  ...(group ? [{ icon: "calendar" as const, label: t("Criar evento"), run: () => setEventOpen(true) }] : []),
+                  { icon: "contacts" as const, label: t("Enviar contato"), run: () => setContactOpen(true) },
+                ].map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-text hover:bg-surface-2"
+                    onClick={() => {
+                      setMore(false);
+                      o.run();
+                    }}
+                  >
+                    <Icon name={o.icon} size={18} className="text-muted" />
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </span>
+        )}
+        {!editing && (
           <button
             type="button"
             aria-label={t("Câmera")}
             title={t("Tirar foto ou gravar vídeo pela câmera")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
             onClick={() => setCamera(true)}
           >
             <Icon name="camera" size={20} />
@@ -577,7 +629,7 @@ export function Composer({
             type="button"
             aria-label={t("Criar enquete")}
             title={t("Criar enquete")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
             onClick={() => setPollOpen(true)}
           >
             <Icon name="poll" size={20} />
@@ -588,7 +640,7 @@ export function Composer({
             type="button"
             aria-label={t("Criar evento")}
             title={t("Criar evento")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
             onClick={() => setEventOpen(true)}
           >
             <Icon name="calendar" size={20} />
@@ -599,7 +651,7 @@ export function Composer({
             type="button"
             aria-label={t("Enviar contato")}
             title={t("Enviar contato")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
             onClick={() => setContactOpen(true)}
           >
             <Icon name="contacts" size={20} />
@@ -613,7 +665,7 @@ export function Composer({
           placeholder={t("Escreva uma mensagem")}
           spellCheck={prefs.spellcheck}
           aria-label={t("Mensagem")}
-          className="max-h-[180px] min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:text-muted"
+          className="max-h-[180px] min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:truncate placeholder:text-muted"
           onChange={(e) => {
             let value = e.target.value;
             let at = e.target.selectionStart ?? value.length;
