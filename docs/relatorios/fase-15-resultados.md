@@ -124,7 +124,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | J04 | Chamada em grupo | 🟨 | ok | 01/12/2026 | chamada no grupo de teste; destaque de quem fala acompanha P |
 | J05 | Controles | 🟨 | ok | 01/12/2026 | mudo e desligar nos dois lados |
 | J06 | Compartilhar tela | 🟨 | ok | 01/12/2026 | compartilhar uma janela: P vê só a janela |
-| J07 | Links de chamada / sala de espera | 🟨 | falha → corrigido | 01/12/2026 | link de vídeo ok; o de voz não abria no celular: o Ponte gerava `call.whatsapp.com/audio/…`, e o celular só abre `/voice/…`. Corrigido (links antigos com `/audio/` continuam aceitos ao colar). Conferir na próxima instalação |
+| J07 | Links de chamada / sala de espera | 🟨 | falha → corrigido | 01/12/2026 | link de vídeo ok; o de voz não abria no celular: o Ponte gerava `call.whatsapp.com/audio/…`, e o celular só abre `/voice/…`. Corrigido (links antigos com `/audio/` continuam aceitos ao colar). Conferido na 0.1.0 publicada: link de voz abre no celular |
 | J08 | Histórico de chamadas | 🟨 | ok | 01/12/2026 | histórico com direção e horário, incluindo chamada feita pelo celular de teste |
 | J09 | Transferir chamada entre dispositivos | ⬜ |  |  |  |
 | J10 | Reações e levantar a mão | 🟨 | ok | 01/12/2026 | reações e mão levantada no grupo |
@@ -149,7 +149,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | L03 | Aparência | 🟨 | ok | 01/12/2026 | papel de parede "Desenhos" (traços próprios) conferido; a pedido do usuário virou o padrão, com a opção "Liso" |
 | L04 | Conversas | 🟨 |  |  |  |
 | L05 | Armazenamento | 🟨 |  |  |  |
-| L06 | Dispositivos conectados | 🟨 | falha → corrigido | 01/12/2026 | no celular, o Ponte aparecia em Aparelhos conectados sem nome nem plataforma: ia com o tipo UNKNOWN da biblioteca. Agora vai como aplicativo de computador (DESKTOP) com o nome "Ponte Messenger"; no código por número, o sistema vai como "Windows". Só vale para vinculações novas. Conferir na próxima vinculação |
+| L06 | Dispositivos conectados | 🟨 | falha → corrigido | 01/12/2026 | no celular, o Ponte aparecia em Aparelhos conectados sem nome nem plataforma: ia com o tipo UNKNOWN da biblioteca. Agora vai como aplicativo de computador (DESKTOP) com o nome "Ponte Messenger"; no código por número, o sistema vai como "Windows". Só vale para vinculações novas. Conferido na 0.1.0 publicada: o celular mostra o Ponte com nome |
 | L07 | Idioma | 🟨 |  |  |  |
 | L08 | Atalhos de teclado | 🟨 |  |  |  |
 | L09 | Áudio e vídeo | 🟨 |  |  |  |
