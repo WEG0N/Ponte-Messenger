@@ -10,6 +10,11 @@ export const PALETTES: { id: Appearance["palette"]; label: string; swatch: [stri
   { id: "salvia", label: t("Sálvia"), swatch: ["#e4e9dc", "#4a7347", "#dae8d1"] },
   { id: "floresta", label: t("Floresta"), swatch: ["#173a28", "#2f7d4f", "#e1efe6"] },
   { id: "esmeralda", label: t("Esmeralda"), swatch: ["#0f1d18", "#0e8461", "#daf0e6"] },
+  { id: "oceano", label: t("Oceano"), swatch: ["#e0e8f0", "#2f6fae", "#d6e6f5"] },
+  { id: "ametista", label: t("Ametista"), swatch: ["#e7e2ef", "#6c4fa3", "#e3daf2"] },
+  { id: "terracota", label: t("Terracota"), swatch: ["#efe4dc", "#b5562f", "#f3dccd"] },
+  { id: "grafite", label: t("Grafite"), swatch: ["#e3e6ea", "#3d4a5c", "#dde2e8"] },
+  { id: "rose", label: t("Rosé"), swatch: ["#efe2e7", "#b24a72", "#f3d9e3"] },
 ];
 
 export function resolvedTheme(theme: Appearance["theme"], systemDark: boolean): "light" | "dark" {

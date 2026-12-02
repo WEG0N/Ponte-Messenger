@@ -281,7 +281,7 @@ pub struct GroupView {
     pub members: Vec<MemberView>,
 }
 
-fn phone_of(jid: &str) -> Option<String> {
+pub(crate) fn phone_of(jid: &str) -> Option<String> {
     let (user, server) = jid.split_once('@')?;
     (server == "s.whatsapp.net" && !user.is_empty() && user.chars().all(|c| c.is_ascii_digit()))
         .then(|| format!("+{user}"))

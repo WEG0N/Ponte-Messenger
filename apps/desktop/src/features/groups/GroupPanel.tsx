@@ -365,7 +365,7 @@ export function GroupPanel({
   return (
     <aside
       aria-label={t("Dados do grupo")}
-      className="flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-surface"
+      className="anim-panel flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-surface"
     >
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
         <button

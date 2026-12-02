@@ -114,9 +114,12 @@ impl AppDb {
         // Conexões abertas sob demanda: o arranque espera só por uma. Com o WAL, quem só lê não espera quem grava;
         // folga de conexões para a interface não ficar sem nenhuma enquanto o histórico grava, e espera maior que a
         // do `busy_timeout` (antes eram 4 conexões e 5 s, e a sincronização de uma conta grande esgotava as duas).
+        // Nenhuma conexão "de reserva" (`min_idle` 0): ela era aberta em segundo plano, e derivar a chave do SQLCipher
+        // leva dezenas de ms; se o processo terminava nesse meio-tempo, a criptografia era descarregada debaixo dela e
+        // o processo caía ao sair (2 vezes em 10 nos testes do banco). A primeira consulta abre a primeira conexão.
         let pool = Pool::builder()
             .max_size(8)
-            .min_idle(Some(1))
+            .min_idle(Some(0))
             .connection_timeout(Duration::from_secs(40))
             .connection_customizer(Box::new(Keyed(pragma)))
             .build(ConnectionManager::<SqliteConnection>::new(url))

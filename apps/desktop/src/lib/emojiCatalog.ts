@@ -90,6 +90,33 @@ const shown = new Map<string, boolean>();
 let pen: CanvasRenderingContext2D | null | undefined;
 let unit = 0;
 
+// O resultado fica guardado por computador (muda só com o Windows ou o navegador embutido): abrir de novo é instantâneo.
+const SHOWN_KEY = "ponte.emojiDesenha.v1";
+let dirty = false;
+try {
+  const saved = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "null") as { ua?: string; yes?: string[]; no?: string[] } | null;
+  if (saved && saved.ua === globalThis.navigator?.userAgent) {
+    for (const e of saved.yes ?? []) shown.set(e, true);
+    for (const e of saved.no ?? []) shown.set(e, false);
+  }
+} catch {
+  /* sem armazenamento: testa de novo */
+}
+
+/** Guarda o que já foi testado (chamado depois de montar o seletor). */
+export function saveShown() {
+  if (!dirty) return;
+  dirty = false;
+  try {
+    const yes: string[] = [];
+    const no: string[] = [];
+    for (const [e, ok] of shown) (ok ? yes : no).push(e);
+    localStorage.setItem(SHOWN_KEY, JSON.stringify({ ua: globalThis.navigator?.userAgent, yes, no }));
+  } catch {
+    /* sem armazenamento: só não guarda */
+  }
+}
+
 function canvas(): CanvasRenderingContext2D | null {
   if (pen !== undefined) return pen;
   try {
@@ -128,5 +155,6 @@ export function canShow(e: string): boolean {
     }
   }
   shown.set(e, ok);
+  dirty = true;
   return ok;
 }

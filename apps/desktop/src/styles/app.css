@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Tokens de design do Ponte. Três paletas verdes (Sálvia, a padrão; Floresta; Esmeralda), cada uma com tema claro e escuro.
+ * Tokens de design do Ponte. Três paletas verdes (Sálvia, a padrão; Floresta; Esmeralda) e cinco de outras cores
+ * (Oceano, Ametista, Terracota, Grafite, Rosé), cada uma com tema claro e escuro. Tiques de lida em azul.
  * Identidade própria: os verdes não são os do WhatsApp (#25D366, #00A884) e não há papel de parede de conversa
  * imitando o oficial (ADR 0007). Toda cor da interface sai daqui; o núcleo escolhe a paleta e o tema
  * (`data-palette`, `data-theme` no <html>).
@@ -27,8 +28,8 @@
   --bubble-out: #2f7d4f;
   --bubble-out-text: #ffffff;
   --bubble-out-meta: rgb(255 255 255 / 0.78);
-  --read: #1f8f55;
-  --read-on-out: #b8f5d2;
+  --read: #1d8fe1;
+  --read-on-out: #8fd3ff;
   --ok: #2f8a4f;
   --warn: #a96500;
   --danger: #c0392f;
@@ -56,8 +57,8 @@
   --bubble-out: #245f3e;
   --bubble-out-text: #eef8f1;
   --bubble-out-meta: rgb(238 248 241 / 0.72);
-  --read: #6fd69b;
-  --read-on-out: #9df2c2;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
   --ok: #5cc485;
   --warn: #e0a33a;
   --danger: #ef6b6b;
@@ -87,8 +88,8 @@
   --bubble-out: #dae8d1;
   --bubble-out-text: #1f2a1b;
   --bubble-out-meta: #5b6b53;
-  --read: #3a8a4a;
-  --read-on-out: #2f7d3f;
+  --read: #1d8fe1;
+  --read-on-out: #1479c9;
   --ok: #3f7f45;
   --warn: #9a6a12;
   --danger: #b5483a;
@@ -116,8 +117,8 @@
   --bubble-out: #2f4229;
   --bubble-out-text: #e9f1e5;
   --bubble-out-meta: #aab9a1;
-  --read: #a9e6a0;
-  --read-on-out: #b3eea9;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
   --ok: #8fc98a;
   --warn: #d9a64a;
   --danger: #e57a6c;
@@ -145,8 +146,8 @@
   --bubble-out: #0e8461;
   --bubble-out-text: #ffffff;
   --bubble-out-meta: rgb(255 255 255 / 0.8);
-  --read: #0e8461;
-  --read-on-out: #b9f5dc;
+  --read: #1d8fe1;
+  --read-on-out: #9bd8ff;
   --ok: #138a5b;
   --warn: #a36700;
   --danger: #c23a3a;
@@ -174,11 +175,293 @@
   --bubble-out: #1d5a43;
   --bubble-out-text: #f2fbf7;
   --bubble-out-meta: rgb(242 251 247 / 0.72);
-  --read: #5fe3ae;
-  --read-on-out: #8ff3c9;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
   --ok: #4fd39c;
   --warn: #e0a33a;
   --danger: #ef6b6b;
+  color-scheme: dark;
+}
+
+/* Esquemas além do verde (Oceano, Ametista, Terracota, Grafite, Rosé): mesmos tokens e mesmas regras dos verdes. */
+:root[data-palette="oceano"][data-theme="light"] {
+  --bg: #edf1f5;
+  --surface: #fbfcfd;
+  --surface-2: #f0f4f8;
+  --chat-bg: #f2f5f9;
+  --rail: #e0e8f0;
+  --rail-fg: #6c7c8c;
+  --rail-active: #24578a;
+  --rail-active-bg: #d3e1ee;
+  --text: #1d2731;
+  --muted: #5f6f7f;
+  --border: #dbe3eb;
+  --accent: #2f6fae;
+  --accent-strong: #24578a;
+  --on-accent: #ffffff;
+  --accent-soft: #dfeaf5;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #1d2731;
+  --bubble-out: #d6e6f5;
+  --bubble-out-text: #172331;
+  --bubble-out-meta: #556a7f;
+  --read: #1d8fe1;
+  --read-on-out: #1479c9;
+  --ok: #3f7f45;
+  --warn: #9a6a12;
+  --danger: #b5483a;
+  color-scheme: light;
+}
+:root[data-palette="oceano"][data-theme="dark"] {
+  --bg: #0f141a;
+  --surface: #151b22;
+  --surface-2: #1c242d;
+  --chat-bg: #121820;
+  --rail: #0c1117;
+  --rail-fg: #7d8b99;
+  --rail-active: #a9cbef;
+  --rail-active-bg: #1d2a38;
+  --text: #e2e8ef;
+  --muted: #93a1b0;
+  --border: #24303c;
+  --accent: #7fb4e6;
+  --accent-strong: #9cc6ee;
+  --on-accent: #0b1a29;
+  --accent-soft: #1c2b3b;
+  --bubble-in: #1c242d;
+  --bubble-in-text: #e2e8ef;
+  --bubble-out: #213a55;
+  --bubble-out-text: #e7eff8;
+  --bubble-out-meta: #a6b8cb;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
+  --ok: #8fc98a;
+  --warn: #d9a64a;
+  --danger: #e57a6c;
+  color-scheme: dark;
+}
+:root[data-palette="ametista"][data-theme="light"] {
+  --bg: #f1eff5;
+  --surface: #fcfbfd;
+  --surface-2: #f3f1f7;
+  --chat-bg: #f4f2f8;
+  --rail: #e7e2ef;
+  --rail-fg: #776f86;
+  --rail-active: #533b84;
+  --rail-active-bg: #dcd3ea;
+  --text: #26212f;
+  --muted: #6b6378;
+  --border: #e2dcea;
+  --accent: #6c4fa3;
+  --accent-strong: #573e88;
+  --on-accent: #ffffff;
+  --accent-soft: #e9e2f4;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #26212f;
+  --bubble-out: #e3daf2;
+  --bubble-out-text: #221b2e;
+  --bubble-out-meta: #6a5f7d;
+  --read: #1d8fe1;
+  --read-on-out: #1479c9;
+  --ok: #3f7f45;
+  --warn: #9a6a12;
+  --danger: #b5483a;
+  color-scheme: light;
+}
+:root[data-palette="ametista"][data-theme="dark"] {
+  --bg: #131119;
+  --surface: #19161f;
+  --surface-2: #221e2a;
+  --chat-bg: #16131c;
+  --rail: #100e15;
+  --rail-fg: #8a8299;
+  --rail-active: #cdbdf0;
+  --rail-active-bg: #2a2338;
+  --text: #e9e5f0;
+  --muted: #a39bb2;
+  --border: #2e2839;
+  --accent: #b39ae6;
+  --accent-strong: #c6b2ee;
+  --on-accent: #1a1029;
+  --accent-soft: #2a2140;
+  --bubble-in: #221e2a;
+  --bubble-in-text: #e9e5f0;
+  --bubble-out: #3b2d58;
+  --bubble-out-text: #f0ebf8;
+  --bubble-out-meta: #b8acc9;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
+  --ok: #8fc98a;
+  --warn: #d9a64a;
+  --danger: #e57a6c;
+  color-scheme: dark;
+}
+:root[data-palette="terracota"][data-theme="light"] {
+  --bg: #f5f0ec;
+  --surface: #fdfbf9;
+  --surface-2: #f6f1ed;
+  --chat-bg: #f7f2ee;
+  --rail: #efe4dc;
+  --rail-fg: #86756a;
+  --rail-active: #8f3f20;
+  --rail-active-bg: #ecd9cc;
+  --text: #2e231d;
+  --muted: #776558;
+  --border: #eadfd6;
+  --accent: #b5562f;
+  --accent-strong: #974524;
+  --on-accent: #ffffff;
+  --accent-soft: #f5e3d9;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #2e231d;
+  --bubble-out: #f3dccd;
+  --bubble-out-text: #2a1d16;
+  --bubble-out-meta: #7d6656;
+  --read: #1d8fe1;
+  --read-on-out: #1479c9;
+  --ok: #3f7f45;
+  --warn: #9a6a12;
+  --danger: #b5483a;
+  color-scheme: light;
+}
+:root[data-palette="terracota"][data-theme="dark"] {
+  --bg: #17120f;
+  --surface: #1e1814;
+  --surface-2: #27201b;
+  --chat-bg: #1a1411;
+  --rail: #130f0c;
+  --rail-fg: #9a8a7e;
+  --rail-active: #f3b99c;
+  --rail-active-bg: #33251d;
+  --text: #f0e8e2;
+  --muted: #ad9d91;
+  --border: #352a22;
+  --accent: #f0a07a;
+  --accent-strong: #f5b597;
+  --on-accent: #2a1206;
+  --accent-soft: #3a261b;
+  --bubble-in: #27201b;
+  --bubble-in-text: #f0e8e2;
+  --bubble-out: #55301f;
+  --bubble-out-text: #f8ede6;
+  --bubble-out-meta: #c9ad9b;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
+  --ok: #8fc98a;
+  --warn: #d9a64a;
+  --danger: #e57a6c;
+  color-scheme: dark;
+}
+:root[data-palette="grafite"][data-theme="light"] {
+  --bg: #eef0f2;
+  --surface: #fbfbfc;
+  --surface-2: #f1f2f4;
+  --chat-bg: #f3f4f6;
+  --rail: #e3e6ea;
+  --rail-fg: #707883;
+  --rail-active: #2b3542;
+  --rail-active-bg: #d6dbe1;
+  --text: #1e2329;
+  --muted: #646c76;
+  --border: #dde1e6;
+  --accent: #3d4a5c;
+  --accent-strong: #2b3542;
+  --on-accent: #ffffff;
+  --accent-soft: #e1e5ea;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #1e2329;
+  --bubble-out: #dde2e8;
+  --bubble-out-text: #1b2027;
+  --bubble-out-meta: #5e6773;
+  --read: #1d8fe1;
+  --read-on-out: #1479c9;
+  --ok: #3f7f45;
+  --warn: #9a6a12;
+  --danger: #b5483a;
+  color-scheme: light;
+}
+:root[data-palette="grafite"][data-theme="dark"] {
+  --bg: #111316;
+  --surface: #17191d;
+  --surface-2: #1f2226;
+  --chat-bg: #141619;
+  --rail: #0e1012;
+  --rail-fg: #868d97;
+  --rail-active: #d4dbe4;
+  --rail-active-bg: #262a30;
+  --text: #e6e9ed;
+  --muted: #9aa1ab;
+  --border: #2a2e34;
+  --accent: #a9b6c8;
+  --accent-strong: #c0cad8;
+  --on-accent: #15191f;
+  --accent-soft: #262c34;
+  --bubble-in: #1f2226;
+  --bubble-in-text: #e6e9ed;
+  --bubble-out: #2f3640;
+  --bubble-out-text: #eef1f5;
+  --bubble-out-meta: #aab2bd;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
+  --ok: #8fc98a;
+  --warn: #d9a64a;
+  --danger: #e57a6c;
+  color-scheme: dark;
+}
+:root[data-palette="rose"][data-theme="light"] {
+  --bg: #f5eff1;
+  --surface: #fdfbfc;
+  --surface-2: #f6f0f2;
+  --chat-bg: #f8f2f4;
+  --rail: #efe2e7;
+  --rail-fg: #86707a;
+  --rail-active: #8a2f52;
+  --rail-active-bg: #ecd5de;
+  --text: #2e2126;
+  --muted: #776168;
+  --border: #eadce2;
+  --accent: #b24a72;
+  --accent-strong: #933b5d;
+  --on-accent: #ffffff;
+  --accent-soft: #f5e0e8;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #2e2126;
+  --bubble-out: #f3d9e3;
+  --bubble-out-text: #2a1a20;
+  --bubble-out-meta: #7d5f6a;
+  --read: #1d8fe1;
+  --read-on-out: #1479c9;
+  --ok: #3f7f45;
+  --warn: #9a6a12;
+  --danger: #b5483a;
+  color-scheme: light;
+}
+:root[data-palette="rose"][data-theme="dark"] {
+  --bg: #171114;
+  --surface: #1e171a;
+  --surface-2: #271f23;
+  --chat-bg: #1a1316;
+  --rail: #130e10;
+  --rail-fg: #9a8890;
+  --rail-active: #f2b3c9;
+  --rail-active-bg: #33232a;
+  --text: #f0e6ea;
+  --muted: #ad9aa2;
+  --border: #352930;
+  --accent: #ec9bb8;
+  --accent-strong: #f2b3c9;
+  --on-accent: #2a0c18;
+  --accent-soft: #3a2129;
+  --bubble-in: #271f23;
+  --bubble-in-text: #f0e6ea;
+  --bubble-out: #552536;
+  --bubble-out-text: #f8ebf0;
+  --bubble-out-meta: #c9a8b4;
+  --read: #53bdeb;
+  --read-on-out: #7cc8ff;
+  --ok: #8fc98a;
+  --warn: #d9a64a;
+  --danger: #e57a6c;
   color-scheme: dark;
 }
 
@@ -293,15 +576,25 @@ button {
 :root[data-theme="dark"] [data-wallpaper="rose"] { background-color: #281c1e; }
 :root[data-theme="dark"] [data-wallpaper="slate"] { background-color: #1c1f23; }
 
-/* Movimento suave ao interagir: o que é clicável muda de cor sem salto e afunda de leve ao clicar; menus, listas de
-   sugestões e janelas surgem com um fade curto. Só CSS (sem custo de script), e nada se move para quem pediu menos
-   movimento no Windows. Só `opacity` e `scale`: o `translate` fica livre para quem centraliza com ele. */
-@keyframes pop-in { from { opacity: 0; scale: 0.97; } to { opacity: 1; scale: 1; } }
+/* Movimento ao interagir, para ser notado sem atrapalhar: o que é clicável muda de cor com transição e afunda ao
+   clicar; menus, listas de sugestões e janelas surgem com escala e um leve impulso; a conversa entra deslizando ao
+   ser aberta, os painéis de dados entram pela direita e as mensagens novas sobem ao chegar. Só CSS (sem custo de
+   script). `backwards` aplica o começo da animação antes dela e não deixa transformação nenhuma depois, e `transform`
+   se soma ao `translate` de quem se centraliza com ele. Nada se move para quem pediu menos movimento no Windows. */
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.92); } }
+@keyframes chat-in { from { opacity: 0; transform: translateX(24px); } }
+@keyframes panel-in { from { opacity: 0; transform: translateX(40px); } }
+@keyframes msg-in { from { opacity: 0; transform: translateY(14px) scale(0.95); } }
 @media (prefers-reduced-motion: no-preference) {
   button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], a, input, select, textarea {
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease,
-      box-shadow 0.15s ease, scale 0.12s ease;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease,
+      box-shadow 0.18s ease, scale 0.14s ease;
   }
-  button:not(:disabled):active, [role="button"]:active { scale: 0.97; }
-  [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"] { animation: pop-in 0.14s ease-out; }
+  button:not(:disabled):active, [role="button"]:active { scale: 0.94; }
+  [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"] {
+    animation: pop-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  }
+  .anim-chat { animation: chat-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .anim-panel { animation: panel-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .anim-msg { animation: msg-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
 }

@@ -1686,6 +1686,11 @@ struct MsgRow {
     quoted_id: Option<String>,
     #[diesel(sql_type = Nullable<BigInt>)]
     quoted_from_me: Option<i64>,
+    /// A citada, quando está no banco, é desta conta (vale mesmo se a citação veio com outro identificador).
+    #[diesel(sql_type = Nullable<Integer>)]
+    quoted_orig_me: Option<i32>,
+    #[diesel(sql_type = Nullable<Text>)]
+    quoted_sender: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
     quoted_sender_name: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
@@ -1866,7 +1871,13 @@ pub fn messages(
         "SELECT m.id, m.from_me, COALESCE(ct.full_name, ct.first_name, ct.push_name) AS sender_name,
                 NULLIF(ml.label, '') AS sender_label,
                 m.ts, m.kind, m.body, {st} AS status, s.failed,
-                m.quoted_id, m.quoted_from_me, COALESCE(qc.full_name, qc.first_name, qc.push_name) AS quoted_sender_name,
+                m.quoted_id, m.quoted_from_me, m.quoted_sender,
+                (SELECT MAX(qm.from_me) FROM messages qm WHERE qm.chat = m.chat AND qm.id = m.quoted_id) AS quoted_orig_me,
+                COALESCE(qc.full_name, qc.first_name, qc.push_name,
+                         (SELECT COALESCE(qmc.full_name, qmc.first_name, qmc.push_name) FROM messages qm
+                            JOIN contacts qmc ON qmc.jid = qm.sender
+                           WHERE qm.chat = m.chat AND qm.id = m.quoted_id AND qm.from_me = 0 LIMIT 1),
+                         qlc.full_name, qlc.first_name, qlc.push_name) AS quoted_sender_name,
                 COALESCE(qe.body, m.quoted_preview) AS quoted_preview, m.quoted_status, m.sender, tr.body AS transcript,
                 CASE WHEN m.quoted_remote IS NOT NULL THEN COALESCE(rc.name, m.quoted_remote) END AS quoted_remote_name,
                 e.body AS edit_body, (r.id IS NOT NULL) AS revoked, COALESCE(st.starred, 0) AS starred,
@@ -1890,6 +1901,8 @@ pub fn messages(
          LEFT JOIN transcripts tr ON tr.chat = m.chat AND tr.id = m.id
          LEFT JOIN contacts ct ON ct.jid = m.sender
          LEFT JOIN contacts qc ON qc.jid = m.quoted_sender
+         LEFT JOIN lid_map qlm ON qlm.lid = m.quoted_sender
+         LEFT JOIN contacts qlc ON qlc.jid = qlm.pn
          LEFT JOIN chats rc ON rc.jid = m.quoted_remote
          LEFT JOIN message_status s ON m.from_me = 1 AND s.chat = m.chat AND s.id = m.id
          LEFT JOIN message_edits e ON e.chat = m.chat AND e.id = m.id
@@ -1982,10 +1995,14 @@ pub fn messages(
                 },
                 status,
                 failed,
+                // Quem foi citado: o nome do contato, o do autor da citada (se ela está aqui), o do número por
+                // trás de um LID e, por último, o número; "Contato" só quando nada disso existe.
                 quoted: r.quoted_id.map(|id| QuotedView {
                     id,
-                    from_me: r.quoted_from_me == Some(1),
-                    sender_name: r.quoted_sender_name,
+                    from_me: r.quoted_from_me == Some(1) || r.quoted_orig_me == Some(1),
+                    sender_name: r
+                        .quoted_sender_name
+                        .or_else(|| r.quoted_sender.as_deref().and_then(groups::phone_of)),
                     preview: r.quoted_preview,
                     status: r.quoted_status == 1,
                     remote_name: r.quoted_remote_name,

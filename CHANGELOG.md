@@ -3,6 +3,36 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.6
+
+Novas cores, emojis numa rolagem só, tiques azuis e mais movimento.
+
+- **Novos esquemas de cores:** além dos três verdes, Oceano (azul), Ametista (roxo), Terracota, Grafite e Rosé, cada um
+  com tema claro e escuro, em Configurações › Aparência.
+- **Emojis:** o seletor mostra todos os emojis numa rolagem só, com o nome de cada categoria (os recentes primeiro). As
+  abas pulam para a categoria e acompanham a rolagem.
+- **Tiques de lida em azul**, fáceis de distinguir dos de entregue.
+- **Mais movimento:** a conversa entra deslizando ao ser aberta, os painéis de dados entram pela direita, as mensagens
+  novas sobem ao chegar e menus e janelas surgem com um leve impulso.
+- **Notas da atualização** em Configurações: o que mudou em cada versão.
+- **Correção:** numa resposta de grupo, a mensagem citada mostrava "Contato" no lugar do nome quando o autor chegava
+  com outro identificador. Agora mostra o nome (ou "Você", ou o número).
+
+<!-- en -->
+
+New colors, emojis in a single scroll, blue ticks and more motion.
+
+- **New color schemes:** besides the three greens, Ocean (blue), Amethyst (purple), Terracotta, Graphite and Rosé, each
+  with light and dark themes, in Settings › Appearance.
+- **Emojis:** the picker shows every emoji in a single scroll, with each category's name (recent ones first). The tabs
+  jump to the category and follow the scroll.
+- **Blue read ticks**, easy to tell apart from delivered ones.
+- **More motion:** the chat slides in when opened, info panels come in from the right, new messages rise in as they
+  arrive, and menus and windows pop in with a slight bounce.
+- **Release notes** in Settings: what changed in each version.
+- **Fix:** in a group reply, the quoted message showed "Contact" instead of the name when its author came with another
+  identifier. It now shows the name (or "You", or the number).
+
 ## 0.1.5
 
 Reações completas, idioma na primeira abertura e movimento suave.

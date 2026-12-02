@@ -152,7 +152,7 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
   return (
-    <aside aria-label={t("Dados do contato")} className="flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-border bg-surface">
+    <aside aria-label={t("Dados do contato")} className="anim-panel flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-border bg-surface">
       <header className="flex items-center gap-2 px-4 py-3">
         <button type="button" aria-label={t("Fechar")} className="rounded-full p-1 hover:bg-surface-2" onClick={onClose}>
           <Icon name="close" size={18} />

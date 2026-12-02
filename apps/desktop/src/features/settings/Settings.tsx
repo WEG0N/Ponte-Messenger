@@ -7,6 +7,7 @@ import { Icon, type IconName } from "../../ui/Icon";
 import { PrivacySettings } from "./PrivacySettings";
 import { LockSettings } from "./LockSettings";
 import { AboutSettings } from "./AboutSettings";
+import { ReleaseNotes } from "./ReleaseNotes";
 import { StorageSettings } from "./StorageSettings";
 import { ProfileSettings } from "./ProfileSettings";
 import { AppearancePicker } from "./AppearancePicker";
@@ -222,6 +223,10 @@ export function Settings({
           </dl>
           <AccountSettings />
           <LogoutButton />
+        </Section>
+
+        <Section title={t("Notas da atualização")}>
+          <ReleaseNotes version={status.version} />
         </Section>
 
         <Section title={t("Sobre")}>

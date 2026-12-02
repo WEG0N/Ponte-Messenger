@@ -18,6 +18,11 @@ pub enum Palette {
     Salvia,
     Floresta,
     Esmeralda,
+    Oceano,
+    Ametista,
+    Terracota,
+    Grafite,
+    Rose,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

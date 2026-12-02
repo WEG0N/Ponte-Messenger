@@ -15,7 +15,7 @@ const THEMES: { id: Appearance["theme"]; label: string; icon: IconName }[] = [
 export function AppearancePicker({ value, onChange }: { value: Appearance; onChange: (a: Appearance) => void }) {
   return (
     <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("Paleta")}>
+            <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label={t("Paleta")}>
               {PALETTES.map((p) => {
                 const on = value.palette === p.id;
                 return (

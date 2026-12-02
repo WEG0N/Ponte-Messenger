@@ -154,6 +154,8 @@ export function Bubble({
   const mine = m.reactions.find((r) => r.mine)?.emoji;
   const toggleReaction = (emoji: string) => void act({ kind: "react", emoji: mine === emoji ? "" : emoji });
   const side = m.from_me ? "right-full mr-1" : "left-full ml-1";
+  // Mensagem que acabou de chegar ou de ser enviada sobe com uma animação; as antigas aparecem paradas.
+  const [fresh] = useState(() => Date.now() - (m.ts_ms ?? 0) < 15_000);
 
   // Linha de sistema do grupo (C21, F10): centralizada, sem menu.
   if (m.kind === "system") {
@@ -168,7 +170,7 @@ export function Bubble({
 
   return (
     <div
-      className={`group relative flex flex-col ${m.from_me ? "items-end" : "items-start"} ${selecting ? "cursor-pointer pl-8" : ""} ${selected ? "rounded-lg bg-accent/10" : ""}`}
+      className={`group relative flex flex-col ${fresh ? "anim-msg" : ""} ${m.from_me ? "items-end" : "items-start"} ${selecting ? "cursor-pointer pl-8" : ""} ${selected ? "rounded-lg bg-accent/10" : ""}`}
       onClickCapture={
         selecting
           ? (e) => {

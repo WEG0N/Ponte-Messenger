@@ -1746,7 +1746,7 @@ export type PairingQrExhaustedEvent = null;
 
 export type Palette = 
 /**  Padrão. */
-"salvia" | "floresta" | "esmeralda";
+"salvia" | "floresta" | "esmeralda" | "oceano" | "ametista" | "terracota" | "grafite" | "rose";
 
 /**  Mensagem fixada, para a faixa no topo da conversa. */
 export type PinnedView = PinnedView_Serialize | PinnedView_Deserialize;

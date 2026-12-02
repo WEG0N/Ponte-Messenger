@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { commands, type StickerView } from "../../lib/ipc/bindings";
 import { recentEmojis } from "../../lib/emojis";
-import { canShow, EMOJI_CATEGORIES, saveTone, savedTone, searchEmojis, TONE_SAMPLES, withTone, type Tone } from "../../lib/emojiCatalog";
+import { canShow, EMOJI_CATEGORIES, saveShown, saveTone, savedTone, searchEmojis, TONE_SAMPLES, withTone, type Tone } from "../../lib/emojiCatalog";
 import { errorText, t } from "../../lib/i18n";
 import { Icon } from "../../ui/Icon";
 
@@ -32,9 +32,39 @@ export function EmojiPicker({
   const [query, setQuery] = useState("");
   const [tone, setTone] = useState<Tone>(savedTone());
   const [tones, setTones] = useState(false);
-  const categories = useMemo(() => EMOJI_CATEGORIES.filter((c) => c.list.some(([e]) => canShow(e))), []);
-  const [cat, setCat] = useState<string>(recentEmojis().length ? "recent" : "smileys");
   const box = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const heads = useRef(new Map<string, HTMLElement>());
+  // Todos os emojis numa rolagem só, com um título por categoria (os recentes primeiro), como no app oficial.
+  const sections = useMemo(() => {
+    const out: { id: string; label: string; icon: string; list: string[] }[] = [];
+    const recent = recentEmojis().filter(canShow);
+    if (recent.length) out.push({ id: "recent", label: t("Recentes"), icon: "🕘", list: recent });
+    for (const c of EMOJI_CATEGORIES) {
+      const list = c.list.map(([e]) => withTone(e, tone)).filter(canShow);
+      if (list.length) out.push({ id: c.id, label: c.label, icon: c.icon, list });
+    }
+    return out;
+  }, [tone]);
+  useEffect(saveShown, [sections]);
+  const [cat, setCat] = useState<string>(sections[0]?.id ?? "smileys");
+  const jump = (id: string) => {
+    setCat(id);
+    const el = heads.current.get(id);
+    if (el && scroller.current) scroller.current.scrollTo({ top: el.offsetTop, behavior: "smooth" });
+  };
+  // A aba acompanha a rolagem: fica marcada a última categoria que já chegou ao topo (medida pela seção, que não gruda
+  // como o título).
+  const onScroll = () => {
+    const box = scroller.current;
+    if (!box) return;
+    let now = sections[0]?.id;
+    for (const sec of sections) {
+      const el = heads.current.get(sec.id);
+      if (el && el.offsetTop <= box.scrollTop + 4) now = sec.id;
+    }
+    if (now && now !== cat) setCat(now);
+  };
   useEffect(() => {
     const down = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && onClose();
     const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), onClose());
@@ -45,14 +75,7 @@ export function EmojiPicker({
       document.removeEventListener("keydown", key);
     };
   }, [onClose]);
-  const shown = useMemo(() => {
-    const list = query.trim()
-      ? searchEmojis(query)
-      : cat === "recent"
-        ? recentEmojis()
-        : (EMOJI_CATEGORIES.find((c) => c.id === cat)?.list.map(([e]) => e) ?? []);
-    return list.map((e) => (cat === "recent" && !query.trim() ? e : withTone(e, tone))).filter(canShow);
-  }, [query, cat, tone]);
+  const found = useMemo(() => (query.trim() ? searchEmojis(query).map((e) => withTone(e, tone)).filter(canShow) : []), [query, tone]);
   const pickTone = (n: Tone) => {
     setTone(n);
     saveTone(n);
@@ -115,24 +138,42 @@ export function EmojiPicker({
       </div>
       {!query.trim() && (
         <div className="flex justify-between gap-0.5 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label={t("Categorias de emoji")}>
-          <button type="button" role="tab" aria-selected={cat === "recent"} title={t("Recentes")} aria-label={t("Recentes")} className={`shrink-0 rounded-lg px-1 py-1 text-lg leading-none ${cat === "recent" ? "bg-accent-soft" : "hover:bg-surface-2"}`} onClick={() => setCat("recent")}>
-            🕘
-          </button>
-          {categories.map((c) => (
-            <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} title={c.label} aria-label={c.label} className={`shrink-0 rounded-lg px-1 py-1 text-lg leading-none ${cat === c.id ? "bg-accent-soft" : "hover:bg-surface-2"}`} onClick={() => setCat(c.id)}>
+          {sections.map((c) => (
+            <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} title={c.label} aria-label={c.label} className={`shrink-0 rounded-lg px-1 py-1 text-lg leading-none ${cat === c.id ? "bg-accent-soft" : "hover:bg-surface-2"}`} onClick={() => jump(c.id)}>
               {c.icon}
             </button>
           ))}
         </div>
       )}
-      <div className="grid max-h-64 grid-cols-9 gap-0.5 overflow-y-auto">
-        {shown.map((e) => (
-          <button key={e} type="button" aria-label={e} className="rounded-lg py-1 text-xl leading-none hover:bg-surface-2" onClick={() => onPick(e)}>
-            {e}
-          </button>
-        ))}
-        {shown.length === 0 && <p className="col-span-9 m-0 py-4 text-center text-xs text-muted">{query.trim() ? t("Nenhum emoji encontrado.") : t("Os emojis que você usar aparecem aqui.")}</p>}
-      </div>
+      {query.trim() ? (
+        <div className="grid max-h-72 grid-cols-9 gap-0.5 overflow-y-auto">
+          {found.map((e) => (
+            <button key={e} type="button" aria-label={e} className="rounded-lg py-1 text-xl leading-none hover:bg-surface-2" onClick={() => onPick(e)}>
+              {e}
+            </button>
+          ))}
+          {found.length === 0 && <p className="col-span-9 m-0 py-4 text-center text-xs text-muted">{t("Nenhum emoji encontrado.")}</p>}
+        </div>
+      ) : (
+        <div ref={scroller} className="relative max-h-72 overflow-y-auto" onScroll={onScroll}>
+          {sections.map((sec) => (
+            <section key={sec.id} aria-label={sec.label} ref={(el) => void (el ? heads.current.set(sec.id, el) : heads.current.delete(sec.id))}>
+              <h3
+                className="sticky top-0 z-[1] m-0 bg-surface px-1 pb-1 pt-2 text-xs font-semibold text-muted"
+              >
+                {sec.label}
+              </h3>
+              <div className="grid grid-cols-9 gap-0.5 [content-visibility:auto] [contain-intrinsic-size:auto_200px]">
+                {sec.list.map((e) => (
+                  <button key={e} type="button" aria-label={e} className="rounded-lg py-1 text-xl leading-none hover:bg-surface-2" onClick={() => onPick(e)}>
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
       </>
       )}
     </div>
