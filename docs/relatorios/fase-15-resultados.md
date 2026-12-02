@@ -14,7 +14,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | A07 | Cliente desatualizado / restrição de conta | 🟨 |  |  |  |
 | A08 | Sincronização inicial e offline | 🟨 | ok | 01/12/2026 | histórico inicial chegou (blocos RECENT e bootstrap); aviso de app state incompleto no começo |
 | A09 | Vinculação por passkey | ⬜ |  |  |  |
-| A10 | Várias contas no mesmo app | 🟨 |  |  |  |
+| A10 | Várias contas no mesmo app | 🟨 | ok | 01/12/2026 | conta pessoal adicionada por "Adicionar conta" (escolha do usuário); alterna entre as duas pelas configurações sem perder a sessão |
 | B01 | Lista de conversas | 🟨 | falha → corrigido | 01/12/2026 | apareciam conversas vazias (cascas do histórico: contatos da agenda, uma farmácia aberta sem mensagens no celular de teste); o celular esconde. Corrigido: a lista só mostra conversas com mensagem, grupos, fixadas, favoritas, com rascunho ou limpas. Conferido na 2ª instalação: ok |
 | B02 | Fixar conversa | 🟨 | ok | 01/12/2026 | fixar e desafixar sincronizam nos dois sentidos |
 | B03 | Arquivar | 🟨 | ok | 01/12/2026 | arquivar no Ponte e desarquivar no celular sincronizam |
@@ -59,7 +59,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | C29 | Busca na conversa | 🟨 |  |  |  |
 | C30 | Busca global | 🟨 | ok | 01/12/2026 | palavra de mensagem antiga aparece nos resultados e leva até ela |
 | C31 | Carregar histórico antigo | 🟨 |  |  |  |
-| C32 | Respostas rápidas / etiquetas (Business) | 🟨 |  |  |  |
+| C32 | Respostas rápidas / etiquetas (Business) | 🟨 | ok | 01/12/2026 | etiquetas do celular com cor no filtro e no menu da conversa; respostas rápidas pelo "/atalho" |
 | D01 | Imagens | 🟨 | ok | 01/12/2026 | foto recebida com miniatura e aberta grande; envio de foto chegou em P (prévia antes do envio: ver D13) |
 | D02 | Álbuns | 🟨 |  |  |  |
 | D03 | Vídeos | 🟨 | ok | 01/12/2026 | vídeo recebido toca |
@@ -156,7 +156,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | L10 | Inicialização | 🟨 |  |  |  |
 | L11 | Sobre, ajuda, licenças | 🟨 |  |  |  |
 | L12 | Sair | 🟨 |  |  |  |
-| M01 | Notificações nativas | 🟨 | ok | 01/12/2026 | aviso do Windows com nome e foto; resposta direta pelo aviso |
+| M01 | Notificações nativas | 🟨 | ok | 01/12/2026 | aviso do Windows com nome e foto; resposta direta pelo aviso. Com o app fechado: clicar no aviso abre na conversa, e responder pelo aviso envia |
 | M02 | Contador na barra de tarefas | 🟨 |  |  |  |
 | M03 | Bandeja do sistema | 🟨 |  |  |  |
 | M04 | Atalhos globais | 🟨 |  |  |  |
