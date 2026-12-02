@@ -404,10 +404,14 @@ pub(crate) fn mentions_for(
     .load(c)?;
     let mut out: std::collections::HashMap<String, Vec<MentionView>> = Default::default();
     for r in rows {
-        let me = r.me == 1;
+        // "@todos" inclui esta conta: destaque forte e aviso mesmo com o grupo silenciado.
+        let all = r.jid == ponte_core_domain::chat::MENTION_ALL;
+        let me = all || r.me == 1;
         out.entry(r.id).or_default().push(MentionView {
             token: r.token,
-            name: if me {
+            name: if all {
+                ponte_core_domain::lang::pick("todos", "everyone").into()
+            } else if me {
                 ponte_core_domain::lang::pick("Você", "You").into()
             } else {
                 display_name(&r.jid, r.name)

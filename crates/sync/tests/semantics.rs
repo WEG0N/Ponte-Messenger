@@ -420,9 +420,23 @@ fn contacts_are_found_by_name_number_or_profile_name() {
                 name: "Bia".into(),
                 at_ms: 1,
             },
+            // Só nome de perfil e nenhuma conversa (gente de grupo, bloco de nomes do histórico): fica de fora.
+            SyncFact::PushName {
+                jid: "5511900000077@s.whatsapp.net".into(),
+                name: "Bianca do grupo".into(),
+                at_ms: 1,
+            },
+            msg(B, "1", false, 1, "oi"),
         ],
     )
     .unwrap();
+    // A lista mostra só quem está salvo na agenda.
+    let all: Vec<String> = contacts(&mut c, None)
+        .unwrap()
+        .into_iter()
+        .map(|v| v.name)
+        .collect();
+    assert_eq!(all, ["Ana Souza"]);
     let names = |c: &mut SqliteConnection, q: &str| -> Vec<String> {
         contacts(c, Some(q))
             .unwrap()
@@ -432,6 +446,7 @@ fn contacts_are_found_by_name_number_or_profile_name() {
     };
     assert_eq!(names(&mut c, "souza"), ["Ana Souza"]);
     assert_eq!(names(&mut c, "+55 11 90000-0001"), ["Ana Souza"]);
+    // A busca acha quem não está salvo mas conversou; quem só tem nome de perfil, não.
     assert_eq!(names(&mut c, "bia"), ["Bia"]);
     assert!(
         names(&mut c, "12").is_empty(),

@@ -10,7 +10,8 @@ export function splitMentions(
 ): MentionPart[] {
   const byToken = new Map(mentions.map((m) => [m.token, m]));
   const out: MentionPart[] = [];
-  const re = /@(\d{5,20})(?!\d)/g;
+  // Números, ou "all" (menção a todos), sem letra ou número colado depois.
+  const re = /@(\d{5,20}|all)(?![\p{L}\p{N}])/gu;
   let last = 0;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const who = byToken.get(m[1]!);
@@ -38,6 +39,19 @@ export function mentionQuery(
   if (query.length > 30 || /[\n@]/.test(query) || /\s{2}/.test(query))
     return null;
   return { start: at, query };
+}
+
+/** Token da menção a todos do grupo: no texto vai "@all" e a tela mostra "@todos". */
+export const ALL_TOKEN = "all";
+
+/** Mostrar "Todos" nas sugestões: termo vazio ou começo de "todos", "everyone" ou "all" (sem acentos). */
+export function matchesAll(query: string): boolean {
+  const q = query
+    .trim()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+  return ["todos", "everyone", "all"].some((w) => w.startsWith(q));
 }
 
 /** Participantes cujo nome ou número combina com o termo (sem acentos), até `max`. */

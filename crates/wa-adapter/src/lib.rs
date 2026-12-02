@@ -675,6 +675,17 @@ pub fn mention_tokens(text: &str) -> Vec<String> {
     out
 }
 
+/// O texto menciona todos do grupo: `@all` com "@" no começo ou depois de algo que não é letra nem número, e sem
+/// letra ou número logo depois (`@allan` e `email@all` não contam).
+pub fn mentions_all(text: &str) -> bool {
+    let token = format!("@{}", ponte_core_domain::chat::MENTION_ALL);
+    text.match_indices(&token).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        let after = text[i + token.len()..].chars().next();
+        before.is_none_or(|c| !c.is_alphanumeric()) && after.is_none_or(|c| !c.is_alphanumeric())
+    })
+}
+
 /// Link de convite completo a partir do código devolvido pelo servidor.
 pub fn invite_url(code: &str) -> String {
     if code.starts_with("https://") {
@@ -1049,6 +1060,11 @@ mod tests {
             mention_tokens("email@5511900000001 @123 @1234567890123456 @55119000000a").is_empty()
         );
         assert_eq!(mention_tokens("(@5511900000003)"), ["5511900000003"]);
+        assert!(mentions_all("@all reunião às 10"));
+        assert!(mentions_all("oi, @all!"));
+        assert!(!mentions_all("@allan chegou"));
+        assert!(!mentions_all("email@all.com"));
+        assert!(!mentions_all("sem menção"));
     }
 
     #[test]

@@ -432,6 +432,49 @@ fn mentions_render_as_names() {
     );
 }
 
+/// "@todos" (menção a todos, `nonJidMentions`): aparece como "todos" e conta como menção a esta conta.
+#[test]
+fn mention_all_reaches_me() {
+    let mut c = db();
+    names(&mut c);
+    apply(
+        &mut c,
+        &[
+            snapshot(
+                1,
+                "G",
+                vec![member(ANA, GroupRole::Admin), member(ME, GroupRole::Member)],
+            ),
+            SyncFact::Message(MessageRecord {
+                chat: G.into(),
+                id: "M2".into(),
+                sender: Some(ANA.into()),
+                from_me: false,
+                ts_ms: 20,
+                kind: MessageKind::Text,
+                text: Some("@all reunião às 10".into()),
+                quoted: None,
+            }),
+            SyncFact::Mentions {
+                chat: G.into(),
+                id: "M2".into(),
+                mentions: vec![Mention {
+                    token: ponte_core_domain::chat::MENTION_ALL.into(),
+                    jid: ponte_core_domain::chat::MENTION_ALL.into(),
+                }],
+            },
+        ],
+    )
+    .unwrap();
+    let m = messages(&mut c, G, None, 10).unwrap().pop().unwrap();
+    let ms: Vec<(&str, &str, bool)> = m
+        .mentions
+        .iter()
+        .map(|x| (x.token.as_str(), x.name.as_str(), x.me))
+        .collect();
+    assert_eq!(ms, [("all", "todos", true)]);
+}
+
 /// Critério F09: grupo de 1 024 participantes (o máximo do WhatsApp) abre em menos de 300 ms.
 #[test]
 fn large_group_opens_fast() {

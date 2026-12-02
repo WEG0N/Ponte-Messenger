@@ -1350,13 +1350,21 @@ fn text_mentions(chat: &str, text: &str) -> Vec<ponte_core_domain::chat::Mention
     if !chat.ends_with("@g.us") {
         return vec![];
     }
-    ponte_wa_adapter::mention_tokens(text)
+    use ponte_core_domain::chat::{MENTION_ALL, Mention};
+    let mut out: Vec<Mention> = ponte_wa_adapter::mention_tokens(text)
         .into_iter()
-        .map(|t| ponte_core_domain::chat::Mention {
+        .map(|t| Mention {
             jid: format!("{t}@s.whatsapp.net"),
             token: t,
         })
-        .collect()
+        .collect();
+    if ponte_wa_adapter::mentions_all(text) {
+        out.push(Mention {
+            token: MENTION_ALL.into(),
+            jid: MENTION_ALL.into(),
+        });
+    }
+    out
 }
 
 /// Prazo do WhatsApp para editar uma mensagem própria.

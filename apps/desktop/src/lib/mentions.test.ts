@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MemberView } from "./ipc/bindings";
 import {
   insertMention,
+  matchesAll,
   matchCandidates,
   mentionQuery,
   splitMentions,
@@ -54,5 +55,14 @@ describe("menções", () => {
       text: "oi @5511900000001 ",
       caret: 18,
     });
+  });
+  it("menção a todos: @all vira a parte de todos, e o termo mostra Todos", () => {
+    const all = { token: "all", name: "todos", me: true };
+    expect(splitMentions("@all reunião", [all])).toEqual([{ token: "all", name: "todos", me: true }, " reunião"]);
+    expect(splitMentions("@allan chegou", [all])).toEqual(["@allan chegou"]);
+    expect(matchesAll("")).toBe(true);
+    expect(matchesAll("tod")).toBe(true);
+    expect(matchesAll("ever")).toBe(true);
+    expect(matchesAll("ana")).toBe(false);
   });
 });

@@ -2166,6 +2166,9 @@ pub fn pinned_count(c: &mut SqliteConnection) -> R<i64> {
     Ok(r.n)
 }
 
+/// Contatos (aba Contatos, adicionar participantes, compartilhar contato), como no app oficial: a lista mostra só quem
+/// está salvo na agenda do celular; a busca também acha quem não está salvo mas já conversou com esta conta. Quem só
+/// tem nome de perfil (gente dos grupos, o bloco de nomes do histórico, que traz milhares) fica de fora.
 pub fn contacts(c: &mut SqliteConnection, query: Option<&str>) -> R<Vec<ContactView>> {
     let rows: Vec<ContactRow> = diesel::sql_query(
         "SELECT ct.jid, COALESCE(ct.full_name, ct.first_name) AS name, ct.push_name, \
@@ -2179,6 +2182,7 @@ pub fn contacts(c: &mut SqliteConnection, query: Option<&str>) -> R<Vec<ContactV
         .map(str::to_lowercase);
     let mut out: Vec<ContactView> = rows
         .into_iter()
+        .filter(|r| r.name.is_some() || (q.is_some() && r.has_chat == 1))
         .map(|r| {
             let name = r
                 .name

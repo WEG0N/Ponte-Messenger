@@ -3393,14 +3393,19 @@ fn media_message(
             .collect(),
         _ => vec![],
     };
+    let all =
+        chat.to_string().ends_with("@g.us") && caption.as_deref().is_some_and(crate::mentions_all);
     let ctx = || {
-        if quote.is_none() && mentions.is_empty() {
+        if quote.is_none() && mentions.is_empty() && !all {
             return MessageField::default();
         }
         let mut c = quote
             .map(|q| quote_context(client, chat, q))
             .unwrap_or_default();
         c.mentioned_jid.clone_from(&mentions);
+        if all {
+            c.non_jid_mentions = Some(1);
+        }
         MessageField::some(c)
     };
     let mut out = wa::Message::default();
@@ -3538,7 +3543,9 @@ fn text_message(
     } else {
         vec![]
     };
-    if quote.is_none() && mentions.is_empty() && link.is_none() {
+    // "@all": menção a todos, sem lista de pessoas (`nonJidMentions`).
+    let all = chat.to_string().ends_with("@g.us") && crate::mentions_all(text);
+    if quote.is_none() && mentions.is_empty() && link.is_none() && !all {
         return wa::Message::text(text);
     }
     let mut ctx = match quote {
@@ -3546,6 +3553,9 @@ fn text_message(
         None => wa::ContextInfo::default(),
     };
     ctx.mentioned_jid = mentions;
+    if all {
+        ctx.non_jid_mentions = Some(1);
+    }
     let mut ext = wa::message::ExtendedTextMessage::default();
     ext.text = Some(text.to_owned());
     if let Some(l) = link {

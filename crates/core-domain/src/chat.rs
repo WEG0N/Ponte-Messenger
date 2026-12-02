@@ -611,6 +611,10 @@ pub struct EventRecord {
     pub at_ms: i64,
 }
 
+/// Menção a todos do grupo ("@todos" na tela): no texto vai `@all`, e a mensagem leva `nonJidMentions = 1` no lugar
+/// da lista de pessoas, como os apps oficiais. Guardada como uma [`Mention`] com este token e este jid.
+pub const MENTION_ALL: &str = "all";
+
 /// Menção: `token` é o que aparece no texto depois do "@" (número ou LID); `jid` é a pessoa (canônico).
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Mention {

@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { commands, type LinkCard, type MemberView, type MessageView, type PreparedMedia, type QuickReplyView } from "../../lib/ipc/bindings";
 import { matchQuickReplies, quickQuery } from "../../lib/quickReplies";
 import { firstLink } from "../../lib/gallery";
-import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions";
+import { ALL_TOKEN, insertMention, matchCandidates, matchesAll, mentionQuery } from "../../lib/mentions";
 import { Avatar } from "./Avatar";
 import { AttachmentDialog } from "./AttachmentDialog";
 import { EventDialog } from "./EventBlock";
@@ -85,7 +85,10 @@ export function Composer({
   const [pick, setPick] = useState(0);
   const [mentionClosed, setMentionClosed] = useState(false);
   const mq = group && !mentionClosed ? mentionQuery(text, caret) : null;
-  const suggestions = mq && candidates ? matchCandidates(candidates, mq.query) : [];
+  // "Todos" no topo (menção a todos do grupo), quando o termo combina.
+  const everyone: MemberView = { jid: ALL_TOKEN, name: t("Todos"), phone: null, role: "member", me: false };
+  const suggestions =
+    mq && candidates ? [...(matchesAll(mq.query) ? [everyone] : []), ...matchCandidates(candidates, mq.query)] : [];
   // Respostas rápidas (C32, conta comercial): "/atalho" no começo da mensagem sugere o texto salvo.
   const [quick, setQuick] = useState<QuickReplyView[] | null>(null);
   const [quickClosed, setQuickClosed] = useState(false);
@@ -502,8 +505,9 @@ export function Composer({
                     chooseMention(m);
                   }}
                 >
-                  <Avatar id={m.jid} name={m.name} size={30} />
+                  <Avatar id={m.jid} name={m.name} size={30} group={m.jid === ALL_TOKEN} />
                   <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                  {m.jid === ALL_TOKEN && <span className="shrink-0 text-xs text-muted">{t("todos do grupo")}</span>}
                   {m.phone && m.phone !== m.name && <span className="shrink-0 text-xs text-muted">{m.phone}</span>}
                 </button>
               </li>

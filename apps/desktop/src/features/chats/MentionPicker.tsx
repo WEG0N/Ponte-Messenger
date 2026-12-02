@@ -2,7 +2,7 @@
 // setas para escolher, Enter/Tab para inserir, Esc para fechar.
 import { useEffect, useState, type ReactNode } from "react";
 import { commands, type MemberView } from "../../lib/ipc/bindings";
-import { insertMention, matchCandidates, mentionQuery } from "../../lib/mentions";
+import { ALL_TOKEN, insertMention, matchCandidates, matchesAll, mentionQuery } from "../../lib/mentions";
 import { t } from "../../lib/i18n";
 import { Avatar } from "./Avatar";
 
@@ -17,7 +17,10 @@ export function useMentionPicker(
   const [pick, setPick] = useState(0);
   const [closed, setClosed] = useState(false);
   const mq = enabled && !closed ? mentionQuery(text, caret) : null;
-  const suggestions = mq && candidates ? matchCandidates(candidates, mq.query) : [];
+  // "Todos" no topo (menção a todos do grupo), quando o termo combina.
+  const everyone: MemberView = { jid: ALL_TOKEN, name: t("Todos"), phone: null, role: "member", me: false };
+  const suggestions =
+    mq && candidates ? [...(matchesAll(mq.query) ? [everyone] : []), ...matchCandidates(candidates, mq.query)] : [];
   useEffect(() => {
     if (mq && candidates == null) {
       void commands
@@ -82,8 +85,9 @@ export function useMentionPicker(
                 choose(m);
               }}
             >
-              <Avatar id={m.jid} name={m.name} size={30} />
+              <Avatar id={m.jid} name={m.name} size={30} group={m.jid === ALL_TOKEN} />
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
+              {m.jid === ALL_TOKEN && <span className="shrink-0 text-xs text-muted">{t("todos do grupo")}</span>}
               {m.phone && m.phone !== m.name && <span className="shrink-0 text-xs text-muted">{m.phone}</span>}
             </button>
           </li>

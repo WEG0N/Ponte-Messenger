@@ -3,6 +3,28 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.3
+
+Mencionar todos do grupo e uma aba Contatos mais limpa.
+
+- Ao digitar "@" num grupo, a primeira sugestão é **Todos**: a mensagem chega como menção a todos do grupo, como no
+  app oficial. Também funciona na legenda de fotos e vídeos.
+- Mensagens recebidas com menção a todos aparecem com "@todos" em destaque e avisam mesmo com o grupo silenciado.
+- A aba Contatos mostra só quem está salvo na agenda do celular, como no app oficial. Antes entravam também milhares de
+  pessoas que só têm nome de perfil (gente dos grupos e do histórico). Na busca, quem não está salvo mas já conversou
+  com você continua aparecendo.
+
+<!-- en -->
+
+Mention everyone in a group, and a cleaner Contacts tab.
+
+- When you type "@" in a group, the first suggestion is **Everyone**: the message arrives as a mention of the whole
+  group, like in the official app. It also works in photo and video captions.
+- Received messages that mention everyone show "@everyone" highlighted and notify you even when the group is muted.
+- The Contacts tab lists only people saved in your phone's address book, like the official app. Before, thousands of
+  people with only a profile name (from groups and history) showed up too. Search still finds people you have chatted
+  with who are not saved.
+
 ## 0.1.2
 
 Avisos de atualização mais confiáveis.

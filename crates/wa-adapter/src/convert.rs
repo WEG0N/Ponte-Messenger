@@ -1254,7 +1254,8 @@ pub(crate) fn mentions_of(msg: &wa::Message) -> Vec<Mention> {
     let Some(ctx) = msg.context_info() else {
         return vec![];
     };
-    ctx.mentioned_jid
+    let mut out: Vec<Mention> = ctx
+        .mentioned_jid
         .iter()
         .map(|j| strip_device(j))
         .filter_map(|jid| {
@@ -1262,7 +1263,16 @@ pub(crate) fn mentions_of(msg: &wa::Message) -> Vec<Mention> {
             (!token.is_empty()).then_some(Mention { token, jid })
         })
         .take(256)
-        .collect()
+        .collect();
+    // Menção a todos (`nonJidMentions`): não lista ninguém; o texto traz "@all".
+    if ctx.non_jid_mentions.unwrap_or(0) > 0 {
+        use ponte_core_domain::chat::MENTION_ALL;
+        out.push(Mention {
+            token: MENTION_ALL.into(),
+            jid: MENTION_ALL.into(),
+        });
+    }
+    out
 }
 
 /// Linha de sistema de um grupo vinda do histórico (C21, F10): criação, entradas, saídas, mudanças de nome…
@@ -2626,6 +2636,22 @@ mod tests {
             ("123456", "123456@lid")
         );
         assert!(mentions_of(&text_msg("sem menção")).is_empty());
+        // Menção a todos: o campo `nonJidMentions` vira a menção "all".
+        let mut all = text_msg("@all reunião");
+        let mut ctx = waproto::whatsapp::ContextInfo::default();
+        ctx.non_jid_mentions = Some(1);
+        all.extended_text_message = buffa::MessageField::some({
+            let mut e = waproto::whatsapp::message::ExtendedTextMessage::default();
+            e.text = Some("@all reunião".into());
+            e.context_info = buffa::MessageField::some(ctx);
+            e
+        });
+        all.conversation = None;
+        let ms = mentions_of(&all);
+        assert_eq!(
+            (ms.len(), ms[0].token.as_str(), ms[0].jid.as_str()),
+            (1, "all", "all")
+        );
     }
 
     #[test]
