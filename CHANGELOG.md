@@ -3,6 +3,21 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.8
+
+Correção do menu das conversas.
+
+- O menu do botão direito numa conversa da lista ia "para trás" das outras conversas ao pressionar um item, e o
+  clique não funcionava. Vinha da animação de afundar ao clicar, que também encolhia a linha inteira; agora só os
+  botões afundam.
+
+<!-- en -->
+
+Chat menu fix.
+
+- The right-click menu on a chat in the list went "behind" the other chats when you pressed an item, and the click
+  didn't work. It came from the press animation, which also shrank the whole row; now only buttons press in.
+
 ## 0.1.7
 
 Biblioteca do WhatsApp atualizada (whatsapp-rust 0.8.0).

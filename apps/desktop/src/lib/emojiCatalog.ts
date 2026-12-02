@@ -119,6 +119,8 @@ export function saveShown() {
 
 function canvas(): CanvasRenderingContext2D | null {
   if (pen !== undefined) return pen;
+  // O jsdom dos testes não tem canvas (e reclama no console ao tentar): considera que tudo aparece.
+  if (/jsdom/i.test(globalThis.navigator?.userAgent ?? "")) return (pen = null);
   try {
     const c = document.createElement("canvas");
     c.width = c.height = 40;

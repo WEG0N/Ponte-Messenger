@@ -590,7 +590,10 @@ button {
     transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease,
       box-shadow 0.18s ease, scale 0.14s ease;
   }
-  button:not(:disabled):active, [role="button"]:active { scale: 0.94; }
+  /* Só botões de verdade afundam. Linhas que agem como botão (`role="button"`, como as da lista de conversas) contêm
+     menus e cartões: ao pressionar um item, a linha também fica ":active", e o `scale` dela criava uma camada própria
+     que as linhas seguintes cobriam, levando o menu "para trás" e o clique para outra linha. */
+  button:not(:disabled):active { scale: 0.94; }
   [role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"] {
     animation: pop-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
   }

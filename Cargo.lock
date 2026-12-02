@@ -3998,7 +3998,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-audio"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-channel",
  "cpal",
@@ -4010,7 +4010,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-core-domain"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "proptest",
  "serde",
@@ -4021,7 +4021,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-desktop"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
@@ -4062,7 +4062,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-security"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "aes 0.9.4",
  "argon2",
@@ -4078,7 +4078,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-store"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "diesel",
  "diesel_migrations",
@@ -4092,7 +4092,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-sync"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "base64 0.22.1",
  "diesel",
@@ -4108,7 +4108,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-telemetry"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "hex",
  "rand 0.9.5",
@@ -4121,7 +4121,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-transcribe"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "hex",
  "ogg",
@@ -4134,7 +4134,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-video"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-channel",
  "proptest",
@@ -4145,7 +4145,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-wa-adapter"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4168,7 +4168,7 @@ dependencies = [
 
 [[package]]
 name = "ponte-wa-engine-sim"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-channel",
  "async-trait",

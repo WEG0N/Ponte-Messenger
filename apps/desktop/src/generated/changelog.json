@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.1.8",
+  "notes": "Correção do menu das conversas.\n\n- O menu do botão direito numa conversa da lista ia \"para trás\" das outras conversas ao pressionar um item, e o\n  clique não funcionava. Vinha da animação de afundar ao clicar, que também encolhia a linha inteira; agora só os\n  botões afundam.",
+  "notes_en": "Chat menu fix.\n\n- The right-click menu on a chat in the list went \"behind\" the other chats when you pressed an item, and the click\n  didn't work. It came from the press animation, which also shrank the whole row; now only buttons press in."
+ },
+ {
   "version": "0.1.7",
   "notes": "Biblioteca do WhatsApp atualizada (whatsapp-rust 0.8.0).\n\n- **Proteção da conta em grupos:** a biblioteca deixava de apagar os dados guardados de um grupo quando chegavam\n  muitas mudanças de participantes ou de configuração. Antes, a mensagem seguinte no grupo podia disparar dezenas de\n  consultas de chaves em poucos segundos, um padrão que o WhatsApp trata como robô.\n- **Contas comerciais:** mensagens para empresas que usam o app junto com a API chegam também aos aparelhos delas.\n- **Mídia antiga:** pedir de novo uma foto ou vídeo expirado ficou mais confiável.\n- **Código-fonte completo:** a modificação do Ponte na biblioteca (quem está falando nas chamadas em grupo) agora\n  acompanha o código-fonte publicado de cada versão.",
   "notes_en": "WhatsApp library updated (whatsapp-rust 0.8.0).\n\n- **Account protection in groups:** the library no longer drops a group's stored data when many participant or\n  setting changes arrive. Before, the next message in the group could trigger dozens of key lookups within seconds, a\n  pattern WhatsApp treats as a bot.\n- **Business accounts:** messages to businesses that use the app together with the API also reach their devices.\n- **Old media:** asking again for an expired photo or video is more reliable.\n- **Complete source code:** Ponte's change to the library (who is speaking in group calls) now comes with each\n  release's published source code."
