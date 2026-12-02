@@ -171,6 +171,17 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | N04 | Avatares | 🟨 |  |  |  |
 | N05 | Conversas de terceiros (interoperabilidade UE) | 🟨 |  |  |  |
 
+## Encerramento (01/12/2026)
+
+Campanha encerrada por decisão do usuário depois dos blocos 1 a 9 e do teste de atualização: 69 itens conferidos,
+6 defeitos achados e corrigidos (B01, D13, E04, J07, L06, M09, mais a sincronização de conta grande), e as versões
+0.1.0, 0.1.1 e 0.1.2 publicadas. Os itens em branco não foram reprovados: ficam para o uso diário, e o que falhar vira
+correção numa versão nova. Pendentes de propósito:
+
+- **E07 (código de segurança):** segue escondido (`SECURITY_CODE_READY = false`) até ser comparado com o celular, o
+  que pede uma chave de teste numa versão futura.
+- **A02 e A05 (vincular por código, desvincular pelo celular):** não refeitos com o número de teste.
+
 ## Observações
 
 - **Narrador (bloco 8):** lista de conversas lida com nome, última mensagem e não lidas; conversa e botões da chamada
