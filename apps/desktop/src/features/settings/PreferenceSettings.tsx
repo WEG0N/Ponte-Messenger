@@ -294,7 +294,7 @@ export function StartupSettings() {
       <Toggle label={t("Abrir com o Windows")} k="start_with_windows" p={p} save={save} />
       <SendToSetting />
       <Toggle label={t("Atalho global Ctrl+Alt+P")} hint={t("Traz o Ponte para a frente de qualquer lugar, mesmo na bandeja.")} k="global_shortcut" p={p} save={save} />
-      <Toggle label={t("Procurar atualizações sozinho")} hint={t("Uma vez por dia; nada é instalado sem você pedir.")} k="auto_update" p={p} save={save} />
+      <Toggle label={t("Procurar atualizações sozinho")} hint={t("Ao abrir e a cada 6 horas; nada é instalado sem você pedir.")} k="auto_update" p={p} save={save} />
       <Toggle label={t("Abrir só na bandeja")} hint={t("Ao abrir com o Windows, a janela fica fechada até clicar no ícone.")} k="start_minimized" p={p} save={save} disabled={!p.start_with_windows} />
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
     </div>

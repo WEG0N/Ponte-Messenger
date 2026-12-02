@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.1.2",
+  "notes": "Avisos de atualização mais confiáveis.\n\n- O Ponte procura versões novas toda vez que abre e a cada 6 horas enquanto fica aberto. Antes procurava no máximo\n  uma vez por dia e só ao abrir, e uma busca que falhava contava como feita.\n- Uma versão nova aparece na faixa uma vez; \"Depois\" esconde aquela versão até sair outra.\n- Quando o arquivo de versões vem num formato inesperado, a mensagem diz isso em vez de \"sem conexão\".",
+  "notes_en": "More reliable update notices.\n\n- Ponte checks for new versions every time it opens and every 6 hours while it stays open. Before, it checked at most\n  once a day and only when opened, and a failed check counted as done.\n- A new version shows up in the banner once; \"Later\" hides that version until another one comes out.\n- When the release file comes in an unexpected format, the message says so instead of \"no connection\"."
+ },
+ {
   "version": "0.1.1",
   "notes": "Correção para contas com muito histórico.\n\n- Na primeira sincronização de uma conta grande, o banco deste computador ficava ocupado por vários segundos de cada\n  vez: aparecia \"erro no pool de conexões: timed out waiting for connection\" e partes do histórico demoravam a entrar.\n  Agora o histórico é gravado em pedaços menores, sem travar o resto do app.",
   "notes_en": "Fix for accounts with a lot of history.\n\n- During the first sync of a large account, the database on this computer stayed busy for several seconds at a time:\n  \"erro no pool de conexões: timed out waiting for connection\" showed up and parts of the history took a while to\n  arrive. History is now written in smaller pieces, without blocking the rest of the app."

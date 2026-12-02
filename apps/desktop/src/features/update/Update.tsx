@@ -34,7 +34,8 @@ function useInstall() {
 /** Faixa no topo quando há versão nova. */
 export function UpdateBanner() {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
-  const [hidden, setHidden] = useState(false);
+  // "Depois" esconde a faixa daquela versão; uma versão mais nova volta a aparecer.
+  const [hidden, setHidden] = useState<string | null>(null);
   const { busy, label, error, install } = useInstall();
   useEffect(() => {
     const un = events.updateAvailableEvent.listen((e) => setInfo(e.payload));
@@ -42,7 +43,7 @@ export function UpdateBanner() {
       void un.then((f) => f());
     };
   }, []);
-  if (!info || hidden) return null;
+  if (!info || hidden === info.version) return null;
   return (
     <div role="status" className="flex items-center gap-3 bg-accent-soft px-4 py-1.5 text-sm">
       <span className="min-w-0 flex-1 truncate">{t("Versão {0} disponível.", { 0: info.version })}</span>
@@ -50,7 +51,7 @@ export function UpdateBanner() {
       <button type="button" disabled={busy} className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-on-accent disabled:opacity-60" onClick={install}>
         {busy ? (label ?? t("Baixando…")) : t("Atualizar e reiniciar")}
       </button>
-      <button type="button" className="rounded px-2 py-1 text-xs text-muted hover:text-text" onClick={() => setHidden(true)}>
+      <button type="button" className="rounded px-2 py-1 text-xs text-muted hover:text-text" onClick={() => setHidden(info.version)}>
         {t("Depois")}
       </button>
     </div>

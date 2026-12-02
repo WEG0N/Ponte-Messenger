@@ -3,6 +3,24 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.2
+
+Avisos de atualização mais confiáveis.
+
+- O Ponte procura versões novas toda vez que abre e a cada 6 horas enquanto fica aberto. Antes procurava no máximo
+  uma vez por dia e só ao abrir, e uma busca que falhava contava como feita.
+- Uma versão nova aparece na faixa uma vez; "Depois" esconde aquela versão até sair outra.
+- Quando o arquivo de versões vem num formato inesperado, a mensagem diz isso em vez de "sem conexão".
+
+<!-- en -->
+
+More reliable update notices.
+
+- Ponte checks for new versions every time it opens and every 6 hours while it stays open. Before, it checked at most
+  once a day and only when opened, and a failed check counted as done.
+- A new version shows up in the banner once; "Later" hides that version until another one comes out.
+- When the release file comes in an unexpected format, the message says so instead of "no connection".
+
 ## 0.1.1
 
 Correção para contas com muito histórico.

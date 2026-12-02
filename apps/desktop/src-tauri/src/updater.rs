@@ -2,8 +2,10 @@
 //! instalada se a assinatura confere com a chave pública embutida no app (minisign). O instalador roda no modo
 //! "passivo": mostra o progresso, não faz perguntas e reabre o app.
 //!
-//! Procura sozinha uma vez por dia, se o usuário deixar ligado (padrão). Não procura no motor simulado nem no teste de
-//! fumaça.
+//! Procura sozinha ao abrir e a cada 6 horas com o app aberto, se o usuário deixar ligado (padrão). Não procura no
+//! motor simulado nem no teste de fumaça.
+
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _};
@@ -109,32 +111,80 @@ pub(crate) async fn install_update(app: AppHandle) -> Result<(), String> {
     app.restart();
 }
 
-/// Ao abrir: espera um pouco (não disputa a abertura) e procura, no máximo uma vez por dia.
+/// Espera depois de abrir, para não disputar a abertura.
+const FIRST_WAIT: Duration = Duration::from_secs(30);
+/// Entre uma busca que deu certo e a próxima, com o app aberto (ele fica dias na bandeja).
+const EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Depois de uma busca que falhou (sem internet, servidor fora): tenta de novo antes.
+const RETRY: Duration = Duration::from_secs(30 * 60);
+
+/// Quanto esperar até a próxima busca. Uma busca que falhou não conta como feita (antes, a busca anotava a hora
+/// antes do resultado e uma falha travava as buscas por 24 h).
+fn next_wait(found: &Result<Option<String>, String>) -> Duration {
+    if found.is_ok() { EVERY } else { RETRY }
+}
+
+/// Avisa a interface só quando a versão disponível muda (a faixa não volta a cada busca).
+fn should_announce(found: &Result<Option<String>, String>, announced: &Option<String>) -> bool {
+    matches!(found, Ok(Some(v)) if announced.as_deref() != Some(v.as_str()))
+}
+
+/// Procura sozinho: 30 s depois de abrir e a cada 6 h enquanto o app estiver aberto (30 min depois de uma falha),
+/// se a opção estiver ligada (ela é lida a cada vez, então ligar ou desligar vale sem reiniciar).
 pub(crate) fn schedule(app: &AppHandle) {
-    let core = app.state::<Core>();
-    if !enabled(&core) || !crate::prefs::load(&core.dir).auto_update {
-        return;
-    }
-    let stamp = core.dir.join("update-check.txt");
-    let now = ponte_wa_adapter::now_ms();
-    let last: i64 = std::fs::read_to_string(&stamp)
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0);
-    if now - last < 24 * 3_600_000 {
+    if !enabled(&app.state::<Core>()) {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-        let _ = std::fs::write(&stamp, now.to_string());
-        match find(&app).await {
-            Ok(Some(u)) => {
-                tracing::info!(versao = %u.version, "atualização disponível");
-                let _ = UpdateAvailableEvent(info(&u)).emit(&app);
+        let mut wait = FIRST_WAIT;
+        let mut announced: Option<String> = None;
+        loop {
+            tokio::time::sleep(wait).await;
+            let on = crate::prefs::load(&app.state::<Core>().dir).auto_update;
+            if !on {
+                wait = EVERY;
+                continue;
             }
-            Ok(None) => tracing::debug!("app atualizado"),
-            Err(e) => tracing::debug!(erro = %e, "não foi possível procurar atualização"),
+            let result = find(&app).await;
+            let found = result
+                .as_ref()
+                .map(|u| u.as_ref().map(|u| u.version.clone()))
+                .map_err(Clone::clone);
+            match &result {
+                Ok(Some(u)) if should_announce(&found, &announced) => {
+                    tracing::info!(versao = %u.version, "atualização disponível");
+                    let _ = UpdateAvailableEvent(info(u)).emit(&app);
+                    announced = Some(u.version.clone());
+                }
+                Ok(Some(_)) => {}
+                Ok(None) => tracing::debug!("app atualizado"),
+                Err(e) => tracing::debug!(erro = %e, "não foi possível procurar atualização"),
+            }
+            wait = next_wait(&found);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_check_retries_sooner_and_success_waits() {
+        assert_eq!(next_wait(&Err("rede".into())), RETRY);
+        assert_eq!(next_wait(&Ok(None)), EVERY);
+        assert_eq!(next_wait(&Ok(Some("0.1.2".into()))), EVERY);
+        assert!(RETRY < EVERY);
+    }
+
+    #[test]
+    fn announces_each_new_version_once() {
+        let v = |s: &str| Ok(Some(s.to_owned()));
+        assert!(should_announce(&v("0.1.2"), &None));
+        assert!(!should_announce(&v("0.1.2"), &Some("0.1.2".into())));
+        assert!(should_announce(&v("0.1.3"), &Some("0.1.2".into())));
+        assert!(!should_announce(&Ok(None), &None));
+        assert!(!should_announce(&Err("x".into()), &None));
+    }
 }
