@@ -1,0 +1,255 @@
+diff --git a/wacore/src/voip/engine.rs b/wacore/src/voip/engine.rs
+index db66cbfa..ff6752d6 100644
+--- a/wacore/src/voip/engine.rs
++++ b/wacore/src/voip/engine.rs
+@@ -24,7 +24,7 @@ use super::audio::{
+ };
+ use super::codec_probe::InboundCodecProbe;
+ use super::demux::{RelayPacketKind, classify_relay_packet, unwrap_group_forwarding_packet};
+-use super::group_audio::ParticipantAudioMixer;
++use super::group_audio::{ParticipantAudioMixer, SpeakerTracker};
+ use super::group_media::{
+     GroupAudioReject, GroupEpochApply, GroupMediaError, GroupMediaRegistry, GroupMediaStream,
+     GroupRosterApply, group_device_is_local,
+@@ -1154,6 +1154,8 @@ struct GroupEngineState {
+     reaction_last_seen: HashMap<String, ReactionWatermark>,
+     pending_reactions: VecDeque<PendingReaction>,
+     mixer: ParticipantAudioMixer,
++    /// Who is speaking (Ponte patch: active-speaker indicator).
++    speakers: SpeakerTracker<Jid>,
+     video_orientations: HashMap<Jid, u8>,
+     audio_reception: HashMap<String, RtpReceptionStats>,
+     video_reception: HashMap<String, RtpReceptionStats>,
+@@ -1587,6 +1589,7 @@ impl CallEngine {
+             reaction_last_seen: HashMap::new(),
+             pending_reactions: VecDeque::new(),
+             mixer: ParticipantAudioMixer::new(),
++            speakers: SpeakerTracker::default(),
+             video_orientations: HashMap::new(),
+             audio_reception: HashMap::new(),
+             video_reception: HashMap::new(),
+@@ -2745,6 +2748,14 @@ impl CallEngine {
+         }
+         self.poll_audio_health(now);
+         self.retransmit_group_reactions(now);
++        if let Some(change) = self
++            .group
++            .as_mut()
++            .and_then(|group| group.speakers.poll(now))
++        {
++            self.outbox
++                .push_back(Output::Event(CallEvent::ActiveSpeaker { participant: change }));
++        }
+     }
+ 
+     /// Media counters for this call. Additive for the call's life; sample twice for a rate.
+@@ -4287,6 +4298,7 @@ impl CallEngine {
+                         self.media_stats.audio_frames_concealed.saturating_add(1);
+                 }
+             }
++            group.speakers.hear(&participant.user_jid, &pcm, now);
+             group.mixer.push(&participant_id, &pcm);
+             // Not a `return`: without the built-in codec nothing follows, and clippy denies the
+             // dead one. The MLOW branch below is the whole remainder either way.
+@@ -4342,6 +4354,7 @@ impl CallEngine {
+                     group.mixer.reset(&participant.participant_id);
+                     pcm.clear();
+                 }
++                group.speakers.hear(&participant.user_jid, &pcm, now);
+                 group.mixer.push(&participant.participant_id, &pcm);
+             }
+         }
+diff --git a/wacore/src/voip/group_audio.rs b/wacore/src/voip/group_audio.rs
+index 8a44235c..04077def 100644
+--- a/wacore/src/voip/group_audio.rs
++++ b/wacore/src/voip/group_audio.rs
+@@ -202,10 +202,165 @@ impl ParticipantAudioFramer {
+     }
+ }
+ 
++/// Who is speaking in a group call (Ponte patch: the active-speaker indicator).
++///
++/// Per participant, a smoothed loudness (RMS) of the decoded audio. The loudest participant above
++/// [`SpeakerTracker::FLOOR`] that was heard recently becomes the speaker once it has stayed so for
++/// [`SpeakerTracker::HOLD_MS`]; after [`SpeakerTracker::QUIET_MS`] with nobody loud, nobody is. The
++/// hold keeps a cough or a single loud syllable from moving the highlight.
++#[derive(Debug)]
++pub struct SpeakerTracker<K> {
++    levels: HashMap<K, (f32, u64)>,
++    current: Option<K>,
++    candidate: Option<(K, u64)>,
++    quiet_since: Option<u64>,
++}
++
++impl<K> Default for SpeakerTracker<K> {
++    fn default() -> Self {
++        Self {
++            levels: HashMap::new(),
++            current: None,
++            candidate: None,
++            quiet_since: None,
++        }
++    }
++}
++
++impl<K: Clone + Eq + std::hash::Hash> SpeakerTracker<K> {
++    /// RMS on the i16 scale (about -36 dBFS): quieter than this is room noise, not speech.
++    pub const FLOOR: f32 = 500.0;
++    /// How long the loudest participant must lead before the indicator moves.
++    pub const HOLD_MS: u64 = 300;
++    /// Quiet this long and nobody is speaking.
++    pub const QUIET_MS: u64 = 800;
++    /// A participant not heard for this long (DTX sends nothing in silence) is not speaking.
++    const STALE_MS: u64 = 250;
++
++    /// One decoded packet from `who`.
++    pub fn hear(&mut self, who: &K, pcm: &[i16], now: u64) {
++        if pcm.is_empty() {
++            return;
++        }
++        let sum: f64 = pcm.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
++        let rms = (sum / pcm.len() as f64).sqrt() as f32;
++        let level = self.levels.entry(who.clone()).or_insert((0.0, now));
++        level.0 = level.0 * 0.6 + rms * 0.4;
++        level.1 = now;
++    }
++
++    /// `Some(change)` when the speaker changed (`Some(None)`: nobody is speaking now).
++    pub fn poll(&mut self, now: u64) -> Option<Option<K>> {
++        self.levels
++            .retain(|_, (_, at)| now.saturating_sub(*at) <= Self::QUIET_MS);
++        let loudest = self
++            .levels
++            .iter()
++            .filter(|(_, (level, at))| {
++                *level >= Self::FLOOR && now.saturating_sub(*at) <= Self::STALE_MS
++            })
++            .max_by(|a, b| a.1.0.total_cmp(&b.1.0))
++            .map(|(k, _)| k.clone());
++        match loudest {
++            Some(k) => {
++                self.quiet_since = None;
++                if self.current.as_ref() == Some(&k) {
++                    self.candidate = None;
++                    return None;
++                }
++                match &self.candidate {
++                    Some((c, since)) if *c == k => {
++                        if now.saturating_sub(*since) >= Self::HOLD_MS {
++                            self.candidate = None;
++                            self.current = Some(k.clone());
++                            return Some(Some(k));
++                        }
++                        None
++                    }
++                    _ => {
++                        self.candidate = Some((k, now));
++                        None
++                    }
++                }
++            }
++            None => {
++                self.candidate = None;
++                self.current.as_ref()?;
++                let since = *self.quiet_since.get_or_insert(now);
++                if now.saturating_sub(since) >= Self::QUIET_MS {
++                    self.current = None;
++                    self.quiet_since = None;
++                    return Some(None);
++                }
++                None
++            }
++        }
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
++    fn loud(n: usize) -> Vec<i16> {
++        (0..n).map(|i| if i % 2 == 0 { 3000 } else { -3000 }).collect()
++    }
++
++    #[test]
++    fn speaker_needs_to_hold_the_lead() {
++        let mut t = SpeakerTracker::<&str>::default();
++        for ms in (0..=280).step_by(20) {
++            t.hear(&"ana", &loud(320), ms);
++            assert_eq!(t.poll(ms), None, "ainda segurando em {ms} ms");
++        }
++        t.hear(&"ana", &loud(320), 300);
++        assert_eq!(t.poll(300), Some(Some("ana")));
++        t.hear(&"ana", &loud(320), 320);
++        assert_eq!(t.poll(320), None, "sem mudança");
++    }
++
++    #[test]
++    fn a_short_blip_does_not_move_the_indicator() {
++        let mut t = SpeakerTracker::<&str>::default();
++        t.hear(&"bia", &loud(320), 0);
++        assert_eq!(t.poll(0), None);
++        assert_eq!(t.poll(100), None);
++        // Bia ficou quieta (DTX: nenhum pacote): o candidato cai.
++        assert_eq!(t.poll(400), None);
++        assert_eq!(t.poll(2000), None);
++    }
++
++    #[test]
++    fn quiet_room_clears_the_speaker() {
++        let mut t = SpeakerTracker::<&str>::default();
++        for ms in (0..=300).step_by(20) {
++            t.hear(&"ana", &loud(320), ms);
++            t.poll(ms);
++        }
++        assert_eq!(t.poll(500), None, "silêncio curto ainda conta como falando");
++        let mut cleared = None;
++        for ms in (520..=2000).step_by(20) {
++            if let Some(c) = t.poll(ms) {
++                cleared = Some((ms, c));
++                break;
++            }
++        }
++        let (at, c) = cleared.expect("limpa depois do silêncio");
++        assert_eq!(c, None);
++        assert!(at >= 500 + SpeakerTracker::<&str>::QUIET_MS - 20);
++    }
++
++    #[test]
++    fn room_noise_is_not_speech() {
++        let mut t = SpeakerTracker::<&str>::default();
++        let noise: Vec<i16> = (0..320).map(|i| if i % 2 == 0 { 100 } else { -100 }).collect();
++        for ms in (0..=1000).step_by(20) {
++            t.hear(&"ana", &noise, ms);
++            assert_eq!(t.poll(ms), None);
++        }
++    }
++
++
+     #[test]
+     fn prefill_and_single_participant_are_bit_exact() {
+         let mut mixer = ParticipantAudioMixer::new();
+diff --git a/wacore/src/voip_control/events.rs b/wacore/src/voip_control/events.rs
+index 553837b9..8c0a8cfb 100644
+--- a/wacore/src/voip_control/events.rs
++++ b/wacore/src/voip_control/events.rs
+@@ -87,6 +87,9 @@ pub enum CallEvent {
+     GroupRekeyFailed,
+     /// One participant raised or lowered their hand.
+     HandRaised { participant: Jid, raised: bool },
++    /// Group call: the participant speaking now, or `None` once nobody is (Ponte patch; see
++    /// `voip::group_audio::SpeakerTracker`).
++    ActiveSpeaker { participant: Option<Jid> },
+     /// One participant started or stopped screen sharing.
+     ScreenShareChanged {
+         participant: Jid,
+@@ -170,6 +173,9 @@ impl CallEvent {
+             Self::HandRaised { participant, .. } | Self::ScreenShareChanged { participant, .. } => {
+                 participant.heap_bytes()
+             }
++            Self::ActiveSpeaker { participant } => {
++                participant.as_ref().map_or(0, HeapSize::heap_bytes)
++            }
+             Self::Reaction {
+                 participant,
+                 device,

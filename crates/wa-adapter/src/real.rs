@@ -1025,7 +1025,7 @@ impl WaEngine for WhatsAppRustEngine {
             .await
             .map_err(|e| EngineError::Engine(e.to_string()))?;
         Ok(match r {
-            wacore::media_retry::MediaRetryResult::Success { direct_path } => Some(direct_path),
+            wacore::media_retry::MediaRetryResult::Success { direct_path, .. } => Some(direct_path),
             _ => None,
         })
     }
@@ -1187,7 +1187,7 @@ impl WaEngine for WhatsAppRustEngine {
         act.deleted = Some(false);
         act.r#type = Some(wa::sync_action_value::label_edit_action::ListType::CUSTOM);
         let mut value = wa::SyncActionValue::default();
-        value.label_edit_action = buffa::MessageField::some(act);
+        value.label_edit_action = waproto::protobuf::MessageField::some(act);
         value.timestamp = Some(now_ms());
         client
             .send_app_state_action(&wacore::appstate::schemas::LABEL_EDIT, &[id], &value)
@@ -1271,7 +1271,7 @@ impl WaEngine for WhatsAppRustEngine {
             })
             .collect();
         let mut value = wa::SyncActionValue::default();
-        value.favorites_action = buffa::MessageField::some(act);
+        value.favorites_action = waproto::protobuf::MessageField::some(act);
         value.timestamp = Some(now_ms());
         client
             .send_app_state_action(&wacore::appstate::schemas::FAVORITES, &[], &value)
@@ -1295,7 +1295,7 @@ impl WaEngine for WhatsAppRustEngine {
         a.expected_image_count = Some(images);
         a.expected_video_count = Some(videos);
         let mut msg = wa::Message::default();
-        msg.album_message = buffa::MessageField::some(a);
+        msg.album_message = waproto::protobuf::MessageField::some(a);
         let req = whatsapp_rust::SendRequest::new(&jid, msg)
             .with_options(whatsapp_rust::SendOptions::default().with_message_id(mid));
         client.send(req).await.map(|_| ()).map_err(send_error)
@@ -1308,7 +1308,7 @@ impl WaEngine for WhatsAppRustEngine {
         text: Option<&str>,
         media: Option<&MediaRef>,
     ) -> Result<(), EngineError> {
-        use buffa::MessageField;
+        use waproto::protobuf::MessageField;
         use waproto::whatsapp as wa;
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
         let client = self.online().await?;
@@ -1838,7 +1838,7 @@ impl WaEngine for WhatsAppRustEngine {
         act.mode = Some(mode.into());
         act.user_jid = users;
         let mut value = wa::SyncActionValue::default();
-        value.status_privacy = buffa::MessageField::some(act.clone());
+        value.status_privacy = waproto::protobuf::MessageField::some(act.clone());
         value.timestamp = Some(now_ms());
         client
             .send_app_state_action(&wacore::appstate::schemas::STATUS_PRIVACY, &[], &value)
@@ -1876,7 +1876,7 @@ impl WaEngine for WhatsAppRustEngine {
                 font,
             } => {
                 let font =
-                    <waproto::whatsapp::message::extended_text_message::FontType as buffa::Enumeration>::from_i32(*font)
+                    <waproto::whatsapp::message::extended_text_message::FontType as waproto::protobuf::Enumeration>::from_i32(*font)
                         .unwrap_or(
                             waproto::whatsapp::message::extended_text_message::FontType::SYSTEM,
                         );
@@ -1921,11 +1921,11 @@ impl WaEngine for WhatsAppRustEngine {
         key.id = Some(id.to_owned());
         key.participant = Some(poster.to_owned());
         let mut reaction = wa::message::ReactionMessage::default();
-        reaction.key = buffa::MessageField::some(key);
+        reaction.key = waproto::protobuf::MessageField::some(key);
         reaction.text = Some(emoji.to_owned());
         reaction.sender_timestamp_ms = Some(now_ms());
         let mut msg = wa::Message::default();
-        msg.reaction_message = buffa::MessageField::some(reaction);
+        msg.reaction_message = waproto::protobuf::MessageField::some(reaction);
         client
             .status()
             .send_raw(msg, &to, StatusSendOptions::default())
@@ -2853,7 +2853,7 @@ impl WaEngine for WhatsAppRustEngine {
         let client = self.online().await?;
         let mid =
             whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
-        let ctx = buffa::MessageField::some(quote_context(&client, &jid, quote));
+        let ctx = waproto::protobuf::MessageField::some(quote_context(&client, &jid, quote));
         let mut msg = wa::Message::default();
         match style {
             S::Buttons => {
@@ -2866,7 +2866,7 @@ impl WaEngine for WhatsAppRustEngine {
                 );
                 r.r#type = Some(wa::message::buttons_response_message::Type::DISPLAY_TEXT);
                 r.context_info = ctx;
-                msg.buttons_response_message = buffa::MessageField::some(r);
+                msg.buttons_response_message = waproto::protobuf::MessageField::some(r);
             }
             S::List => {
                 let mut sel = wa::message::list_response_message::SingleSelectReply::default();
@@ -2874,9 +2874,9 @@ impl WaEngine for WhatsAppRustEngine {
                 let mut r = wa::message::ListResponseMessage::default();
                 r.title = Some(option.text.clone());
                 r.list_type = Some(wa::message::list_response_message::ListType::SINGLE_SELECT);
-                r.single_select_reply = buffa::MessageField::some(sel);
+                r.single_select_reply = waproto::protobuf::MessageField::some(sel);
                 r.context_info = ctx;
-                msg.list_response_message = buffa::MessageField::some(r);
+                msg.list_response_message = waproto::protobuf::MessageField::some(r);
             }
             S::Template => {
                 let mut r = wa::message::TemplateButtonReplyMessage::default();
@@ -2884,7 +2884,7 @@ impl WaEngine for WhatsAppRustEngine {
                 r.selected_display_text = Some(option.text.clone());
                 r.selected_index = Some(index);
                 r.context_info = ctx;
-                msg.template_button_reply_message = buffa::MessageField::some(r);
+                msg.template_button_reply_message = waproto::protobuf::MessageField::some(r);
             }
         }
         self.inflight
@@ -3026,7 +3026,7 @@ impl WaEngine for WhatsAppRustEngine {
         chat: &str,
         contacts: &[ponte_core_domain::card::ContactCard],
     ) -> Result<String, EngineError> {
-        use buffa::MessageField;
+        use waproto::protobuf::MessageField;
         use waproto::whatsapp as wa;
         crate::check_contacts(contacts)?;
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
@@ -3353,13 +3353,13 @@ fn quote_context(client: &Client, chat: &Jid, q: &Quote) -> waproto::whatsapp::C
     }
     let mut quoted = wa::Message::default();
     quoted.conversation = q.preview.clone();
-    ctx.quoted_message = buffa::MessageField::some(quoted);
+    ctx.quoted_message = waproto::protobuf::MessageField::some(quoted);
     ctx
 }
 
 /// Visualização única (C16): a mídia marcada e embrulhada como o WhatsApp manda (`view_once_message_v2`).
 fn view_once_message(mut msg: waproto::whatsapp::Message) -> waproto::whatsapp::Message {
-    use buffa::MessageField;
+    use waproto::protobuf::MessageField;
     use waproto::whatsapp as wa;
     if let Some(x) = msg.image_message.as_option_mut() {
         x.view_once = Some(true);
@@ -3382,7 +3382,7 @@ fn media_message(
     caption: Option<&str>,
     quote: Option<&Quote>,
 ) -> waproto::whatsapp::Message {
-    use buffa::MessageField;
+    use waproto::protobuf::MessageField;
     use waproto::whatsapp as wa;
     let caption = caption.map(str::to_owned).filter(|c| !c.trim().is_empty());
     // Menções na legenda (C10): "@<número>" num grupo vira a lista de pessoas citadas, como no texto.
@@ -3565,9 +3565,9 @@ fn text_message(
         ext.description = l.description.clone();
         ext.preview_type = Some(wa::message::extended_text_message::PreviewType::NONE);
     }
-    ext.context_info = buffa::MessageField::some(ctx);
+    ext.context_info = waproto::protobuf::MessageField::some(ctx);
     let mut m = wa::Message::default();
-    m.extended_text_message = buffa::MessageField::some(ext);
+    m.extended_text_message = waproto::protobuf::MessageField::some(ext);
     m
 }
 
@@ -3957,6 +3957,9 @@ fn send_error(e: whatsapp_rust::SendError) -> EngineError {
     }
 }
 
+/// Erro devolvido aos ganchos de durabilidade da biblioteca (a v0.8.0 tirou o `anyhow`).
+type HookError = Box<dyn std::error::Error + Send + Sync>;
+
 /// Guarda cada bloco de histórico no banco cifrado antes do recibo ao celular (que não reenvia blocos já
 /// confirmados). O bloco sai da caixa depois de aplicado; se o app cair antes, é aplicado na próxima conexão.
 struct HistoryKeeper {
@@ -3971,14 +3974,14 @@ impl HistorySyncCaptureHook for HistoryKeeper {
         _message_id: &str,
         _sync_type: Option<waproto::whatsapp::message::HistorySyncType>,
         compressed: &[u8],
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), HookError> {
         let key = history_key(compressed);
         let data = compressed.to_vec();
         let sink = self.sink.clone();
         tokio::task::spawn_blocking(move || sink.keep_history(&key, &data))
             .await
-            .map_err(|e| anyhow::anyhow!(e.to_string()))?
-            .map_err(|e| anyhow::anyhow!(e))
+            .map_err(|e| HookError::from(e.to_string()))?
+            .map_err(HookError::from)
     }
 }
 
@@ -4199,7 +4202,7 @@ impl InboundDurabilityHook for Durability {
         &self,
         client: Arc<Client>,
         batch: &[InboundMessage],
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), HookError> {
         let own: Vec<String> = [client.pn(), client.lid()]
             .into_iter()
             .flatten()
@@ -4234,7 +4237,7 @@ impl InboundDurabilityHook for Durability {
             .collect();
         apply_blocking(self.sink.clone(), facts)
             .await
-            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            .map_err(|e| HookError::from(e.to_string()))?;
         let _ = self.tx.send(DomainEvent::ChatsChanged);
         if !new.is_empty() {
             let _ = self.tx.send(DomainEvent::NewMessages(new));

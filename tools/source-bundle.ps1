@@ -7,6 +7,8 @@
   - Usa só o que está commitado (git archive): mudanças não commitadas não entram, e o script recusa rodar com a
     árvore suja, para o pacote corresponder exatamente ao que foi compilado.
   - Confere que o vendor está no commit fixado e sem código AGPL/GPL nem cabeçalhos da Signal (como o fetch-vendor).
+  - Aplica no vendor do pacote as modificações do Ponte (vendor/patches/*.patch), as mesmas da compilação: confere que
+    elas estão aplicadas no vendor local e que ele não tem nenhuma outra mudança.
   - Não publica nada: só grava o .zip em -Out.
 
 .EXAMPLE
@@ -33,6 +35,17 @@ $vhead = (git -C $vendor rev-parse HEAD).Trim()
 if ($vhead -ne $rev) { throw "vendor em $vhead, esperado $rev" }
 $bad = git -C $vendor grep -l -I -E 'SPDX-License-Identifier: *(AGPL|GPL)|Signal Messenger, LLC' $rev -- '*.rs' '*.toml'
 if ($bad) { throw "Proveniência proibida (ADR 0007) em:`n$bad" }
+# O executável é compilado com os patches do Ponte: eles precisam estar aplicados no vendor local, e nada além deles.
+$patches = @(Get-ChildItem (Join-Path $root 'vendor\patches') -Filter *.patch -ErrorAction SilentlyContinue | Sort-Object Name)
+$touched = @()
+foreach ($p in $patches) {
+  git -C $vendor apply --reverse --check $p.FullName 2>$null
+  if ($LASTEXITCODE) { throw "o patch $($p.Name) não está aplicado em vendor\whatsapp-rust: rode tools\fetch-vendor.ps1" }
+  $touched += (Select-String -Path $p.FullName -Pattern '^\+\+\+ b/(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+}
+$changed = @(git -C $vendor status --porcelain | ForEach-Object { $_.Substring(3).Trim() })
+$extra = @($changed | Where-Object { $touched -notcontains $_ })
+if ($extra.Count) { throw "vendor\whatsapp-rust tem mudanças fora dos patches:`n$($extra -join "`n")" }
 
 $name = "ponte-messenger-$version-src"
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) "$name-$PID"
@@ -50,6 +63,10 @@ try {
   if ($LASTEXITCODE) { throw "tar falhou ($LASTEXITCODE)" }
   & $tar -xf $t2 -C (Join-Path $top 'vendor\whatsapp-rust')
   if ($LASTEXITCODE) { throw "tar falhou ($LASTEXITCODE)" }
+  foreach ($p in $patches) {
+    git -C (Join-Path $top 'vendor\whatsapp-rust') apply --whitespace=nowarn $p.FullName
+    if ($LASTEXITCODE) { throw "o patch $($p.Name) não se aplica no pacote" }
+  }
   if (-not (Test-Path (Join-Path $top 'Cargo.toml')) -or -not (Test-Path (Join-Path $top 'vendor\whatsapp-rust\Cargo.toml'))) { throw 'pacote de fontes incompleto' }
   $h1 = (Get-FileHash -Algorithm SHA256 $t1).Hash.ToLower()
   $h2 = (Get-FileHash -Algorithm SHA256 $t2).Hash.ToLower()
@@ -59,6 +76,7 @@ Ponte Messenger ${version}: código-fonte correspondente completo (ADR 0012, AGP
 Ponte Messenger         commit $commit   tar sha256 $h1
 whatsapp-rust (vendor)  commit $rev   tar sha256 $h2
                         origem https://github.com/oxidezap/whatsapp-rust
+                        com as modificações do Ponte já aplicadas: $(($patches | ForEach-Object { "vendor/patches/$($_.Name)" }) -join ', ')
 
 Licenças: LICENSE (código do Ponte, MIT), LICENSES/AGPL-3.0.txt (programa distribuído) e NOTICE.
 Compilar: siga o README.md (pré-requisitos e "cd apps\desktop; npm ci; npx tauri build").

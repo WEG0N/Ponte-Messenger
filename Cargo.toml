@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 exclude = ["vendor", "spikes"]
 
 [workspace.package]
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -35,7 +35,6 @@ whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, featu
 ] }
 wacore = { path = "vendor/whatsapp-rust/wacore" }
 waproto = { path = "vendor/whatsapp-rust/waproto" }
-buffa = "0.9"
 whatsapp-rust-sqlite-storage = { path = "vendor/whatsapp-rust/storages/sqlite-storage", default-features = false }
 
 # Persistência (ADR 0003): SQLCipher via o mesmo libsqlite3-sys da biblioteca.
@@ -46,7 +45,6 @@ diesel_migrations = { version = "2.4.0", default-features = false, features = ["
 # Base
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 async-trait = "0.1"
-anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -88,6 +86,10 @@ panic = "abort"
 # código do próprio Ponte recompila um pouco mais devagar.
 [profile.dev]
 incremental = false
+# Só número de linha nas compilações de teste (o erro ainda diz onde foi); a informação completa de depuração de cada
+# pacote fazia o cache passar de 80 GB.
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 1
+debug = false

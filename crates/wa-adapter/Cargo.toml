@@ -21,14 +21,12 @@ ponte-security.workspace = true
 whatsapp-rust.workspace = true
 wacore.workspace = true
 waproto.workspace = true
-buffa.workspace = true
 whatsapp-rust-sqlite-storage.workspace = true
 libsqlite3-sys.workspace = true
 diesel.workspace = true
 async-trait.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
-anyhow.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

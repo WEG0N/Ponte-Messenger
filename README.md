@@ -161,7 +161,7 @@ crates/
   transcribe/      transcrição de áudio no próprio computador
 apps/desktop/      app Tauri 2 (src-tauri/) e React (src/)
 tools/             ambiente, pipeline, teste de fumaça, versão e pacote de código-fonte
-vendor/            whatsapp-rust no commit de vendor/WHATSAPP_RUST_REV
+vendor/            whatsapp-rust no commit de vendor/WHATSAPP_RUST_REV, com as modificações do Ponte em vendor/patches/
 ```
 
 ### Documentos

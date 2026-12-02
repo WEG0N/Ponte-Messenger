@@ -3,6 +3,30 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.7
+
+Biblioteca do WhatsApp atualizada (whatsapp-rust 0.8.0).
+
+- **Proteção da conta em grupos:** a biblioteca deixava de apagar os dados guardados de um grupo quando chegavam
+  muitas mudanças de participantes ou de configuração. Antes, a mensagem seguinte no grupo podia disparar dezenas de
+  consultas de chaves em poucos segundos, um padrão que o WhatsApp trata como robô.
+- **Contas comerciais:** mensagens para empresas que usam o app junto com a API chegam também aos aparelhos delas.
+- **Mídia antiga:** pedir de novo uma foto ou vídeo expirado ficou mais confiável.
+- **Código-fonte completo:** a modificação do Ponte na biblioteca (quem está falando nas chamadas em grupo) agora
+  acompanha o código-fonte publicado de cada versão.
+
+<!-- en -->
+
+WhatsApp library updated (whatsapp-rust 0.8.0).
+
+- **Account protection in groups:** the library no longer drops a group's stored data when many participant or
+  setting changes arrive. Before, the next message in the group could trigger dozens of key lookups within seconds, a
+  pattern WhatsApp treats as a bot.
+- **Business accounts:** messages to businesses that use the app together with the API also reach their devices.
+- **Old media:** asking again for an expired photo or video is more reliable.
+- **Complete source code:** Ponte's change to the library (who is speaking in group calls) now comes with each
+  release's published source code.
+
 ## 0.1.6
 
 Novas cores, emojis numa rolagem só, tiques azuis e mais movimento.

@@ -24,6 +24,8 @@ LICENÇAS
 CÓDIGO-FONTE
 
 Cada versão publicada vem acompanhada do código-fonte correspondente completo: este repositório na versão, mais a
-biblioteca whatsapp-rust no commit indicado em vendor/WHATSAPP_RUST_REV, gerados por tools/source-bundle.ps1.
+biblioteca whatsapp-rust no commit indicado em vendor/WHATSAPP_RUST_REV, com as modificações do Ponte já aplicadas
+(vendor/patches/), gerados por tools/source-bundle.ps1. Os pacotes das versões 0.1.0 a 0.1.6 saíram sem essas
+modificações (a de "quem está falando" nas chamadas em grupo); ela está no repositório, em vendor/patches/, desde a 0.1.7.
 
 Este programa é distribuído na esperança de ser útil, mas SEM NENHUMA GARANTIA, nos termos das licenças acima.

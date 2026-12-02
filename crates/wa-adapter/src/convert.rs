@@ -1978,12 +1978,12 @@ mod tests {
         let mut bt = wa::message::buttons_message::button::ButtonText::default();
         bt.display_text = Some("Falar com atendente".into());
         let mut btn = wa::message::buttons_message::Button::default();
-        btn.button_text = buffa::MessageField::some(bt);
+        btn.button_text = waproto::protobuf::MessageField::some(bt);
         let mut bm = wa::message::ButtonsMessage::default();
         bm.content_text = Some("Como podemos ajudar?".into());
         bm.buttons.push(btn);
         let mut m = wa::Message::default();
-        m.buttons_message = buffa::MessageField::some(bm);
+        m.buttons_message = waproto::protobuf::MessageField::some(bm);
         let (k, t) = classify(&m).unwrap();
         assert_eq!(k, MessageKind::Text);
         assert_eq!(t.as_deref(), Some("Como podemos ajudar?"));
@@ -2000,7 +2000,7 @@ mod tests {
         let mut lr = wa::message::ListResponseMessage::default();
         lr.title = Some("Segunda via".into());
         let mut m = wa::Message::default();
-        m.list_response_message = buffa::MessageField::some(lr);
+        m.list_response_message = waproto::protobuf::MessageField::some(lr);
         assert_eq!(classify(&m).unwrap().1.as_deref(), Some("Segunda via"));
     }
 
@@ -2011,10 +2011,10 @@ mod tests {
         e.start_time = Some(1_800_000_000);
         e.end_time = Some(0);
         let mut m = wa::Message::default();
-        m.event_message = buffa::MessageField::some(e);
+        m.event_message = waproto::protobuf::MessageField::some(e);
         let mut ctx = wa::MessageContextInfo::default();
         ctx.message_secret = Some(vec![9; 32]);
-        m.message_context_info = buffa::MessageField::some(ctx);
+        m.message_context_info = waproto::protobuf::MessageField::some(ctx);
         assert_eq!(classify(&m).map(|k| k.0), Some(MessageKind::Event));
         let Some(SyncFact::Event(r)) = event_fact(&m, "c", "E1", "me", 5) else {
             panic!("evento esperado");
@@ -2030,7 +2030,8 @@ mod tests {
         key.id = Some("PAI".into());
         key.from_me = Some(false);
         let mut img = wa::Message::default();
-        img.image_message = buffa::MessageField::some(wa::message::ImageMessage::default());
+        img.image_message =
+            waproto::protobuf::MessageField::some(wa::message::ImageMessage::default());
         let child = wacore::proto_helpers::wrap_as_album_child(img.clone(), key);
         assert!(matches!(
             album_fact(&child, "c", "F1"),
@@ -2070,7 +2071,7 @@ mod tests {
         v.media_key = Some(vec![1; 32]);
         v.file_enc_sha256 = Some(vec![2; 32]);
         v.seconds = Some(12);
-        m.ptv_message = buffa::MessageField::some(v);
+        m.ptv_message = waproto::protobuf::MessageField::some(v);
         assert!(matches!(
             round_fact(&m, "c", "i"),
             Some(SyncFact::RoundVideo { .. })
@@ -2088,10 +2089,10 @@ mod tests {
         let mut v = wa::message::VideoMessage::default();
         v.gif_playback = Some(true);
         let mut m = wa::Message::default();
-        m.video_message = buffa::MessageField::some(v.clone());
+        m.video_message = waproto::protobuf::MessageField::some(v.clone());
         assert!(matches!(gif_fact(&m, "c", "i"), Some(SyncFact::Gif { .. })));
         v.gif_playback = Some(false);
-        m.video_message = buffa::MessageField::some(v);
+        m.video_message = waproto::protobuf::MessageField::some(v);
         assert!(gif_fact(&m, "c", "i").is_none());
         assert!(gif_fact(&text_msg("oi"), "c", "i").is_none());
     }
@@ -2104,7 +2105,7 @@ mod tests {
         img.file_length = Some(1234);
         img.caption = Some("foto do canal".into());
         let mut m = wa::Message::default();
-        m.image_message = buffa::MessageField::some(img.clone());
+        m.image_message = waproto::protobuf::MessageField::some(img.clone());
         let ch = channel_media_of(&m).unwrap();
         assert_eq!(ch.kind, MessageKind::Image);
         assert!(ch.media_key.is_empty());
@@ -2114,7 +2115,7 @@ mod tests {
         );
         img.media_key = Some(vec![2; 32]);
         img.file_enc_sha256 = Some(vec![3; 32]);
-        m.image_message = buffa::MessageField::some(img);
+        m.image_message = waproto::protobuf::MessageField::some(img);
         assert!(media_of(&m).is_some());
         assert!(channel_media_of(&m).is_none());
     }
@@ -2128,9 +2129,9 @@ mod tests {
             key.participant = participant.map(str::to_owned);
             let mut p = wa::message::ProtocolMessage::default();
             p.r#type = Some(wa::message::protocol_message::Type::REVOKE);
-            p.key = buffa::MessageField::some(key);
+            p.key = waproto::protobuf::MessageField::some(key);
             let mut m = wa::Message::default();
-            m.protocol_message = buffa::MessageField::some(p);
+            m.protocol_message = waproto::protobuf::MessageField::some(p);
             m
         };
         let g = "1-1@g.us";
@@ -2175,7 +2176,7 @@ mod tests {
         x.title = Some("Exemplo".into());
         x.description = Some("Uma página".into());
         x.jpeg_thumbnail = Some(vec![1, 2, 3]);
-        m.extended_text_message = buffa::MessageField::some(x);
+        m.extended_text_message = waproto::protobuf::MessageField::some(x);
         let Some(SyncFact::Card {
             card: Card::Link(l),
             ..
@@ -2190,12 +2191,12 @@ mod tests {
         let mut m = wa::Message::default();
         let mut x = wa::message::ExtendedTextMessage::default();
         x.text = Some("https://exemplo.com.br".into());
-        m.extended_text_message = buffa::MessageField::some(x.clone());
+        m.extended_text_message = waproto::protobuf::MessageField::some(x.clone());
         assert!(card_fact(&m, "c", "i").is_none());
         x.title = Some("T".into());
         x.text = Some("javascript:alert(1)".into());
         x.matched_text = Some("javascript:alert(1)".into());
-        m.extended_text_message = buffa::MessageField::some(x);
+        m.extended_text_message = waproto::protobuf::MessageField::some(x);
         assert!(card_fact(&m, "c", "i").is_none());
         // Localização.
         let mut m = wa::Message::default();
@@ -2203,7 +2204,7 @@ mod tests {
         l.degrees_latitude = Some(-23.5505);
         l.degrees_longitude = Some(-46.6333);
         l.name = Some("Sé".into());
-        m.location_message = buffa::MessageField::some(l);
+        m.location_message = waproto::protobuf::MessageField::some(l);
         let Some(SyncFact::Card {
             card: Card::Location(p),
             ..
@@ -2224,7 +2225,7 @@ mod tests {
         let mut img = wa::Message::default();
         let mut im = wa::message::ImageMessage::default();
         im.caption = Some("praia".into());
-        img.image_message = buffa::MessageField::some(im);
+        img.image_message = waproto::protobuf::MessageField::some(im);
         assert_eq!(
             classify(&img),
             Some((MessageKind::Image, Some("praia".into())))
@@ -2233,12 +2234,12 @@ mod tests {
         let mut voice = wa::Message::default();
         let mut au = wa::message::AudioMessage::default();
         au.ptt = Some(true);
-        voice.audio_message = buffa::MessageField::some(au);
+        voice.audio_message = waproto::protobuf::MessageField::some(au);
         assert_eq!(classify(&voice), Some((MessageKind::VoiceNote, None)));
 
         let mut reaction = wa::Message::default();
         reaction.reaction_message =
-            buffa::MessageField::some(wa::message::ReactionMessage::default());
+            waproto::protobuf::MessageField::some(wa::message::ReactionMessage::default());
         assert_eq!(
             classify(&reaction),
             None,
@@ -2261,19 +2262,19 @@ mod tests {
         let mut key = wa::MessageKey::default();
         key.id = Some("ABC".into());
         key.from_me = Some(false);
-        w.key = buffa::MessageField::some(key);
-        w.message = buffa::MessageField::some(text_msg("olá"));
+        w.key = waproto::protobuf::MessageField::some(key);
+        w.message = waproto::protobuf::MessageField::some(text_msg("olá"));
         w.message_timestamp = Some(1_700_000_050);
         // Reação desta conta e favorita, que o histórico traz junto (Fase 14b).
         let mut r = wa::Reaction::default();
         let mut rk = wa::MessageKey::default();
         rk.from_me = Some(true);
-        r.key = buffa::MessageField::some(rk);
+        r.key = waproto::protobuf::MessageField::some(rk);
         r.text = Some("👍".into());
         r.sender_timestamp_ms = Some(1_700_000_060_000);
         w.reactions.push(r);
         w.starred = Some(true);
-        hm.message = buffa::MessageField::some(w);
+        hm.message = waproto::protobuf::MessageField::some(w);
         c.messages.push(hm);
         h.conversations.push(c);
         let mut p = wa::Pushname::default();
@@ -2349,7 +2350,7 @@ mod tests {
 
     #[test]
     fn kept_history_chunk_is_readable_again() {
-        use buffa::Message as _;
+        use waproto::protobuf::Message as _;
         let mut h = wa::HistorySync::default();
         let mut c = wa::Conversation::default();
         c.id = "5511900000001@s.whatsapp.net".into();
@@ -2385,11 +2386,11 @@ mod tests {
         let mut key = wa::MessageKey::default();
         key.id = Some("MINHA".into());
         key.from_me = Some(true);
-        w.key = buffa::MessageField::some(key);
-        w.message = buffa::MessageField::some(text_msg("enviada"));
+        w.key = waproto::protobuf::MessageField::some(key);
+        w.message = waproto::protobuf::MessageField::some(text_msg("enviada"));
         w.message_timestamp = Some(1_700_000_010);
         w.status = Some(wa::web_message_info::Status::READ);
-        hm.message = buffa::MessageField::some(w);
+        hm.message = waproto::protobuf::MessageField::some(w);
         c.messages.push(hm);
         h.conversations.push(c);
         let mut m = wa::PhoneNumberToLIDMapping::default();
@@ -2509,7 +2510,7 @@ mod tests {
         key.id = Some(id.into());
         key.from_me = Some(false);
         key.participant = participant.map(str::to_owned);
-        w.key = buffa::MessageField::some(key);
+        w.key = waproto::protobuf::MessageField::some(key);
         w.message_stub_type = Some(t);
         w.message_stub_parameters = params.iter().map(|p| (*p).to_owned()).collect();
         w.message_timestamp = Some(1_700_000_000);
@@ -2622,9 +2623,9 @@ mod tests {
         ];
         let mut ext = wa::message::ExtendedTextMessage::default();
         ext.text = Some("oi @5511900000001 e @123456".into());
-        ext.context_info = buffa::MessageField::some(ctx);
+        ext.context_info = waproto::protobuf::MessageField::some(ctx);
         let mut msg = wa::Message::default();
-        msg.extended_text_message = buffa::MessageField::some(ext);
+        msg.extended_text_message = waproto::protobuf::MessageField::some(ext);
         let ms = mentions_of(&msg);
         assert_eq!(ms.len(), 2);
         assert_eq!(
@@ -2640,10 +2641,10 @@ mod tests {
         let mut all = text_msg("@all reunião");
         let mut ctx = waproto::whatsapp::ContextInfo::default();
         ctx.non_jid_mentions = Some(1);
-        all.extended_text_message = buffa::MessageField::some({
+        all.extended_text_message = waproto::protobuf::MessageField::some({
             let mut e = waproto::whatsapp::message::ExtendedTextMessage::default();
             e.text = Some("@all reunião".into());
-            e.context_info = buffa::MessageField::some(ctx);
+            e.context_info = waproto::protobuf::MessageField::some(ctx);
             e
         });
         all.conversation = None;
@@ -2674,7 +2675,7 @@ mod tests {
         ext.text = Some("oi".into());
         ext.background_argb = Some(0xFF2F7D4F);
         let mut msg = wa::Message::default();
-        msg.extended_text_message = buffa::MessageField::some(ext);
+        msg.extended_text_message = waproto::protobuf::MessageField::some(ext);
         assert_eq!(
             status_style(&msg, "S1"),
             Some(SyncFact::StatusStyle {
