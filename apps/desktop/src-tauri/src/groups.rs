@@ -441,6 +441,17 @@ pub(crate) async fn group_message_receipts(
     with_db(&core, move |c| ponte_sync::group_receipts(c, &jid, &id)).await
 }
 
+/// Quem reagiu a uma mensagem, e com o quê (conversa individual ou grupo).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn message_reactions(
+    core: State<'_, Core>,
+    chat: String,
+    id: String,
+) -> Result<Vec<ponte_sync::ReactorView>, String> {
+    with_db(&core, move |c| ponte_sync::reactors(c, &chat, &id)).await
+}
+
 /// Participantes para sugerir depois do "@" (C10).
 #[tauri::command]
 #[specta::specta]

@@ -1801,6 +1801,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::ui_lang::set_ui_language,
             crate::external::open_external,
             crate::updater::check_update,
+            crate::groups::message_reactions,
             crate::updater::pending_update,
             crate::updater::install_update,
             crate::applock::set_lock,

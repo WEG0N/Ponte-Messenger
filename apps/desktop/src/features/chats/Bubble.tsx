@@ -1,6 +1,7 @@
 // Balão de mensagem (Fase 5b): citação, reações, editada, apagada, favorita e o menu de ações.
 // Cada ação chama o núcleo, que aplica as regras do app oficial (prazos de editar e apagar).
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { commands, type MessageAction, type MessageView } from "../../lib/ipc/bindings";
 import { formatMessageTime } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -13,7 +14,12 @@ import { EventBlock } from "./EventBlock";
 import { CardBlock, ChoiceButtons, LinkPreview } from "./CardBlock";
 import { RichText } from "./RichText";
 import { StatusIcon } from "./StatusIcon";
-import { errorText, t } from "../../lib/i18n";
+import { errorText, plural, t } from "../../lib/i18n";
+import { rememberEmoji } from "../../lib/emojis";
+import { placeNear, ReactionsPanel } from "./ReactionsPanel";
+
+// O seletor completo de emojis só carrega quando alguém reage com outro emoji.
+const EmojiPicker = lazy(() => import("./EmojiPicker").then((x) => ({ default: x.EmojiPicker })));
 
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -100,7 +106,10 @@ export function Bubble({
   onEdit: (m: MessageView) => void;
 }) {
   const [retrying, setRetrying] = useState(false);
-  const [menu, setMenu] = useState<null | "actions" | "react" | "delete" | "pin" | "report">(null);
+  const [menu, setMenu] = useState<null | "actions" | "react" | "emoji" | "delete" | "pin" | "report">(null);
+  // Onde abrir o seletor de emojis da reação e o painel de quem reagiu (fixos na janela, fora da rolagem).
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const [panel, setPanel] = useState<DOMRect | null>(null);
   const [forwarding, setForwarding] = useState(false);
   const [info, setInfo] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -109,6 +118,8 @@ export function Bubble({
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => {
+      // Painéis abertos fora do balão (seletor de emojis) cuidam de fechar sozinhos.
+      if ((e.target as Element | null)?.closest?.("[data-popover]")) return;
       if (ref.current && !ref.current.contains(e.target as Node)) setMenu(null);
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
@@ -281,7 +292,7 @@ export function Bubble({
 
         {menu === "react" && (
           <div role="menu" className={`absolute -top-11 z-30 flex gap-0.5 rounded-full border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
-            {QUICK_REACTIONS.map((e) => (
+            {[...QUICK_REACTIONS, ...(mine && !QUICK_REACTIONS.includes(mine) ? [mine] : [])].map((e) => (
               <button
                 key={e}
                 type="button"
@@ -293,8 +304,41 @@ export function Bubble({
                 {e}
               </button>
             ))}
+            <button
+              type="button"
+              role="menuitem"
+              aria-label={t("Reagir com outro emoji")}
+              title={t("Reagir com outro emoji")}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+              onClick={(ev) => {
+                setAnchor(ev.currentTarget.getBoundingClientRect());
+                setMenu("emoji");
+              }}
+            >
+              <Icon name="plus" size={20} />
+            </button>
           </div>
         )}
+
+        {menu === "emoji" &&
+          anchor &&
+          createPortal(
+            <div data-popover>
+              <Suspense fallback={null}>
+                <EmojiPicker
+                  className=""
+                  style={placeNear(anchor, 352, 400, m.from_me)}
+                  label={t("Reagir com outro emoji")}
+                  onPick={(e) => {
+                    rememberEmoji(e);
+                    toggleReaction(e);
+                  }}
+                  onClose={() => setMenu(null)}
+                />
+              </Suspense>
+            </div>,
+            document.body,
+          )}
 
         {menu === "actions" && (
           <div role="menu" className={`absolute top-8 z-30 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
@@ -382,6 +426,17 @@ export function Bubble({
       </div>
 
       {forwarding && <ForwardDialog chat={chat} ids={[m.id]} onClose={() => setForwarding(false)} />}
+      {panel && (
+        <ReactionsPanel
+          chat={chat}
+          id={m.id}
+          anchor={panel}
+          alignRight={m.from_me}
+          version={m.reactions.map((r) => `${r.emoji}${r.count}${r.mine ? "*" : ""}`).join()}
+          onRemoveMine={() => mine && toggleReaction(mine)}
+          onClose={() => setPanel(null)}
+        />
+      )}
       {info && <ReceiptsDialog chat={chat} id={m.id} onClose={() => setInfo(false)} />}
       {m.reactions.length > 0 && (
         <div className={`-mt-1.5 flex flex-wrap gap-1 ${m.from_me ? "mr-2 justify-end" : "ml-2"}`}>
@@ -389,11 +444,12 @@ export function Bubble({
             <button
               key={r.emoji}
               type="button"
-              title={r.mine ? t("Remover sua reação") : t("Reagir com {0}", { 0: r.emoji })}
+              title={t("Ver quem reagiu")}
+              aria-label={`${r.emoji} ${plural(r.count, "{n} reação", "{n} reações")}. ${t("Ver quem reagiu")}`}
               className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs shadow-sm ${
                 r.mine ? "border-accent bg-accent-soft" : "border-border bg-surface"
               }`}
-              onClick={() => toggleReaction(r.emoji)}
+              onClick={(ev) => setPanel(ev.currentTarget.parentElement!.getBoundingClientRect())}
             >
               <span className="text-sm leading-none">{r.emoji}</span>
               {r.count > 1 && <span className="text-muted">{r.count}</span>}

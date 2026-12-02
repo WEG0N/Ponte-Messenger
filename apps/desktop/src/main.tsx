@@ -33,7 +33,7 @@ const Settings = lazy(() => import("./features/settings/Settings").then((m) => (
 import { BrandMark } from "./ui/Brand";
 import { Icon, type IconName } from "./ui/Icon";
 import { TitleBar } from "./ui/TitleBar";
-import { currentLang, errorText, t } from "./lib/i18n";
+import { currentLang, errorText, setLangChoice, t, type Lang } from "./lib/i18n";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
 
@@ -141,7 +141,36 @@ function StateScreen({ status }: { status: AppStatus }) {
   }
 }
 
-/** Primeira abertura: escolha da aparência, com prévia ao vivo. Dá para mudar depois em Configurações. */
+/** Idioma na primeira abertura. Cada idioma aparece com o próprio nome; escolher recarrega a janela já nele. */
+function LanguageChoice() {
+  const now = currentLang();
+  const options: [Lang, string][] = [
+    ["pt-BR", "Português (Brasil)"],
+    ["en", "English"],
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium">{t("Idioma")}</span>
+      <div role="radiogroup" aria-label={t("Idioma")} className="grid grid-cols-2 gap-2">
+        {options.map(([l, name]) => (
+          <button
+            key={l}
+            type="button"
+            role="radio"
+            aria-checked={now === l}
+            lang={l}
+            className={`rounded-xl border-2 px-3 py-2 text-sm ${now === l ? "border-accent bg-accent-soft font-semibold" : "border-border hover:bg-surface-2"}`}
+            onClick={() => now !== l && setLangChoice(l)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Primeira abertura: idioma e aparência, com prévia ao vivo. Dá para mudar depois em Configurações. */
 function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppearance>; onDone: () => void }) {
   const [value, save, preview] = appearance;
   const [busy, setBusy] = useState(false);
@@ -162,6 +191,7 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
         <h2 className="m-0 text-2xl font-semibold tracking-tight">{t("Boas-vindas")}</h2>
         <p className="m-0 mt-1 text-sm text-muted">{t("Escolha como o app vai ficar. Dá para mudar depois em Configurações.")}</p>
       </div>
+      <LanguageChoice />
       <AppearancePicker value={value} onChange={preview} />
       <div className="flex gap-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs leading-relaxed">
         <span className="text-warn">

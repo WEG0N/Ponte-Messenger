@@ -1,22 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { EMOJI_CATEGORIES, fold, insertAt, recentEmojis, rememberEmoji, searchEmojis } from "./emojis";
+import { fold, insertAt, recentEmojis, rememberEmoji } from "./emojis";
 
 describe("emojis", () => {
   beforeEach(() => localStorage.removeItem("ponte.emojiRecentes"));
 
-  it("busca em português e inglês, sem acento", () => {
-    expect(searchEmojis("coração")).toContain("❤️");
-    expect(searchEmojis("heart")).toContain("❤️");
-    expect(searchEmojis("fogo")).toEqual(["🔥"]);
-    expect(searchEmojis("coracao verde")).toEqual(["💚"]);
-    expect(searchEmojis("   ")).toEqual([]);
+  it("tira acentos e caixa", () => {
     expect(fold("Ação")).toBe("acao");
-  });
-
-  it("categorias sem repetir emoji", () => {
-    const all = EMOJI_CATEGORIES.flatMap((c) => c.list.map(([e]) => e));
-    expect(new Set(all).size).toBe(all.length);
-    expect(all.length).toBeGreaterThan(200);
   });
 
   it("recentes no começo, sem repetir", () => {

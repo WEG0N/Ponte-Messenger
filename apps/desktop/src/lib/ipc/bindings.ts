@@ -325,6 +325,8 @@ export const commands = {
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**  Procura agora (botão "Procurar atualizações"). */
 	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_update", undefined, options),
+	/**  Quem reagiu a uma mensagem, e com o quê (conversa individual ou grupo). */
+	messageReactions: (chat: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<ReactorView[]>("message_reactions", { chat, id }, options),
 	/**  Versão nova já achada e ainda não instalada, se houver. */
 	pendingUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("pending_update", undefined, options),
 	/**  Baixa, confere a assinatura e instala. O app fecha para o instalador e reabre na versão nova. */
@@ -2027,6 +2029,16 @@ export type ReactionView = {
 	emoji: string,
 	count: number,
 	/**  Esta conta reagiu com este emoji. */
+	mine: boolean,
+};
+
+/**  Quem reagiu a uma mensagem, e com o quê (como no app oficial, ao tocar nas reações). */
+export type ReactorView = {
+	/**  A pessoa ("me" para esta conta). */
+	jid: string,
+	name: string,
+	emoji: string,
+	/**  A reação é desta conta (dá para tirar). */
 	mine: boolean,
 };
 

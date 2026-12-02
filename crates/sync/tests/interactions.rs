@@ -66,6 +66,21 @@ fn reactions_group_by_emoji_and_latest_per_person_wins() {
     assert!(v.reactions.iter().any(|r| r.emoji == "❤️" && r.count == 1));
     assert!(!v.reactions.iter().any(|r| r.emoji == "😂"));
 
+    // Quem reagiu: a desta conta primeiro, depois da mais nova para a mais antiga; a atrasada de C não aparece.
+    let who: Vec<(String, String, bool)> = ponte_sync::reactors(&mut c, A, "1")
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.jid, r.emoji, r.mine))
+        .collect();
+    assert_eq!(
+        who,
+        [
+            ("me".into(), "👍".into(), true),
+            ("c@s.whatsapp.net".into(), "❤️".into(), false),
+            ("b@s.whatsapp.net".into(), "👍".into(), false),
+        ]
+    );
+
     apply(&mut c, &[react("me", None, 9)]).unwrap(); // remover a minha
     let v = view(&mut c, "1");
     let thumbs = v.reactions.iter().find(|r| r.emoji == "👍").unwrap();

@@ -3,6 +3,33 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.5
+
+Reações completas, idioma na primeira abertura e movimento suave.
+
+- **Reagir com qualquer emoji:** o **+** ao lado das reações rápidas abre todos os emojis, como no app oficial. O
+  seletor de emojis também ganhou o catálogo completo do Unicode, com busca em português e inglês e tom de pele. Ele
+  mostra os emojis que este computador sabe desenhar: o Windows 10 não tem os mais novos, e nenhum Windows tem as
+  bandeiras.
+- **Ver quem reagiu:** clicar nas reações de uma mensagem mostra quem reagiu, com todas ou por emoji. A sua reação
+  vem primeiro e sai com um clique.
+- **Idioma na primeira abertura:** a tela de boas-vindas pergunta o idioma (português ou inglês).
+- **Movimento suave:** botões mudam de cor sem salto e afundam de leve ao clicar, e menus e janelas surgem com um fade
+  curto. Nada se move para quem pediu menos movimento no Windows.
+
+<!-- en -->
+
+Full reactions, language on first launch and smooth motion.
+
+- **React with any emoji:** the **+** next to the quick reactions opens every emoji, like the official app. The emoji
+  picker also has the full Unicode catalog now, with search in Portuguese and English and skin tones. It shows the
+  emojis this computer can draw: Windows 10 lacks the newest ones, and no version of Windows has flags.
+- **See who reacted:** clicking a message's reactions shows who reacted, all of them or by emoji. Your own reaction
+  comes first and can be removed with one click.
+- **Language on first launch:** the welcome screen asks for the language (Portuguese or English).
+- **Smooth motion:** buttons change color without jumps and press in slightly when clicked, and menus and windows
+  appear with a short fade. Nothing moves if you asked Windows for less motion.
+
 ## 0.1.4
 
 Avisos de atualização mais visíveis.

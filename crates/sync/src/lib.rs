@@ -49,8 +49,8 @@ pub use inbox::{drop_history_chunk, keep_history_chunk, kept_history_chunks};
 pub use lids::unmapped_lids;
 mod status;
 pub use groups::{
-    GROUP_TTL_MS, GroupView, MemberView, MentionView, ReceiptView, admin_groups, group_receipts,
-    group_snapshot, group_view, mention_candidates, person_name,
+    GROUP_TTL_MS, GroupView, MemberView, MentionView, ReactorView, ReceiptView, admin_groups,
+    group_receipts, group_snapshot, group_view, mention_candidates, person_name, reactors,
 };
 pub use status::{
     STATUS_CHAT, StatusItem, StatusOverview, StatusPerson, address_book, record_status_sent,

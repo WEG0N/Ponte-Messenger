@@ -293,6 +293,57 @@ fn display_name(jid: &str, name: Option<String>) -> String {
         .unwrap_or_else(|| ponte_core_domain::lang::pick("Participante", "Participant").into())
 }
 
+/// Quem reagiu a uma mensagem, e com o quê (como no app oficial, ao tocar nas reações).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ReactorView {
+    /// A pessoa ("me" para esta conta).
+    pub jid: String,
+    pub name: String,
+    pub emoji: String,
+    /// A reação é desta conta (dá para tirar).
+    pub mine: bool,
+}
+
+/// Reações de uma mensagem, uma por pessoa (a mais nova vale), da mais recente para a mais antiga; a desta conta
+/// vem primeiro.
+pub fn reactors(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Vec<ReactorView>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        jid: String,
+        #[diesel(sql_type = Text)]
+        emoji: String,
+        #[diesel(sql_type = Nullable<Text>)]
+        name: Option<String>,
+    }
+    let rows: Vec<Row> = diesel::sql_query(format!(
+        "SELECT r.reactor AS jid, r.emoji, {NAME_SQL} AS name
+         FROM reactions r LEFT JOIN contacts ct ON ct.jid = r.reactor
+         WHERE r.chat = ?1 AND r.target_id = ?2 AND r.emoji IS NOT NULL AND r.emoji <> ''
+         ORDER BY r.reactor = 'me' DESC, r.at DESC, r.reactor"
+    ))
+    .bind::<Text, _>(chat)
+    .bind::<Text, _>(id)
+    .load(c)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let mine = r.jid == "me";
+            ReactorView {
+                name: if mine {
+                    ponte_core_domain::lang::pick("Você", "You").into()
+                } else {
+                    display_name(&r.jid, r.name)
+                },
+                jid: r.jid,
+                emoji: r.emoji,
+                mine,
+            }
+        })
+        .collect())
+}
+
 /// Dados do grupo guardados, para a tela "Dados do grupo". `None` se nunca foram buscados.
 pub fn group_view(c: &mut SqliteConnection, jid: &str) -> R<Option<GroupView>> {
     let Some((g, _)) = group_snapshot(c, jid, 0)? else {

@@ -17,6 +17,10 @@ LICENÇAS
 3. Cada dependência mantém a própria licença. A lista completa, com versão e licença de cada componente, está em
    Configurações → Sobre e em apps/desktop/src/generated/licenses.json.
 
+4. O catálogo de emojis (apps/desktop/src/generated/emojis.json) é gerado por tools/emojis.cjs a partir do
+   emojibase-data (licença MIT, Copyright (c) Miles Johnson), cujas anotações vêm do Unicode CLDR (licença Unicode
+   v3, Copyright (c) Unicode, Inc.).
+
 CÓDIGO-FONTE
 
 Cada versão publicada vem acompanhada do código-fonte correspondente completo: este repositório na versão, mais a
