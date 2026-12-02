@@ -15,7 +15,7 @@ function Inline({ text }: { text: string }) {
   );
 }
 
-function Notes({ notes }: { notes: string }) {
+export function Notes({ notes }: { notes: string }) {
   // Junta as linhas continuadas (recuo) ao item anterior.
   const blocks: string[] = [];
   for (const line of notes.split("\n")) {

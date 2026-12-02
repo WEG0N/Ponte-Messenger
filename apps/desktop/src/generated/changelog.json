@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.1.4",
+  "notes": "Avisos de atualização mais visíveis.\n\n- A faixa de versão nova ficou maior, na cor do tema, com o resumo da versão e o botão **Atualizar e reiniciar** em\n  destaque. **O que mudou** mostra as novidades antes de atualizar, e o download mostra o andamento na própria faixa.\n- O aviso não se perde mais quando o Ponte abre travado (bloqueio do app): a faixa aparece ao destravar.",
+  "notes_en": "More visible update notices.\n\n- The new-version banner is bigger, in the theme color, with the release summary and a prominent **Update and\n  restart** button. **What changed** shows the release notes before you update, and the download shows its progress\n  right in the banner.\n- The notice is no longer lost when Ponte opens locked (app lock): the banner shows up once you unlock."
+ },
+ {
   "version": "0.1.3",
   "notes": "Mencionar todos do grupo e uma aba Contatos mais limpa.\n\n- Ao digitar \"@\" num grupo, a primeira sugestão é **Todos**: a mensagem chega como menção a todos do grupo, como no\n  app oficial. Também funciona na legenda de fotos e vídeos.\n- Mensagens recebidas com menção a todos aparecem com \"@todos\" em destaque e avisam mesmo com o grupo silenciado.\n- A aba Contatos mostra só quem está salvo na agenda do celular, como no app oficial. Antes entravam também milhares de\n  pessoas que só têm nome de perfil (gente dos grupos e do histórico). Na busca, quem não está salvo mas já conversou\n  com você continua aparecendo.",
   "notes_en": "Mention everyone in a group, and a cleaner Contacts tab.\n\n- When you type \"@\" in a group, the first suggestion is **Everyone**: the message arrives as a mention of the whole\n  group, like in the official app. It also works in photo and video captions.\n- Received messages that mention everyone show \"@everyone\" highlighted and notify you even when the group is muted.\n- The Contacts tab lists only people saved in your phone's address book, like the official app. Before, thousands of\n  people with only a profile name (from groups and history) showed up too. Search still finds people you have chatted\n  with who are not saved."

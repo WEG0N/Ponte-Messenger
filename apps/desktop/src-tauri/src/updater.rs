@@ -81,11 +81,28 @@ fn info(u: &tauri_plugin_updater::Update) -> UpdateInfo {
     }
 }
 
+/// A última versão nova achada (pela busca sozinha ou pelo botão). A faixa pergunta por ela ao aparecer: o aviso é um
+/// evento solto, e com o app travado na abertura a faixa ainda não existia quando ele chegava, e a versão se perdia.
+static PENDING: std::sync::Mutex<Option<UpdateInfo>> = std::sync::Mutex::new(None);
+
+fn remember(u: Option<UpdateInfo>) {
+    *PENDING.lock().unwrap_or_else(|p| p.into_inner()) = u;
+}
+
+/// Versão nova já achada e ainda não instalada, se houver.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn pending_update() -> Option<UpdateInfo> {
+    PENDING.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
 /// Procura agora (botão "Procurar atualizações").
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
-    Ok(find(&app).await?.as_ref().map(info))
+    let found = find(&app).await?.as_ref().map(info);
+    remember(found.clone());
+    Ok(found)
 }
 
 /// Baixa, confere a assinatura e instala. O app fecha para o instalador e reabre na versão nova.
@@ -147,6 +164,9 @@ pub(crate) fn schedule(app: &AppHandle) {
                 continue;
             }
             let result = find(&app).await;
+            if let Ok(u) = &result {
+                remember(u.as_ref().map(info));
+            }
             let found = result
                 .as_ref()
                 .map(|u| u.as_ref().map(|u| u.version.clone()))

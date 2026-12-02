@@ -325,6 +325,8 @@ export const commands = {
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**  Procura agora (botão "Procurar atualizações"). */
 	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_update", undefined, options),
+	/**  Versão nova já achada e ainda não instalada, se houver. */
+	pendingUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("pending_update", undefined, options),
 	/**  Baixa, confere a assinatura e instala. O app fecha para o instalador e reabre na versão nova. */
 	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("install_update", undefined, options),
 	/**  Liga, troca ou desliga o bloqueio. Só com o app desbloqueado; trocar a senha ou sair da senha pede a atual. */

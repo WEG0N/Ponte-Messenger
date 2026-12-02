@@ -2,8 +2,10 @@
 // para procurar na hora. Instalar baixa, confere a assinatura e reinicia o app na versão nova.
 import { useEffect, useState } from "react";
 import { commands, events, type UpdateInfo } from "../../lib/ipc/bindings";
-import { errorText, t } from "../../lib/i18n";
+import { currentLang, errorText, t } from "../../lib/i18n";
 import { formatSize } from "../../lib/format";
+import { Icon } from "../../ui/Icon";
+import { Notes } from "./WhatsNew";
 
 function useInstall() {
   const [busy, setBusy] = useState(false);
@@ -23,37 +25,92 @@ function useInstall() {
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false));
   };
-  const label = progress
-    ? progress.total
-      ? `${Math.round((100 * progress.downloaded) / progress.total)}%`
-      : formatSize(progress.downloaded)
-    : null;
-  return { busy, label, error, install };
+  const percent = progress?.total ? Math.round((100 * progress.downloaded) / progress.total) : null;
+  const label = progress ? (percent != null ? `${percent}%` : formatSize(progress.downloaded)) : null;
+  return { busy, label, percent, error, install };
 }
 
-/** Faixa no topo quando há versão nova. */
+/** As notas no idioma da interface: o CHANGELOG traz o português e, depois de `<!-- en -->`, o inglês. */
+export function notesFor(notes: string | null | undefined, lang: string): string {
+  if (!notes) return "";
+  const [pt, en] = notes.split("<!-- en -->");
+  return (lang === "en" && en?.trim() ? en : pt ?? "").trim();
+}
+
+/** Primeira frase das notas (o resumo da versão), sem os itens. */
+export function summaryOf(notes: string): string {
+  const first = notes.split("\n").find((l) => l.trim() && !l.trim().startsWith("- "));
+  return first?.trim() ?? "";
+}
+
+/** Faixa no topo quando há versão nova: cor cheia do tema, resumo da versão e as novidades a um clique. */
 export function UpdateBanner() {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   // "Depois" esconde a faixa daquela versão; uma versão mais nova volta a aparecer.
   const [hidden, setHidden] = useState<string | null>(null);
-  const { busy, label, error, install } = useInstall();
+  const [open, setOpen] = useState(false);
+  const { busy, label, percent, error, install } = useInstall();
   useEffect(() => {
     const un = events.updateAvailableEvent.listen((e) => setInfo(e.payload));
+    // O aviso pode ter chegado antes da faixa existir (app travado na abertura): pergunta ao núcleo.
+    void commands
+      .pendingUpdate()
+      .then((u) => u && setInfo((cur) => cur ?? u))
+      .catch(() => {});
     return () => {
       void un.then((f) => f());
     };
   }, []);
   if (!info || hidden === info.version) return null;
+  const notes = notesFor(info.notes, currentLang());
+  const summary = summaryOf(notes);
   return (
-    <div role="status" className="flex items-center gap-3 bg-accent-soft px-4 py-1.5 text-sm">
-      <span className="min-w-0 flex-1 truncate">{t("Versão {0} disponível.", { 0: info.version })}</span>
-      {error && <span className="text-xs text-danger">{error}</span>}
-      <button type="button" disabled={busy} className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-on-accent disabled:opacity-60" onClick={install}>
-        {busy ? (label ?? t("Baixando…")) : t("Atualizar e reiniciar")}
-      </button>
-      <button type="button" className="rounded px-2 py-1 text-xs text-muted hover:text-text" onClick={() => setHidden(info.version)}>
-        {t("Depois")}
-      </button>
+    <div role="status" aria-live="polite" className="update-banner relative bg-accent text-on-accent shadow-md">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+        <span aria-hidden className="update-banner-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-on-accent/20">
+          <Icon name="refresh" size={18} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-semibold">{t("Nova versão do Ponte: {0}", { 0: info.version })}</span>
+          {summary && <span className="truncate text-xs opacity-90">{summary}</span>}
+          {error && <span className="text-xs font-medium">{error}</span>}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {notes && (
+            <button
+              type="button"
+              aria-expanded={open}
+              className="rounded-lg border border-on-accent/50 px-3 py-1.5 text-xs font-medium hover:bg-on-accent/15"
+              onClick={() => setOpen((o) => !o)}
+            >
+              {open ? t("Fechar novidades") : t("O que mudou")}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            className="rounded-lg bg-on-accent px-4 py-1.5 text-xs font-semibold text-accent shadow-sm hover:opacity-90 disabled:opacity-80"
+            onClick={install}
+          >
+            {busy ? (label ?? t("Baixando…")) : t("Atualizar e reiniciar")}
+          </button>
+          {!busy && (
+            <button type="button" className="rounded-lg px-2 py-1.5 text-xs opacity-80 hover:opacity-100" onClick={() => setHidden(info.version)}>
+              {t("Depois")}
+            </button>
+          )}
+        </div>
+      </div>
+      {busy && (
+        <div className="h-1 w-full bg-on-accent/20" aria-hidden>
+          <div className="h-1 bg-on-accent transition-[width]" style={{ width: `${percent ?? 8}%` }} />
+        </div>
+      )}
+      {open && notes && (
+        <div className="max-h-64 overflow-y-auto border-t border-on-accent/20 bg-surface px-5 py-3 text-text">
+          <Notes notes={notes} />
+        </div>
+      )}
     </div>
   );
 }

@@ -3,6 +3,23 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.4
+
+Avisos de atualização mais visíveis.
+
+- A faixa de versão nova ficou maior, na cor do tema, com o resumo da versão e o botão **Atualizar e reiniciar** em
+  destaque. **O que mudou** mostra as novidades antes de atualizar, e o download mostra o andamento na própria faixa.
+- O aviso não se perde mais quando o Ponte abre travado (bloqueio do app): a faixa aparece ao destravar.
+
+<!-- en -->
+
+More visible update notices.
+
+- The new-version banner is bigger, in the theme color, with the release summary and a prominent **Update and
+  restart** button. **What changed** shows the release notes before you update, and the download shows its progress
+  right in the banner.
+- The notice is no longer lost when Ponte opens locked (app lock): the banner shows up once you unlock.
+
 ## 0.1.3
 
 Mencionar todos do grupo e uma aba Contatos mais limpa.
