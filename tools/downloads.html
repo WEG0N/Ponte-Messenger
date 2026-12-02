@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Downloads do Ponte</title>
+<!--
+  Números de download das versões publicadas do Ponte Messenger, lidos ao vivo da API pública do GitHub
+  (sem login: até 60 consultas por hora por rede). Abra com dois cliques; "Atualizar" consulta de novo.
+-->
+<style>
+  /* Painel de uma coluna: resumo no topo, depois uma linha por versão. Cores da paleta Sálvia do Ponte. */
+  :root {
+    --bg: #f4f7f3;
+    --surface: #ffffff;
+    --line: #dde5dc;
+    --text: #1d2a22;
+    --muted: #5d6e63;
+    --accent: #4a7550;
+    --accent-soft: #e2ece1;
+    --bar: #7fa685;
+    --warn: #9a5b12;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121915; --surface: #1a231d; --line: #2b372f; --text: #e4ece5; --muted: #9aab9f;
+      --accent: #8dbf93; --accent-soft: #223026; --bar: #5f8d66; --warn: #e0a65a; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); }
+  main { max-width: 880px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-left)) 48px; display: grid; gap: 24px; }
+  header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font: 600 28px/1.2 var(--display); }
+  .sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  button { font: inherit; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); border-radius: 10px;
+           padding: 8px 16px; cursor: pointer; }
+  button:hover { filter: brightness(1.08); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .6; cursor: default; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 2px; }
+  .tile .n { font: 600 32px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+  .tile .k { color: var(--muted); font-size: 13px; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  section h2 { margin: 0; padding: 14px 16px; font: 600 15px var(--display); border-bottom: 1px solid var(--line); }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 16px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; }
+  tr:last-child td { border-bottom: 0; }
+  .ver { font-weight: 600; }
+  .tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft);
+         color: var(--accent); font-size: 12px; font-weight: 600; }
+  .barcell { width: 40%; min-width: 140px; }
+  .bar { height: 10px; border-radius: 99px; background: var(--bar); min-width: 2px; }
+  .notes { color: var(--muted); font-size: 13px; display: grid; gap: 6px; max-width: 70ch; }
+  .notes p { margin: 0; }
+  .err { color: var(--warn); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Downloads do Ponte</h1>
+      <p class="sub" id="when">Consultando o GitHub…</p>
+    </div>
+    <button id="refresh" type="button">Atualizar</button>
+  </header>
+
+  <div class="tiles">
+    <div class="tile"><span class="n" id="t-installs">—</span><span class="k">instaladores baixados (todas as versões)</span></div>
+    <div class="tile"><span class="n" id="t-checks">—</span><span class="k">buscas de atualização (versão atual)</span></div>
+    <div class="tile"><span class="n" id="t-latest">—</span><span class="k">versão mais recente</span></div>
+  </div>
+
+  <section>
+    <h2>Por versão</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Versão</th><th>Publicada</th><th class="num">Instalador</th><th></th><th class="num">Buscas</th><th class="num">Código</th></tr>
+        </thead>
+        <tbody id="rows"><tr><td colspan="6">Carregando…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="notes">
+    <p><strong>Instalador:</strong> cada download do instalador, de quem instala pela primeira vez e de quem atualiza pelo
+      próprio Ponte.</p>
+    <p><strong>Buscas:</strong> cada Ponte aberto baixa o arquivo de versões ao procurar atualização (ao abrir e a cada 6
+      horas). Esse número mede o uso, não pessoas: quem deixa o Ponte aberto o dia todo conta umas 4 vezes por dia.</p>
+    <p><strong>Código:</strong> downloads do zip com o código-fonte completo da versão.</p>
+    <p>Os primeiros números de cada versão incluem as conferências feitas na publicação. Fonte:
+      <a href="https://github.com/WEG0N/Ponte-Messenger/releases" target="_blank" rel="noopener">versões no GitHub</a>.</p>
+  </div>
+</main>
+
+<script>
+  const API = "https://api.github.com/repos/WEG0N/Ponte-Messenger/releases?per_page=100";
+  const fmt = new Intl.NumberFormat("pt-BR");
+  const day = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const $ = (id) => document.getElementById(id);
+
+  function count(release, test) {
+    return release.assets.filter((a) => test(a.name)).reduce((s, a) => s + a.download_count, 0);
+  }
+
+  function cell(text, cls) {
+    const td = document.createElement("td");
+    if (cls) td.className = cls;
+    td.textContent = text;
+    return td;
+  }
+
+  async function load() {
+    const btn = $("refresh");
+    btn.disabled = true;
+    $("when").textContent = "Consultando o GitHub…";
+    $("when").classList.remove("err");
+    try {
+      const res = await fetch(API, { headers: { Accept: "application/vnd.github+json" } });
+      if (res.status === 403 || res.status === 429) throw new Error("O GitHub limitou as consultas desta rede por agora. Tente de novo em alguns minutos.");
+      if (!res.ok) throw new Error("O GitHub respondeu com erro " + res.status + ". Tente de novo mais tarde.");
+      const releases = (await res.json()).filter((r) => !r.draft);
+      releases.sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
+      const rows = releases.map((r) => ({
+        tag: r.tag_name.replace(/^v/, ""),
+        url: r.html_url,
+        date: new Date(r.published_at),
+        installs: count(r, (n) => n.endsWith("-setup.exe")),
+        checks: count(r, (n) => n === "latest.json"),
+        source: count(r, (n) => n.endsWith("-src.zip")),
+      }));
+      const max = Math.max(1, ...rows.map((r) => r.installs));
+      $("t-installs").textContent = fmt.format(rows.reduce((s, r) => s + r.installs, 0));
+      $("t-checks").textContent = rows.length ? fmt.format(rows[0].checks) : "0";
+      $("t-latest").textContent = rows.length ? rows[0].tag : "—";
+      const body = $("rows");
+      body.replaceChildren();
+      if (!rows.length) {
+        const tr = document.createElement("tr");
+        tr.append(cell("Nenhuma versão publicada ainda."));
+        tr.firstChild.colSpan = 6;
+        body.append(tr);
+      }
+      rows.forEach((r, i) => {
+        const tr = document.createElement("tr");
+        const v = document.createElement("td");
+        const a = document.createElement("a");
+        a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.className = "ver"; a.textContent = r.tag;
+        v.append(a);
+        if (i === 0) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "atual"; v.append(t); }
+        const barTd = document.createElement("td");
+        barTd.className = "barcell";
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        bar.style.width = (100 * r.installs / max).toFixed(1) + "%";
+        barTd.append(bar);
+        tr.append(v, cell(day.format(r.date)), cell(fmt.format(r.installs), "num"), barTd,
+                  cell(fmt.format(r.checks), "num"), cell(fmt.format(r.source), "num"));
+        body.append(tr);
+      });
+      $("when").textContent = "Atualizado às " + clock.format(new Date()) + ", direto do GitHub.";
+    } catch (e) {
+      $("when").textContent = e instanceof TypeError
+        ? "Sem conexão com o GitHub. Confira a internet e clique em Atualizar."
+        : e.message;
+      $("when").classList.add("err");
+      const body = $("rows");
+      if (body.textContent.trim() === "Carregando…") {
+        const tr = document.createElement("tr");
+        tr.append(cell("Sem dados por enquanto."));
+        tr.firstChild.colSpan = 6;
+        body.replaceChildren(tr);
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("refresh").addEventListener("click", load);
+  load();
+</script>
+</body>
+</html>
