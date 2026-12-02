@@ -164,7 +164,7 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 | M06 | Compartilhar do Windows | 🟨 |  |  |  |
 | M07 | Instância única | 🟨 |  |  |  |
 | M08 | Não perturbe | 🟨 |  |  |  |
-| M09 | Atualização automática | 🟨 |  |  |  |
+| M09 | Atualização automática | 🟨 | falha → corrigido | 01/12/2026 | 0.1.0 → 0.1.1 → 0.1.2 pelo próprio Ponte (baixou, conferiu a assinatura, instalou e reabriu). Duas falhas no caminho, corrigidas: o `latest.json` saía com BOM e o atualizador o recusava (aparecia "sem conexão"); e a busca automática só rodava uma vez por dia, ao abrir, contando até as buscas que falharam. Na 0.1.2 procura ao abrir e a cada 6 h |
 | N01 | Meta AI | 🟨 |  |  |  |
 | N02 | Recursos de WhatsApp Business | ⬜ |  |  |  |
 | N03 | Listas de transmissão | 🟨 |  |  |  |
@@ -181,6 +181,10 @@ data. Montagem e cuidados em `docs/roteiro-homologacao.md`; falhas viram tarefas
 - **Atualizador:** a cada abertura registra erro ao buscar o `latest.json`, porque a versão ainda não está publicada
   (repositório privado). Esperado até a publicação. "Procurar atualizações" mostrava o erro cru do plugin em inglês
   ("Could not fetch a valid release JSON from the remote"); agora mostra uma frase em português.
+- **Sincronização de conta grande:** a primeira sincronização de uma conta com muito histórico mostrou "erro no pool
+  de conexões: timed out waiting for connection": cada bloco de histórico ia numa transação só e segurava o banco por
+  10 a 15 s. Corrigido na 0.1.1 (blocos gravados em pedaços de 1 000 fatos, pool com 8 conexões e 40 s de espera).
+- **Versões publicadas:** 0.1.0, 0.1.1 e 0.1.2 em 01/12/2026.
 - **Repositório:** publicado como `WEG0N/Ponte-Messenger` (o GitHub troca o espaço por hífen); o endereço do
   `latest.json` acompanha o nome novo.
 
