@@ -119,3 +119,72 @@ fn query_is_sanitized() {
     );
     assert_eq!(fts_query("\"x\" OR (y*)"), Some("\"OR\"*".into()));
 }
+
+/// Busca com filtros: só fotos (com ou sem texto), só links, e desde quando.
+#[test]
+fn filters_by_kind_chat_and_date() {
+    use ponte_sync::{SearchFilter, SearchKind, search_filtered};
+    let mut c = db();
+    let m = |id: &str, ts: i64, kind: MessageKind, text: Option<&str>| {
+        SyncFact::Message(MessageRecord {
+            chat: A.into(),
+            id: id.into(),
+            sender: None,
+            from_me: false,
+            ts_ms: ts,
+            kind,
+            text: text.map(str::to_owned),
+            quoted: None,
+        })
+    };
+    apply(
+        &mut c,
+        &[
+            m("F1", 100, MessageKind::Image, Some("praia de manhã")),
+            m("F2", 200, MessageKind::Image, None),
+            m(
+                "T1",
+                300,
+                MessageKind::Text,
+                Some("olha https://exemplo.com.br praia"),
+            ),
+            m("T2", 400, MessageKind::Text, Some("praia sem link")),
+        ],
+    )
+    .unwrap();
+    let ids = |c: &mut SqliteConnection, q: &str, f: SearchFilter| -> Vec<String> {
+        search_filtered(c, q, &f, 50)
+            .unwrap()
+            .into_iter()
+            .map(|h| h.id)
+            .collect()
+    };
+    let photos = SearchFilter {
+        kind: Some(SearchKind::Photos),
+        ..Default::default()
+    };
+    assert_eq!(
+        ids(&mut c, "", photos.clone()),
+        ["F2", "F1"],
+        "sem texto: todas as fotos, da mais nova"
+    );
+    assert_eq!(
+        ids(&mut c, "praia", photos),
+        ["F1"],
+        "com texto: só as fotos que casam"
+    );
+    let links = SearchFilter {
+        kind: Some(SearchKind::Links),
+        ..Default::default()
+    };
+    assert_eq!(ids(&mut c, "", links), ["T1"]);
+    let recent = SearchFilter {
+        since_ms: Some(250.0),
+        ..Default::default()
+    };
+    assert_eq!(ids(&mut c, "praia", recent), ["T2", "T1"]);
+    assert!(
+        ids(&mut c, "", SearchFilter::default()).is_empty(),
+        "sem texto nem tipo: nada"
+    );
+}

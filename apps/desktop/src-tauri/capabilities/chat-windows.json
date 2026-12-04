@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chat-windows",
+  "description": "Janelas de conversa separadas: os mesmos comandos do app e os eventos, com a barra de título do Windows",
+  "windows": [
+    "chat-*"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

@@ -325,6 +325,28 @@ export const commands = {
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**  Procura agora (botão "Procurar atualizações"). */
 	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_update", undefined, options),
+	/**
+	 *  Abre (ou traz para a frente) a janela separada da conversa `jid`. Assíncrono: no Windows, criar janela num comando
+	 *  síncrono pode travar a fila de mensagens.
+	 */
+	openChatWindow: (jid: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat_window", { jid, title }, options),
+	/**  Grava um texto (conversa exportada) na pasta Downloads e mostra no Explorador. Devolve o caminho. */
+	saveTextDownload: (name: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_text_download", { name, text }, options),
+	/**
+	 *  Monta o pacote do "Relatar problema" em Downloads: os registros do app (que não guardam conteúdo, nomes nem
+	 *  números), o relatório de queda se houver, a versão e o Windows, e o que a pessoa escreveu. Mostra no Explorador.
+	 */
+	problemReport: (description: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("problem_report", { description }, options),
+	/**  O app caiu na última vez (há um relatório de queda guardado). */
+	crashPending: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("crash_pending", undefined, options),
+	/**  Descarta o relatório de queda guardado. */
+	dismissCrash: (options?: InvokeOptions) => __TAURI_INVOKE<void>("dismiss_crash", undefined, options),
+	/**  Toda a mídia baixada neste computador, de um tipo ou de todos, pelos maiores ou pelos mais recentes. */
+	mediaLibrary: (kind: string | null, biggestFirst: boolean, options?: InvokeOptions) => __TAURI_INVOKE<LibraryItem_Serialize[]>("media_library", { kind, biggestFirst }, options),
+	/**  Libera do computador as mídias escolhidas na galeria geral. Devolve quantas saíram. */
+	freeMedia: (items: ([string, string])[], options?: InvokeOptions) => __TAURI_INVOKE<number>("free_media", { items }, options),
+	/**  Busca com filtros (tipo, conversa, data) na lista de conversas. */
+	searchMessagesFiltered: (query: string, filter: SearchFilter_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SearchHit[]>("search_messages_filtered", { query, filter }, options),
 	/**  Troca as conversas recentes da lista. Chamado pela interface quando a lista de conversas muda. */
 	updateJumpList: (chats: JumpChat[], options?: InvokeOptions) => __TAURI_INVOKE<null>("update_jump_list", { chats }, options),
 	/**  Quem reagiu a uma mensagem, e com o quê (conversa individual ou grupo). */
@@ -1432,6 +1454,43 @@ export type LastMessage_Serialize = {
 	failed: boolean,
 };
 
+/**  Um arquivo da galeria geral (Armazenamento > Ver arquivos). */
+export type LibraryItem = LibraryItem_Serialize | LibraryItem_Deserialize;
+
+/**  Um arquivo da galeria geral (Armazenamento > Ver arquivos). */
+export type LibraryItem_Deserialize = {
+	chat: string,
+	chat_title: string,
+	id: string,
+	kind: string,
+	ts_ms: number | null,
+	bytes: number | null,
+	/**  Endereço para mostrar a imagem (fotos e figurinhas). */
+	url?: string | null,
+	/**  Miniatura (JPEG em base64) de vídeos e fotos. */
+	thumb?: string | null,
+	name?: string | null,
+	/**  Pode ser baixado de novo; senão, liberar apagaria a única cópia (a interface não deixa). */
+	refetchable: boolean,
+};
+
+/**  Um arquivo da galeria geral (Armazenamento > Ver arquivos). */
+export type LibraryItem_Serialize = {
+	chat: string,
+	chat_title: string,
+	id: string,
+	kind: string,
+	ts_ms: number | null,
+	bytes: number | null,
+	/**  Endereço para mostrar a imagem (fotos e figurinhas). */
+	url: string | null,
+	/**  Miniatura (JPEG em base64) de vídeos e fotos. */
+	thumb: string | null,
+	name: string | null,
+	/**  Pode ser baixado de novo; senão, liberar apagaria a única cópia (a interface não deixa). */
+	refetchable: boolean,
+};
+
 /**  Prévia de link (C19): título, descrição e miniatura que vêm com a mensagem. */
 export type LinkCard = LinkCard_Serialize | LinkCard_Deserialize;
 
@@ -1841,8 +1900,8 @@ export type Preferences_Deserialize = {
 	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
 	emoji_replace?: boolean,
 	/**
-	 *  Papel de parede da conversa: "default" (os desenhos do Ponte), "plain" (só a cor do tema) ou um dos tons de
-	 *  `WALLPAPERS`.
+	 *  Papel de parede da conversa: "default" (os desenhos do Ponte), "plain" (só a cor do tema), "custom" (foto
+	 *  escolhida, guardada pela interface) ou um dos tons de `WALLPAPERS`.
 	 */
 	wallpaper?: string,
 	/**
@@ -1898,8 +1957,8 @@ export type Preferences_Serialize = {
 	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
 	emoji_replace: boolean,
 	/**
-	 *  Papel de parede da conversa: "default" (os desenhos do Ponte), "plain" (só a cor do tema) ou um dos tons de
-	 *  `WALLPAPERS`.
+	 *  Papel de parede da conversa: "default" (os desenhos do Ponte), "plain" (só a cor do tema), "custom" (foto
+	 *  escolhida, guardada pela interface) ou um dos tons de `WALLPAPERS`.
 	 */
 	wallpaper: string,
 	/**
@@ -2111,6 +2170,25 @@ export type RequestView_Serialize = {
 	at_ms: number | null,
 };
 
+/**  Filtros da busca: tipo de mensagem, uma conversa (a pessoa, nas individuais) e desde quando. */
+export type SearchFilter = SearchFilter_Serialize | SearchFilter_Deserialize;
+
+/**  Filtros da busca: tipo de mensagem, uma conversa (a pessoa, nas individuais) e desde quando. */
+export type SearchFilter_Deserialize = {
+	kind?: SearchKind | null,
+	chat?: string | null,
+	/**  Só mensagens a partir deste instante (ms). */
+	since_ms?: number | null,
+};
+
+/**  Filtros da busca: tipo de mensagem, uma conversa (a pessoa, nas individuais) e desde quando. */
+export type SearchFilter_Serialize = {
+	kind: SearchKind | null,
+	chat: string | null,
+	/**  Só mensagens a partir deste instante (ms). */
+	since_ms: number | null,
+};
+
 /**  Mensagem encontrada na busca. `snippet` traz o trecho com os termos entre `\u{1}` e `\u{2}`. */
 export type SearchHit = {
 	chat: string,
@@ -2119,7 +2197,12 @@ export type SearchHit = {
 	from_me: boolean,
 	ts_ms: number | null,
 	snippet: string,
+	/**  Tipo da mensagem (a interface mostra "Foto", "Documento"… quando não há texto). */
+	kind: MessageKind,
 };
+
+/**  Tipo de mensagem na busca com filtros. */
+export type SearchKind = "photos" | "videos" | "documents" | "links" | "audio";
 
 /**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */
 export type SessionWipedEvent = null;

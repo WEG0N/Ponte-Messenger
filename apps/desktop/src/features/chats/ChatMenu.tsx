@@ -1,6 +1,7 @@
 // Menu de ações de uma conversa (B02–B06). Cada item chama `chatAction` no núcleo, que envia ao WhatsApp
 // (sincroniza com o celular) e grava no banco local. Ações destrutivas pedem confirmação.
 import { useEffect, useRef, useState } from "react";
+import { exportChat } from "../../lib/exportChat";
 import { labelColor } from "../../lib/quickReplies";
 import { commands, type ChatAction, type ChatListView, type ChatSummary } from "../../lib/ipc/bindings";
 import { isMuted, MUTE_OPTIONS } from "../../lib/format";
@@ -183,6 +184,23 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "mark_read", read: unread })}>
             {unread ? t("Marcar como lida") : t("Marcar como não lida")}
           </button>
+          {(["txt", "html"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              role="menuitem"
+              className={item}
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void exportChat(chat.jid, chat.title, chat.kind === "group", f)
+                  .catch((e: unknown) => onError(errorText(e)))
+                  .finally(onClose);
+              }}
+            >
+              {f === "txt" ? t("Exportar conversa (texto)") : t("Exportar conversa (página)")}
+            </button>
+          ))}
           <button
             type="button"
             role="menuitem"

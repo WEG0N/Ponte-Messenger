@@ -25,10 +25,12 @@ mod notify;
 mod outbox;
 mod pins;
 mod polls;
+mod popout;
 mod prefs;
 mod privacy;
 mod profile;
 mod profiles;
+mod reports;
 mod session;
 mod share;
 mod status;
@@ -98,6 +100,7 @@ fn boot_core(app: &AppHandle) -> Core {
     let _ = std::fs::create_dir_all(&dir);
     applock::init(&dir);
     let telemetry = ponte_telemetry::init(Some(&dir.join("logs")));
+    reports::install_crash_hook(&dir);
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         ms = uptime_ms(),
@@ -770,8 +773,10 @@ pub fn run() {
         }))
         .invoke_handler(specta.invoke_handler())
         .on_window_event(|window, event| {
-            // Janela fechada para a bandeja: "indisponível".
-            if let tauri::WindowEvent::Destroyed = event {
+            // Janela principal fechada para a bandeja: "indisponível". As janelas de conversa separadas não contam.
+            if let tauri::WindowEvent::Destroyed = event
+                && !popout::is_chat_window(window.label())
+            {
                 let app = window.app_handle().clone();
                 applock::on_window_closed(&app);
                 tauri::async_runtime::spawn(async move {

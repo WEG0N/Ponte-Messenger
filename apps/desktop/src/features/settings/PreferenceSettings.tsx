@@ -5,6 +5,8 @@ import { commands } from "../../lib/ipc/bindings";
 import type { Preferences_Serialize as Preferences } from "../../lib/ipc/bindings";
 import { usePreferences, ZOOM_OPTIONS } from "../../lib/prefs";
 import { ShortcutsDialog } from "../shortcuts/ShortcutsDialog";
+import { setWallpaperImage, useWallpaperImage } from "../../lib/wallpaper";
+import { Icon } from "../../ui/Icon";
 import { errorText, langChoice, type LangChoice, setLangChoice, t } from "../../lib/i18n";
 
 type BoolKey = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
@@ -89,10 +91,35 @@ export function NotificationSettings() {
       <Toggle label={t("Chamadas")} hint={t("A janela da chamada aparece de qualquer jeito.")} k="notify_calls" p={p} save={save} />
       <Toggle label={t("Mostrar o texto da mensagem")} k="notify_preview" p={p} save={save} />
       <Toggle label={t("Som")} k="notify_sound" p={p} save={save} />
+      {p.notify_sound && (
+        <label className="flex items-center justify-between gap-3">
+          <span>{t("Qual som")}</span>
+          <select
+            className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1 text-xs"
+            value={p.notify_tone}
+            onChange={(e) => saveAll({ ...p, notify_tone: e.target.value })}
+          >
+            {TONES.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
     </div>
   );
 }
+
+/** Sons de aviso do Windows (apps fora da Microsoft Store não podem usar um arquivo de som próprio). */
+const TONES: { id: string; label: string }[] = [
+  { id: "default", label: t("Padrão do Windows") },
+  { id: "im", label: t("Mensagem instantânea") },
+  { id: "mail", label: t("E-mail") },
+  { id: "reminder", label: t("Lembrete") },
+  { id: "sms", label: t("SMS") },
+];
 
 const WALLPAPERS: { id: string; label: string }[] = [
   { id: "default", label: t("Desenhos (padrão)") },
@@ -173,9 +200,18 @@ function DeviceTest() {
 export function ChatSettings() {
   const [p, save, error, saveAll] = useSaver();
   const [keys, setKeys] = useState(false);
+  const wallImage = useWallpaperImage();
+  const wallFile = useRef<HTMLInputElement>(null);
   return (
     <div className={card}>
       {keys && <ShortcutsDialog onClose={() => setKeys(false)} />}
+      <Toggle
+        label={t("Modo discreto")}
+        hint={t("Borra a lista de conversas, as prévias e as mensagens até você passar o mouse. Atalho: Ctrl+Shift+D.")}
+        k="discreet"
+        p={p}
+        save={save}
+      />
       <Toggle label={t("Enter envia a mensagem")} hint={p.enter_sends ? t("Shift+Enter quebra a linha.") : t("Ctrl+Enter envia; Enter quebra a linha.")} k="enter_sends" p={p} save={save} />
       <Toggle label={t("Corretor ortográfico")} k="spellcheck" p={p} save={save} />
       <Toggle label={t("Trocar texto por emoji")} hint={t("Ao digitar, \":)\" e espaço vira 🙂.")} k="emoji_replace" p={p} save={save} />
@@ -195,6 +231,30 @@ export function ChatSettings() {
               onClick={() => saveAll({ ...p, wallpaper: w.id })}
             />
           ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={p.wallpaper === "custom"}
+            aria-label={t("Foto própria")}
+            title={wallImage ? t("Foto própria (clique de novo para trocar)") : t("Escolher uma foto")}
+            className={`relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 bg-surface-2 bg-cover bg-center text-muted ${p.wallpaper === "custom" ? "border-accent" : "border-border"}`}
+            style={wallImage ? { backgroundImage: `url(${wallImage})` } : undefined}
+            onClick={() => (wallImage && p.wallpaper !== "custom" ? saveAll({ ...p, wallpaper: "custom" }) : wallFile.current?.click())}
+          >
+            {!wallImage && <Icon name="plus" size={14} />}
+          </button>
+          <input
+            ref={wallFile}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              void setWallpaperImage(f).then((ok) => ok && saveAll({ ...p, wallpaper: "custom" }));
+            }}
+          />
         </div>
       </div>
       <span className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("Baixar sozinho")}</span>

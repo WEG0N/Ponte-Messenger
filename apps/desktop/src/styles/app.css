@@ -549,6 +549,11 @@ button {
 .update-banner-icon { animation: update-spin 0.6s ease-out 0.2s both; }
 @media (prefers-reduced-motion: reduce) { .update-banner, .update-banner-icon { animation: none; } }
 
+/* Modo discreto: o que é pessoal fica borrado até o mouse passar por cima (lista, prévias, mensagens e fotos). */
+:root[data-discreet] [data-private] { filter: blur(7px); transition: filter 0.15s ease; }
+:root[data-discreet] [data-private]:hover,
+:root[data-discreet] [data-private]:focus-within { filter: none; }
+
 /* Papel de parede da conversa (configuração): tons claros e escuros; "default" usa o fundo da paleta. */
 /* Padrão, "Desenhos": traços próprios do Ponte (desenhos.svg, gerado por um script e desenhado do zero), usado
    como máscara sobre a cor do tema, para acompanhar a paleta e o modo escuro. */
@@ -566,6 +571,7 @@ button {
 }
 :root[data-theme="dark"] [data-wallpaper="default"]::before { background-color: var(--muted); opacity: 0.14; }
 .wallpaper-swatch[data-wallpaper="default"]::before { -webkit-mask-size: 110px 110px; mask-size: 110px 110px; opacity: 0.35; }
+[data-wallpaper="custom"] { background-size: cover; background-position: center; }
 [data-wallpaper="sage"] { background-color: #dfe9df; }
 [data-wallpaper="sand"] { background-color: #efe6d4; }
 [data-wallpaper="sky"] { background-color: #dce8f0; }

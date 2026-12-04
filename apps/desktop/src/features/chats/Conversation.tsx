@@ -1,5 +1,6 @@
 // Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWallpaperImage } from "../../lib/wallpaper";
 import { onInfoRequest, takeInfoRequest } from "../../lib/infoRequest";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView } from "../../lib/ipc/bindings";
@@ -47,6 +48,8 @@ export function Conversation({
   const [panel, setPanel] = useState(() => takeInfoRequest(chat.jid));
   useEffect(() => onInfoRequest(chat.jid, () => setPanel(true)), [chat.jid]);
   const direct = chat.jid.endsWith("@s.whatsapp.net");
+  // Nesta janela separada da conversa, o botão de abrir em outra janela não faz sentido.
+  const inPopout = location.hash.startsWith("#chat=");
   const timer = timerLabel(useChatTimer(chat.jid));
 
   // Dados do grupo (Fase 8): buscados no servidor ao abrir quando estão velhos; depois, lidos do banco local.
@@ -70,6 +73,7 @@ export function Conversation({
   const [msgs, setMsgs] = useState<MessageView[]>([]);
   const albums = useMemo(() => albumRuns(msgs), [msgs]);
   const [prefs] = usePreferences();
+  const wallImage = useWallpaperImage();
   const [hasMore, setHasMore] = useState(true);
   // Histórico antigo (C31): o pedido ao celular vale uma vez por abertura da conversa.
   const [olderAsked, setOlderAsked] = useState(false);
@@ -220,7 +224,11 @@ export function Conversation({
 
   return (
     <div className="flex h-full">
-    <div className="anim-chat flex h-full min-w-0 flex-1 flex-col bg-chat" data-wallpaper={prefs.wallpaper}>
+    <div
+      className="anim-chat flex h-full min-w-0 flex-1 flex-col bg-chat"
+      data-wallpaper={prefs.wallpaper === "custom" && !wallImage ? "default" : prefs.wallpaper}
+      style={prefs.wallpaper === "custom" && wallImage ? { backgroundImage: `url(${wallImage})` } : undefined}
+    >
       <header className="flex h-16 shrink-0 items-center border-b border-border bg-surface px-3">
         <button
           type="button"
@@ -238,6 +246,17 @@ export function Conversation({
             </p>
           </div>
         </button>
+        {!inPopout && (
+          <button
+            type="button"
+            aria-label={t("Abrir em outra janela")}
+            title={t("Abrir em outra janela")}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            onClick={() => void commands.openChatWindow(chat.jid, chat.title).catch((e: unknown) => setError(errorText(e)))}
+          >
+            <Icon name="popout" size={19} />
+          </button>
+        )}
         {chat.kind === "direct" && chat.jid.endsWith("@s.whatsapp.net") && (
           <button
             type="button"

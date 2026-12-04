@@ -23,6 +23,8 @@ export type Action =
   | "zoom-out"
   | "zoom-reset"
   | "lock"
+  | "quick-switch"
+  | "discreet"
   | "help";
 
 export type KeyLike = { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey?: boolean };
@@ -33,6 +35,7 @@ const ctrl = (k: string, shift = false) => (e: KeyLike) =>
   e.ctrlKey && !e.altKey && e.shiftKey === shift && e.key.toLowerCase() === k.toLowerCase();
 
 export const SHORTCUTS: Def[] = [
+  { action: "quick-switch", keys: "Ctrl+K", label: t("Ir para uma conversa"), match: ctrl("k") },
   { action: "search", keys: "Ctrl+F", label: t("Pesquisar conversas"), match: ctrl("f") },
   { action: "new-chat", keys: "Ctrl+N", label: t("Nova conversa"), match: ctrl("n") },
   { action: "next-chat", keys: "Ctrl+Tab", label: t("Próxima conversa"), match: (e) => e.ctrlKey && !e.shiftKey && e.key === "Tab" },
@@ -52,6 +55,7 @@ export const SHORTCUTS: Def[] = [
   { action: "zoom-out", keys: "Ctrl+-", label: t("Diminuir a interface"), match: (e) => e.ctrlKey && !e.altKey && e.key === "-" },
   { action: "zoom-reset", keys: "Ctrl+0", label: t("Tamanho normal"), match: ctrl("0") },
   { action: "lock", keys: "Ctrl+L", label: t("Bloquear o app (com o bloqueio ligado)"), match: ctrl("l") },
+  { action: "discreet", keys: "Ctrl+Shift+D", label: t("Ligar ou desligar o modo discreto"), match: ctrl("d", true) },
   { action: "help", keys: "Ctrl+/", label: t("Ver os atalhos"), match: (e) => e.ctrlKey && (e.key === "/" || e.key === ";") },
 ];
 

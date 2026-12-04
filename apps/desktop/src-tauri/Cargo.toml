@@ -56,6 +56,8 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 opus = "0.3"
 ogg = "0.9"
 tauri-plugin-updater = "2"
+# "Relatar problema": o pacote .zip com os registros (o mesmo zip que o atualizador já usa).
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # Prévia de link ao enviar (C19): os mesmos recursos que o atualizador já usa (nada novo para baixar).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }

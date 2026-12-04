@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, type StorageView } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { KIND_LABEL } from "../../lib/storage";
+import { MediaLibrary } from "./MediaLibrary";
 import { errorText, plural, t } from "../../lib/i18n";
 
 export function StorageSettings() {
@@ -12,6 +13,7 @@ export function StorageSettings() {
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ chat: string | null; kind: string | null; label: string } | null>(null);
+  const [library, setLibrary] = useState(false);
 
   const load = () => void commands.storageUsage().then(setV).catch((e: unknown) => setError(errorText(e)));
   useEffect(load, []);
@@ -38,10 +40,16 @@ export function StorageSettings() {
         <span>
           {t("Mídia neste computador:")} <strong>{formatSize(v.total_bytes)}</strong>
         </span>
-        <button type="button" disabled={busy || v.total_bytes === 0} className="rounded-lg px-2 py-1 text-xs text-danger hover:bg-surface disabled:opacity-40" onClick={() => setConfirm({ chat: null, kind: null, label: t("toda a mídia baixada") })}>
-          {t("Liberar tudo")}
-        </button>
+        <span className="flex gap-1">
+          <button type="button" disabled={v.total_bytes === 0} className="rounded-lg px-2 py-1 text-xs text-accent hover:bg-surface disabled:opacity-40" onClick={() => setLibrary(true)}>
+            {t("Ver arquivos")}
+          </button>
+          <button type="button" disabled={busy || v.total_bytes === 0} className="rounded-lg px-2 py-1 text-xs text-danger hover:bg-surface disabled:opacity-40" onClick={() => setConfirm({ chat: null, kind: null, label: t("toda a mídia baixada") })}>
+            {t("Liberar tudo")}
+          </button>
+        </span>
       </div>
+      {library && <MediaLibrary onClose={() => setLibrary(false)} onChanged={load} />}
       {v.by_kind.length > 0 && (
         <div className="flex flex-col divide-y divide-border">
           {v.by_kind.map((k) => (

@@ -12,6 +12,9 @@ import { LockScreen } from "./features/lock/LockScreen";
 import { UpdateBanner } from "./features/update/Update";
 import { WhatsNew } from "./features/update/WhatsNew";
 import { ShortcutsDialog } from "./features/shortcuts/ShortcutsDialog";
+import { QuickSwitcher } from "./features/chats/QuickSwitcher";
+import { CrashBanner } from "./features/settings/ReportProblem";
+import { ChatWindow, popoutChat } from "./features/chats/ChatWindow";
 import { actionFor, chatOrder, listedChat, neighbor, nextZoom } from "./lib/shortcuts";
 import { ZOOM_OPTIONS } from "./lib/prefs";
 import { isMuted } from "./lib/format";
@@ -318,6 +321,7 @@ function Workspace({
   // Resposta em particular (C04): a conversa com a pessoa abre já citando a mensagem do grupo.
   const [privateReply, setPrivateReply] = useState<{ to: string; reply: PrivateReply } | null>(null);
   const [help, setHelp] = useState(false);
+  const [switcher, setSwitcher] = useState(false);
   const [prefs, savePrefs] = usePreferences();
   const label = connectionLabel(status.connection);
 
@@ -375,6 +379,10 @@ function Workspace({
           return void commands.lockNow().catch(() => {});
         case "help":
           return setHelp((h) => !h);
+        case "quick-switch":
+          return setSwitcher((v) => !v);
+        case "discreet":
+          return void savePrefs({ ...prefs, discreet: !prefs.discreet }).catch(() => {});
       }
     };
     window.addEventListener("keydown", onKey);
@@ -457,6 +465,7 @@ function Workspace({
       </section>
       </div>
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
+      {switcher && <QuickSwitcher onPick={(j) => void openByJid(j)} onClose={() => setSwitcher(false)} />}
       {shared && (
         <ShareDialog
           paths={shared}
@@ -549,6 +558,7 @@ function Root() {
     <div className="flex h-full flex-col">
       <TitleBar workspace={workspace && !locked} />
       {!locked && <UpdateBanner />}
+      {!locked && <CrashBanner />}
       {!locked && <WhatsNew />}
       <div className="min-h-0 flex-1">
         {lock == null ? null : locked ? (
@@ -564,8 +574,8 @@ function Root() {
   );
 }
 
+// Janela separada de uma conversa (popout.rs): só a conversa; a janela principal monta o app inteiro.
+const popout = popoutChat();
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
-  </StrictMode>,
+  <StrictMode>{popout ? <ChatWindow jid={popout} /> : <Root />}</StrictMode>,
 );

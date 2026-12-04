@@ -49,8 +49,8 @@ pub struct Preferences {
     pub global_shortcut: bool,
     /// Trocar texto por emoji ao digitar (":)" vira 🙂).
     pub emoji_replace: bool,
-    /// Papel de parede da conversa: "default" (os desenhos do Ponte), "plain" (só a cor do tema) ou um dos tons de
-    /// `WALLPAPERS`.
+    /// Papel de parede da conversa: "default" (os desenhos do Ponte), "plain" (só a cor do tema), "custom" (foto
+    /// escolhida, guardada pela interface) ou um dos tons de `WALLPAPERS`.
     pub wallpaper: String,
     /// Baixar sozinho (D16), quando aparece na tela: fotos, áudios, vídeos e documentos (até 8 MB, 16 MB nos
     /// vídeos).
@@ -85,7 +85,9 @@ pub fn tone_src(tone: &str) -> Option<&'static str> {
 }
 
 /// Papéis de parede aceitos (a interface tem as cores de cada tema).
-pub const WALLPAPERS: [&str; 7] = ["default", "plain", "sage", "sand", "sky", "rose", "slate"];
+pub const WALLPAPERS: [&str; 8] = [
+    "default", "plain", "sage", "sand", "sky", "rose", "slate", "custom",
+];
 
 impl Default for Preferences {
     fn default() -> Self {

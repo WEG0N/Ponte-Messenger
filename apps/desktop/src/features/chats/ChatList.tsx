@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ProfileCard } from "./ProfileCard";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { labelColor } from "../../lib/quickReplies";
-import { commands, events, type ChatFilter, type ChatList as Data, type ChatListView, type ChatSummary, type SearchHit } from "../../lib/ipc/bindings";
+import { commands, events, type ChatFilter, type ChatList as Data, type ChatListView, type ChatSummary, type SearchHit, type SearchKind } from "../../lib/ipc/bindings";
 import { formatChatTime, isMuted } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { activityLabel, useActivity } from "../../lib/activity";
@@ -51,6 +51,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
         }}
         role="button"
         tabIndex={0}
+        data-private
         aria-label={t("Conversa com {0}", { 0: chat.title })}
         aria-current={selected ? "true" : undefined}
         onKeyDown={(e) => e.key === "Enter" && onOpen()}
@@ -138,6 +139,32 @@ function Snippet({ text }: { text: string }) {
   );
 }
 
+const SEARCH_KINDS: { id: SearchKind | null; label: string }[] = [
+  { id: null, label: t("Tudo") },
+  { id: "photos", label: t("Fotos") },
+  { id: "videos", label: t("Vídeos") },
+  { id: "documents", label: t("Documentos") },
+  { id: "links", label: t("Links") },
+  { id: "audio", label: t("Áudios") },
+];
+
+const DAY = 86_400_000;
+const SEARCH_SINCE: { label: string; ms: number | null }[] = [
+  { label: t("Qualquer data"), ms: null },
+  { label: t("Últimas 24 horas"), ms: DAY },
+  { label: t("Últimos 7 dias"), ms: 7 * DAY },
+  { label: t("Últimos 30 dias"), ms: 30 * DAY },
+  { label: t("Último ano"), ms: 365 * DAY },
+];
+
+const KIND_LABEL: Partial<Record<SearchHit["kind"], string>> = {
+  image: t("Foto"),
+  video: t("Vídeo"),
+  document: t("Documento"),
+  audio: t("Áudio"),
+  voice_note: t("Mensagem de voz"),
+};
+
 function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[]; hits: SearchHit[] | null; onOpen: (c: ChatSummary) => void; onOpenJid: (jid: string) => void }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
@@ -159,7 +186,7 @@ function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[
           </span>
           <span className="line-clamp-2 text-[13px] text-muted">
             {h.from_me && t("Você: ")}
-            <Snippet text={h.snippet} />
+            {h.snippet ? <Snippet text={h.snippet} /> : KIND_LABEL[h.kind] ?? t("Mensagem")}
           </span>
         </button>
       ))}
@@ -231,11 +258,28 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
   const [data, setData] = useState<Data | null>(null);
   // Os atalhos (Ctrl+Tab, Ctrl+E…) agem sobre o que a lista mostra.
   useEffect(() => setListedChats(data?.chats ?? []), [data]);
+  // Lista na barra de tarefas (jump list): as conversas mais recentes da lista principal, sem arquivadas.
+  const jumpKey = filter === "all" ? (data?.chats ?? []).filter((c) => !c.archived).slice(0, 6).map((c) => `${c.jid}${c.title}`).join("") : "";
+  useEffect(() => {
+    if (!jumpKey) return;
+    const chats = jumpKey.split("").map((x) => {
+      const [jid, title] = x.split("");
+      return { jid: jid!, title: title ?? "" };
+    });
+    const timer = window.setTimeout(() => void commands.updateJumpList(chats).catch(() => {}), 1500);
+    return () => window.clearTimeout(timer);
+  }, [jumpKey]);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [newChat, setNewChat] = useState(false);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
-  const searching = query.trim().length >= 2;
+  // Filtros da busca: tipo, desde quando e uma conversa. Com um tipo escolhido, a busca funciona sem texto.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sKind, setSKind] = useState<SearchKind | null>(null);
+  const [sSince, setSSince] = useState<number | null>(null);
+  const [sChat, setSChat] = useState<string | null>(null);
+  const filtered = sKind != null || sSince != null || sChat != null;
+  const searching = query.trim().length >= 2 || (filtersOpen && sKind != null);
   const list = useRef<VirtuosoHandle>(null);
 
   // Setas (L08, acessibilidade): sobem e descem pela lista abrindo a conversa, a partir da busca ou da própria lista.
@@ -261,13 +305,14 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
     }
     setHits(null);
     const t = window.setTimeout(() => {
+      const since = sSince == null ? null : Date.now() - sSince;
       commands
-        .searchMessages(query.trim(), null)
+        .searchMessagesFiltered(query.trim(), { kind: sKind, chat: sChat, since_ms: since })
         .then((h) => setHits(h as SearchHit[]))
         .catch((e: unknown) => setError(errorText(e)));
     }, 200);
     return () => window.clearTimeout(t);
-  }, [query, searching]);
+  }, [query, searching, sKind, sSince, sChat]);
 
   const openJid = (jid: string) =>
     void commands
@@ -366,7 +411,73 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            className={`shrink-0 rounded-lg px-2 py-0.5 text-xs ${filtersOpen || filtered ? "bg-accent-soft font-medium text-accent" : "hover:bg-surface"}`}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            {t("Filtros")}
+          </button>
         </label>
+        {filtersOpen && (
+          <div className="flex flex-col gap-1.5 rounded-xl bg-surface-2 p-2 text-xs" aria-label={t("Filtros da busca")}>
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("Tipo")}>
+              {SEARCH_KINDS.map((k) => (
+                <button
+                  key={k.id ?? "all"}
+                  type="button"
+                  role="radio"
+                  aria-checked={sKind === k.id}
+                  className={`rounded-full px-2.5 py-1 ${sKind === k.id ? "bg-accent text-on-accent" : "bg-surface hover:bg-surface"}`}
+                  onClick={() => setSKind(k.id)}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-1.5">
+              <select
+                aria-label={t("Desde quando")}
+                className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 py-1"
+                value={sSince ?? ""}
+                onChange={(e) => setSSince(e.target.value ? Number(e.target.value) : null)}
+              >
+                {SEARCH_SINCE.map((o) => (
+                  <option key={o.label} value={o.ms ?? ""}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={t("Conversa ou pessoa")}
+                className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 py-1"
+                value={sChat ?? ""}
+                onChange={(e) => setSChat(e.target.value || null)}
+              >
+                <option value="">{t("Todas as conversas")}</option>
+                {(data?.chats ?? []).slice(0, 40).map((c) => (
+                  <option key={c.jid} value={c.jid}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {filtered && (
+              <button
+                type="button"
+                className="self-start rounded px-1.5 py-0.5 text-muted hover:text-text"
+                onClick={() => {
+                  setSKind(null);
+                  setSSince(null);
+                  setSChat(null);
+                }}
+              >
+                {t("Limpar filtros")}
+              </button>
+            )}
+          </div>
+        )}
         {!archived && !locked && (
           <div className="flex gap-1.5 overflow-x-auto" role="tablist">
             {FILTERS.map((f) => (

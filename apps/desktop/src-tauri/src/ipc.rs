@@ -406,6 +406,20 @@ async fn search_messages(
     .await
 }
 
+/// Busca com filtros (tipo, conversa, data) na lista de conversas.
+#[tauri::command]
+#[specta::specta]
+async fn search_messages_filtered(
+    core: State<'_, Core>,
+    query: String,
+    filter: ponte_sync::SearchFilter,
+) -> Result<Vec<ponte_sync::SearchHit>, String> {
+    with_db(&core, move |c| {
+        ponte_sync::search_filtered(c, &query, &filter, 120)
+    })
+    .await
+}
+
 /// Nova conversa por número (B13): confere se o número tem WhatsApp e abre a conversa.
 #[tauri::command]
 #[specta::specta]
@@ -1801,6 +1815,14 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::ui_lang::set_ui_language,
             crate::external::open_external,
             crate::updater::check_update,
+            crate::popout::open_chat_window,
+            crate::reports::save_text_download,
+            crate::reports::problem_report,
+            crate::reports::crash_pending,
+            crate::reports::dismiss_crash,
+            crate::storage::media_library,
+            crate::storage::free_media,
+            search_messages_filtered,
             crate::jumplist::update_jump_list,
             crate::groups::message_reactions,
             crate::updater::pending_update,

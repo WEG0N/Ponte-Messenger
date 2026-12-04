@@ -34,7 +34,9 @@ mod storage;
 pub use calls::{CallView, list_calls};
 pub use settings::{account_setting, set_account_setting};
 pub use stickers::{StickerItem, set_sticker_favorite, stickers};
-pub use storage::{LocalMedia, clear_media, local_media};
+pub use storage::{
+    DownloadedMedia, LocalMedia, clear_media, clear_media_items, downloaded_media, local_media,
+};
 mod channels;
 pub use channels::{
     ChannelPostView, ChannelView, ReactionCount, channel_posts, channel_server_id, list_channels,
@@ -2585,6 +2587,8 @@ pub struct SearchHit {
     pub from_me: bool,
     pub ts_ms: f64,
     pub snippet: String,
+    /// Tipo da mensagem (a interface mostra "Foto", "Documento"… quando não há texto).
+    pub kind: MessageKind,
 }
 
 /// Busca de texto: cada palavra vira um prefixo exigido ("ola mun" acha "Olá, mundo"). `None` se não há termo útil.
@@ -2605,6 +2609,58 @@ pub fn search_messages(
     chat: Option<&str>,
     limit: u32,
 ) -> R<Vec<SearchHit>> {
+    let filter = SearchFilter {
+        chat: chat.map(str::to_owned),
+        ..SearchFilter::default()
+    };
+    search_filtered(c, query, &filter, limit)
+}
+
+/// Tipo de mensagem na busca com filtros.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum SearchKind {
+    Photos,
+    Videos,
+    Documents,
+    Links,
+    Audio,
+}
+
+impl SearchKind {
+    /// Condição em SQL sobre a mensagem `m` (texto fixo, sem nada vindo de fora).
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Photos => "m.kind = 'image'",
+            Self::Videos => "m.kind = 'video'",
+            Self::Documents => "m.kind = 'document'",
+            Self::Audio => "m.kind IN ('audio', 'voice_note')",
+            Self::Links => {
+                "(m.body LIKE '%http://%' OR m.body LIKE '%https://%' OR m.body LIKE '%www.%')"
+            }
+        }
+    }
+}
+
+/// Filtros da busca: tipo de mensagem, uma conversa (a pessoa, nas individuais) e desde quando.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SearchFilter {
+    pub kind: Option<SearchKind>,
+    pub chat: Option<String>,
+    /// Só mensagens a partir deste instante (ms).
+    pub since_ms: Option<f64>,
+}
+
+/// Busca de mensagens com filtros. Com texto, usa o índice de texto; sem texto mas com um tipo escolhido, lista tudo
+/// daquele tipo, do mais novo para o mais antigo. Sem texto nem tipo, nada.
+pub fn search_filtered(
+    c: &mut SqliteConnection,
+    query: &str,
+    filter: &SearchFilter,
+    limit: u32,
+) -> R<Vec<SearchHit>> {
     #[derive(QueryableByName)]
     struct Row {
         #[diesel(sql_type = Text)]
@@ -2621,27 +2677,49 @@ pub fn search_messages(
         ts: i64,
         #[diesel(sql_type = Text)]
         snippet: String,
+        #[diesel(sql_type = Text)]
+        msg_kind: String,
     }
-    let Some(fq) = fts_query(query) else {
-        return Ok(vec![]);
+    let kind_sql = filter.kind.map_or("1", SearchKind::sql);
+    let since = filter.since_ms.map(|s| s as i64);
+    let fq = fts_query(query);
+    let rows: Vec<Row> = match (&fq, filter.kind) {
+        (Some(fq), _) => diesel::sql_query(format!(
+            "SELECT m.chat, ch.kind, COALESCE(ch.name, ct.full_name, ct.first_name, ct.push_name) AS title,
+                    m.id, m.from_me, m.ts, m.kind AS msg_kind,
+                    snippet(messages_fts, 0, char(1), char(2), '…', 14) AS snippet
+             FROM messages_fts f
+             JOIN message_rowids r ON r.rid = f.rowid
+             JOIN messages m ON m.chat = r.chat AND m.id = r.id AND m.from_me = r.from_me
+             JOIN chats ch ON ch.jid = m.chat
+             LEFT JOIN contacts ct ON ct.jid = m.chat
+             WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR r.chat = ?2) AND m.kind <> 'system'
+               AND m.chat <> 'status@broadcast' AND (?3 IS NULL OR m.ts >= ?3) AND {kind_sql}
+             -- O número no índice segue o horário: do mais novo para o mais antigo, sem ordenar tudo.
+             ORDER BY f.rowid DESC LIMIT ?4"
+        ))
+        .bind::<Text, _>(fq)
+        .bind::<Nullable<Text>, _>(filter.chat.as_deref())
+        .bind::<Nullable<BigInt>, _>(since)
+        .bind::<BigInt, _>(i64::from(limit.min(200)))
+        .load(c)?,
+        (None, Some(_)) => diesel::sql_query(format!(
+            "SELECT m.chat, ch.kind, COALESCE(ch.name, ct.full_name, ct.first_name, ct.push_name) AS title,
+                    m.id, m.from_me, m.ts, m.kind AS msg_kind, COALESCE(m.body, '') AS snippet
+             FROM messages m
+             JOIN chats ch ON ch.jid = m.chat
+             LEFT JOIN contacts ct ON ct.jid = m.chat
+             WHERE (?1 IS NULL OR m.chat = ?1) AND m.chat <> 'status@broadcast'
+               AND (?2 IS NULL OR m.ts >= ?2) AND {kind_sql}
+               AND NOT EXISTS (SELECT 1 FROM message_revokes rv WHERE rv.chat = m.chat AND rv.id = m.id)
+             ORDER BY m.ts DESC LIMIT ?3"
+        ))
+        .bind::<Nullable<Text>, _>(filter.chat.as_deref())
+        .bind::<Nullable<BigInt>, _>(since)
+        .bind::<BigInt, _>(i64::from(limit.min(200)))
+        .load(c)?,
+        (None, None) => return Ok(vec![]),
     };
-    let rows: Vec<Row> = diesel::sql_query(
-        "SELECT m.chat, ch.kind, COALESCE(ch.name, ct.full_name, ct.first_name, ct.push_name) AS title,
-                m.id, m.from_me, m.ts,
-                snippet(messages_fts, 0, char(1), char(2), '…', 14) AS snippet
-         FROM messages_fts f
-         JOIN message_rowids r ON r.rid = f.rowid
-         JOIN messages m ON m.chat = r.chat AND m.id = r.id AND m.from_me = r.from_me
-         JOIN chats ch ON ch.jid = m.chat
-         LEFT JOIN contacts ct ON ct.jid = m.chat
-         WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR r.chat = ?2) AND m.kind <> 'system' AND m.chat <> 'status@broadcast'
-         -- O número no índice segue o horário: do mais novo para o mais antigo, sem ordenar tudo.
-         ORDER BY f.rowid DESC LIMIT ?3",
-    )
-    .bind::<Text, _>(&fq)
-    .bind::<Nullable<Text>, _>(chat)
-    .bind::<BigInt, _>(i64::from(limit.min(200)))
-    .load(c)?;
     // Trancadas (B10) não aparecem na busca.
     let locked = locked_chats(c)?;
     Ok(rows
@@ -2654,6 +2732,7 @@ pub fn search_messages(
             from_me: r.from_me == 1,
             ts_ms: r.ts as f64,
             snippet: r.snippet,
+            kind: MessageKind::parse(&r.msg_kind),
         })
         .collect())
 }

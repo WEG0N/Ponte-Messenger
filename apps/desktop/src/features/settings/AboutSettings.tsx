@@ -1,5 +1,6 @@
 // Sobre (L11): versão, aviso de cliente não oficial e licenças de terceiros (com busca).
 import { useMemo, useState } from "react";
+import { ReportProblemDialog } from "./ReportProblem";
 import { AGPL_URL, allComponents, filterComponents, sourceUrl, webUrl } from "../../lib/licenses";
 import { commands } from "../../lib/ipc/bindings";
 import { UpdateCheck } from "../update/Update";
@@ -13,6 +14,7 @@ import { t } from "../../lib/i18n";
 
 export function AboutSettings({ version }: { version: string }) {
   const [open, setOpen] = useState(false);
+  const [report, setReport] = useState(false);
   const [q, setQ] = useState("");
   const all = useMemo(allComponents, []);
   const list = useMemo(() => filterComponents(all, q), [all, q]);
@@ -41,6 +43,10 @@ export function AboutSettings({ version }: { version: string }) {
         .
       </p>
       <UpdateCheck version={version} />
+      <button type="button" className="self-start rounded-lg px-2 py-1 text-xs text-accent hover:bg-surface" onClick={() => setReport(true)}>
+        {t("Relatar problema…")}
+      </button>
+      {report && <ReportProblemDialog onClose={() => setReport(false)} />}
       <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? t("Esconder") : t("Ver")} {t("licenças de terceiros (")}{all.length})
       </button>

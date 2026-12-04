@@ -122,6 +122,107 @@ pub(crate) async fn clear_storage(
     Ok(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
+/// Um arquivo da galeria geral (Armazenamento > Ver arquivos).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct LibraryItem {
+    pub chat: String,
+    pub chat_title: String,
+    pub id: String,
+    pub kind: String,
+    pub ts_ms: f64,
+    pub bytes: f64,
+    /// Endereço para mostrar a imagem (fotos e figurinhas).
+    pub url: Option<String>,
+    /// Miniatura (JPEG em base64) de vídeos e fotos.
+    pub thumb: Option<String>,
+    pub name: Option<String>,
+    /// Pode ser baixado de novo; senão, liberar apagaria a única cópia (a interface não deixa).
+    pub refetchable: bool,
+}
+
+/// Toda a mídia baixada neste computador, de um tipo ou de todos, pelos maiores ou pelos mais recentes.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn media_library(
+    core: State<'_, Core>,
+    kind: Option<String>,
+    biggest_first: bool,
+) -> Result<Vec<LibraryItem>, String> {
+    use base64::Engine as _;
+    let k = kind.clone();
+    let list = with_db(&core, move |c| {
+        ponte_sync::downloaded_media(c, k.as_deref())
+    })
+    .await?;
+    let dir = crate::media::media_dir(&core);
+    let mut sized = tauri::async_runtime::spawn_blocking(move || {
+        list.into_iter()
+            .filter(|m| crate::media::valid_file_name(&m.file))
+            .map(|m| {
+                let size = std::fs::metadata(dir.join(&m.file)).map_or(0, |md| md.len());
+                (m, size)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if biggest_first {
+        sized.sort_by(|a, b| b.1.cmp(&a.1));
+    }
+    sized.truncate(600);
+    let titles = {
+        let chats: Vec<String> = sized.iter().map(|(m, _)| m.chat.clone()).collect();
+        with_db(&core, move |c| {
+            let mut out = HashMap::new();
+            for jid in chats {
+                if out.contains_key(&jid) {
+                    continue;
+                }
+                let t = ponte_sync::chat_summary(c, &jid)?
+                    .map(|s| s.title)
+                    .unwrap_or_else(|| ponte_sync::person_name(c, &jid));
+                out.insert(jid, t);
+            }
+            Ok(out)
+        })
+        .await?
+    };
+    Ok(sized
+        .into_iter()
+        .map(|(m, size)| LibraryItem {
+            chat_title: titles.get(&m.chat).cloned().unwrap_or_default(),
+            url: matches!(m.kind.as_str(), "image" | "sticker")
+                .then(|| crate::media::url_for(&m.file)),
+            thumb: m
+                .thumb
+                .as_ref()
+                .map(|t| base64::engine::general_purpose::STANDARD.encode(t)),
+            chat: m.chat,
+            id: m.id,
+            kind: m.kind,
+            ts_ms: m.ts_ms as f64,
+            bytes: size as f64,
+            name: m.name,
+            refetchable: m.refetchable,
+        })
+        .collect())
+}
+
+/// Libera do computador as mídias escolhidas na galeria geral. Devolve quantas saíram.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn free_media(
+    core: State<'_, Core>,
+    items: Vec<(String, String)>,
+) -> Result<u32, String> {
+    if items.len() > 2000 {
+        return Err("escolha no máximo 2000 arquivos de uma vez".into());
+    }
+    let n = with_db(&core, move |c| ponte_sync::clear_media_items(c, &items)).await?;
+    crate::media::sweep_trash(&core).await;
+    Ok(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

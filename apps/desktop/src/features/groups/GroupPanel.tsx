@@ -19,6 +19,7 @@ import { Gallery } from "../chats/ContactPanel";
 import { ChatTimerSetting } from "../chats/ChatTimer";
 import { AddMembersDialog } from "./AddMembersDialog";
 import { errorText, plural, t } from "../../lib/i18n";
+import { usePreferences } from "../../lib/prefs";
 
 type Confirm = {
   title: string;
@@ -436,6 +437,8 @@ export function GroupPanel({
               )}
             </div>
 
+            <EveryoneMentions jid={jid} />
+
             {group.i_am_admin && (
               <div className={section}>
                 <div className="px-5 pb-1 text-xs font-medium text-muted">
@@ -759,6 +762,28 @@ export function GroupPhoto({ jid, title, canEdit, size = 120 }: { jid: string; t
           e.target.value = "";
           if (f) run(squareJpeg(f).then((jpg) => commands.setGroupPhoto(jid, Array.from(jpg))));
         }}
+      />
+    </div>
+  );
+}
+
+/** Menção a todos ("@todos") num grupo silenciado: avisa por padrão, como uma menção a você; dá para desligar aqui. */
+function EveryoneMentions({ jid }: { jid: string }) {
+  const [p, save] = usePreferences();
+  const quiet = p.quiet_everyone.includes(jid);
+  return (
+    <div className="border-t-8 border-surface-2 py-3">
+      <Toggle
+        label={t("Avisar menções a todos (@todos)")}
+        hint={t("Mesmo com o grupo silenciado, como uma menção a você.")}
+        on={!quiet}
+        disabled={false}
+        onChange={(on) =>
+          void save({
+            ...p,
+            quiet_everyone: on ? p.quiet_everyone.filter((j) => j !== jid) : [...p.quiet_everyone, jid],
+          }).catch(() => {})
+        }
       />
     </div>
   );

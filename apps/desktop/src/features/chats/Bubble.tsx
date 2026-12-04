@@ -191,7 +191,7 @@ export function Bubble({
           {selected && <Icon name="check" size={13} />}
         </span>
       )}
-      <div ref={ref} className="relative max-w-[min(68%,560px)]">
+      <div ref={ref} data-private className="relative max-w-[min(68%,560px)]">
         <div
           className={`px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] transition-shadow ${highlight ? "ring-2 ring-accent" : ""} ${
             m.from_me
