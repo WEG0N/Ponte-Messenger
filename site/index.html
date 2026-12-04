@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ponte Messenger · cliente desktop independente para WhatsApp no Windows</title>
+  <meta name="description" content="Ponte Messenger: cliente desktop independente, leve e nativo para WhatsApp no Windows, em português e inglês. Código aberto.">
+  <link rel="icon" type="image/png" href="icone.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="topo">
+    <a class="marca" href="#"><img src="icone.png" alt="" width="32" height="32"> Ponte Messenger</a>
+    <nav>
+      <a href="#recursos" data-pt="Recursos" data-en="Features">Recursos</a>
+      <a href="#privacidade" data-pt="Privacidade" data-en="Privacy">Privacidade</a>
+      <a href="https://github.com/WEG0N/Ponte-Messenger" data-pt="Código" data-en="Source">Código</a>
+      <button type="button" id="idioma" aria-label="English">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="abertura">
+      <div>
+        <h1 data-pt="Suas conversas do WhatsApp num programa de verdade do Windows." data-en="Your WhatsApp chats in a real Windows program.">Suas conversas do WhatsApp num programa de verdade do Windows.</h1>
+        <p class="sub" data-pt="Leve, rápido e em português. Conecta como um aparelho, igual ao WhatsApp Web, e funciona com bandeja, avisos com resposta direta, atalhos e janelas separadas." data-en="Light, fast and native. It links as a companion device, like WhatsApp Web, and works with the tray, notifications you can reply to, shortcuts and separate windows.">Leve, rápido e em português. Conecta como um aparelho, igual ao WhatsApp Web, e funciona com bandeja, avisos com resposta direta, atalhos e janelas separadas.</p>
+        <div class="acoes">
+          <a class="botao" href="https://github.com/WEG0N/Ponte-Messenger/releases/latest" data-pt="Baixar para Windows" data-en="Download for Windows">Baixar para Windows</a>
+          <span class="nota" id="versao" data-pt="Windows 10 e 11, 64 bits · grátis" data-en="Windows 10 and 11, 64-bit · free">Windows 10 e 11, 64 bits · grátis</span>
+        </div>
+      </div>
+      <img class="tela" src="imagens/01-conversa.png" alt="Ponte Messenger com uma conversa aberta" data-alt-en="Ponte Messenger with a chat open">
+    </section>
+
+    <section id="recursos" class="recursos">
+      <h2 data-pt="O que ele faz" data-en="What it does">O que ele faz</h2>
+      <div class="grade">
+        <article><h3 data-pt="Conversas" data-en="Chats">Conversas</h3><p data-pt="Respostas, reações com qualquer emoji, menções, enquetes, eventos, mensagens agendadas, busca com filtros e exportar conversa." data-en="Replies, reactions with any emoji, mentions, polls, events, scheduled messages, filtered search and chat export.">Respostas, reações com qualquer emoji, menções, enquetes, eventos, mensagens agendadas, busca com filtros e exportar conversa.</p></article>
+        <article><h3 data-pt="Mídia" data-en="Media">Mídia</h3><p data-pt="Fotos, vídeos, documentos, figurinhas, mensagens de voz com transcrição feita no próprio computador e uma galeria para liberar espaço." data-en="Photos, videos, documents, stickers, voice notes transcribed on your own computer and a gallery to free up space.">Fotos, vídeos, documentos, figurinhas, mensagens de voz com transcrição feita no próprio computador e uma galeria para liberar espaço.</p></article>
+        <article><h3 data-pt="Chamadas" data-en="Calls">Chamadas</h3><p data-pt="Voz e vídeo, individuais e em grupo, compartilhar a tela e destaque de quem está falando." data-en="Voice and video, one-to-one and group, screen sharing and active-speaker highlight.">Voz e vídeo, individuais e em grupo, compartilhar a tela e destaque de quem está falando.</p></article>
+        <article><h3 data-pt="Jeito de Windows" data-en="Feels like Windows">Jeito de Windows</h3><p data-pt="Bandeja, iniciar com o Windows, Ctrl+K para trocar de conversa, conversa em outra janela e lista de recentes na barra de tarefas." data-en="Tray, start with Windows, Ctrl+K to switch chats, chats in their own window and recent chats in the taskbar.">Bandeja, iniciar com o Windows, Ctrl+K para trocar de conversa, conversa em outra janela e lista de recentes na barra de tarefas.</p></article>
+        <article><h3 data-pt="Aparência" data-en="Looks">Aparência</h3><p data-pt="Paletas próprias, tema claro e escuro, papel de parede com desenhos ou foto sua e modo discreto." data-en="Own palettes, light and dark themes, patterned or photo wallpaper and a discreet mode.">Paletas próprias, tema claro e escuro, papel de parede com desenhos ou foto sua e modo discreto.</p></article>
+        <article><h3 data-pt="Atualização" data-en="Updates">Atualização</h3><p data-pt="Versões assinadas, com notas em Configurações. Nada é instalado sem você pedir." data-en="Signed releases with notes in Settings. Nothing installs unless you ask.">Versões assinadas, com notas em Configurações. Nada é instalado sem você pedir.</p></article>
+      </div>
+      <div class="fotos">
+        <img src="imagens/02-conversa-escuro.png" alt="Conversa no tema escuro" data-alt-en="Chat in the dark theme" loading="lazy">
+        <img src="imagens/05-configuracoes.png" alt="Configurações" data-alt-en="Settings" loading="lazy">
+      </div>
+    </section>
+
+    <section id="privacidade" class="privacidade">
+      <h2 data-pt="Privacidade" data-en="Privacy">Privacidade</h2>
+      <ul>
+        <li data-pt="Conversas, contatos e mídia ficam num banco cifrado (SQLCipher), com a chave protegida pelo Windows (DPAPI) e presa à sua conta de usuário." data-en="Chats, contacts and media live in an encrypted database (SQLCipher), with the key protected by Windows (DPAPI) and tied to your user account.">Conversas, contatos e mídia ficam num banco cifrado (SQLCipher), com a chave protegida pelo Windows (DPAPI) e presa à sua conta de usuário.</li>
+        <li data-pt="A criptografia de ponta a ponta é a do próprio protocolo do WhatsApp, pela biblioteca whatsapp-rust; o Ponte não tem servidor próprio e não envia estatísticas a ninguém." data-en="End-to-end encryption is the WhatsApp protocol's own, through the whatsapp-rust library; Ponte has no server of its own and sends no usage data to anyone.">A criptografia de ponta a ponta é a do próprio protocolo do WhatsApp, pela biblioteca whatsapp-rust; o Ponte não tem servidor próprio e não envia estatísticas a ninguém.</li>
+        <li data-pt="Os registros de diagnóstico nunca guardam conteúdo de mensagens, nomes nem números." data-en="Diagnostic logs never keep message content, names or numbers.">Os registros de diagnóstico nunca guardam conteúdo de mensagens, nomes nem números.</li>
+        <li data-pt="Código aberto: dá para ler, compilar e conferir." data-en="Open source: you can read, build and check it.">Código aberto: dá para ler, compilar e conferir.</li>
+      </ul>
+      <p class="aviso" data-pt="Atenção: o Ponte é um cliente não oficial. Os termos de uso do WhatsApp não preveem clientes de terceiros, e existe o risco de a conta ser restringida. Use por sua conta e risco." data-en="Note: Ponte is an unofficial client. WhatsApp's terms of service do not provide for third-party clients, and there is a risk of the account being restricted. Use at your own risk.">Atenção: o Ponte é um cliente não oficial. Os termos de uso do WhatsApp não preveem clientes de terceiros, e existe o risco de a conta ser restringida. Use por sua conta e risco.</p>
+      <p class="aviso" data-pt="As imagens desta página foram feitas com o motor simulado do Ponte, só com conversas e pessoas fictícias." data-en="The pictures on this page were made with Ponte's simulated engine, showing only fictional chats and people.">As imagens desta página foram feitas com o motor simulado do Ponte, só com conversas e pessoas fictícias.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p data-pt="Ponte Messenger é um projeto independente. Não é um produto oficial do WhatsApp nem da Meta, nem tem ligação com eles." data-en="Ponte Messenger is an independent project. It is not an official WhatsApp or Meta product and is not affiliated with them.">Ponte Messenger é um projeto independente. Não é um produto oficial do WhatsApp nem da Meta, nem tem ligação com eles.</p>
+    <p><a href="https://github.com/WEG0N/Ponte-Messenger/blob/main/LICENSE" data-pt="Licença" data-en="License">Licença</a> · <a href="https://github.com/WEG0N/Ponte-Messenger/releases" data-pt="Todas as versões" data-en="All releases">Todas as versões</a> · <a href="https://github.com/WEG0N/Ponte-Messenger/issues" data-pt="Relatar problema" data-en="Report a problem">Relatar problema</a></p>
+  </footer>
+  <script src="site.js"></script>
+</body>
+</html>
