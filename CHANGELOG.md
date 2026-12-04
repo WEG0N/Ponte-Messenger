@@ -3,6 +3,23 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.10
+
+Correção: emojis invisíveis em parte dos Windows 10.
+
+- **Emojis de volta:** em alguns Windows 10, a fonte de emojis que veio na 0.1.9 era carregada mas não desenhava
+  nada, e os emojis sumiam das mensagens e do seletor. Agora o Ponte testa a fonte ao abrir e, se ela não desenhar,
+  usa a fonte de emojis do Windows, como antes da 0.1.9 (nesses computadores as bandeiras voltam a aparecer como
+  letras).
+
+<!-- en -->
+
+Fix: invisible emojis on some Windows 10 computers.
+
+- **Emojis are back:** on some Windows 10 computers, the emoji font that came with 0.1.9 loaded but drew nothing,
+  and emojis disappeared from messages and from the picker. Ponte now tests the font when it opens and, if it does
+  not draw, uses the Windows emoji font, as before 0.1.9 (on those computers flags show as letters again).
+
 ## 0.1.9
 
 Rodada grande: mensagens agendadas, conversa em outra janela, busca com filtros e mais.

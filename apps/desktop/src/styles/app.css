@@ -505,11 +505,16 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  /* Emojis na fonte própria (emoji-font.css): a Segoe UI não tem os desenhos, então eles caem na Noto. */
-  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Noto Color Emoji", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+}
+
+/* Emojis na fonte própria (emoji-font.css) só onde ela desenha (teste em emojiFont.ts): a Segoe UI não tem os
+   desenhos, então eles caem na Noto. Sem a classe, ficam na fonte de emoji do Windows. */
+html.noto-emoji body {
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Noto Color Emoji", system-ui, sans-serif;
 }
 
 /* Quem declara `outline-none` tem o próprio indicador de foco (anel ou contorno do campo em volta). */

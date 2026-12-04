@@ -3,6 +3,7 @@ import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/emoji-font.css";
 import "./styles/app.css";
+import { checkEmojiFont } from "./lib/emojiFont";
 import { commands, events, type AppStatus, type ChatSummary, type ConnectionState } from "./lib/ipc/bindings";
 import { connectionLabel, formatDuration } from "./lib/status";
 import { useAppearance } from "./lib/theme";
@@ -576,6 +577,8 @@ function Root() {
 
 // Janela separada de uma conversa (popout.rs): só a conversa; a janela principal monta o app inteiro.
 const popout = popoutChat();
+// A fonte de emoji própria só entra no texto se desenhar neste computador (emojiFont.ts).
+void checkEmojiFont();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>{popout ? <ChatWindow jid={popout} /> : <Root />}</StrictMode>,
 );
