@@ -1,5 +1,6 @@
 // Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScheduledBar } from "./ScheduleDialog";
 import { useWallpaperImage } from "../../lib/wallpaper";
 import { onInfoRequest, takeInfoRequest } from "../../lib/infoRequest";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
@@ -498,6 +499,8 @@ export function Conversation({
       ) : sendBlockedReason(group) ? (
         <footer className="shrink-0 bg-surface px-6 py-4 text-center text-sm text-muted">{sendBlockedReason(group)}</footer>
       ) : (
+      <>
+      <ScheduledBar chat={chat.jid} />
       <Composer
         chat={chat.jid}
         group={isGroup}
@@ -517,6 +520,7 @@ export function Conversation({
           if (!wasEditing) list.current?.scrollToIndex({ index: "LAST", behavior: "smooth" });
         }}
       />
+      </>
       )}
     </div>
     {!isGroup && panel && chat.jid.endsWith("@s.whatsapp.net") && (

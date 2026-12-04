@@ -329,6 +329,21 @@ pub(crate) async fn send_text(
     reply_chat: Option<String>,
     preview: Option<ponte_core_domain::card::LinkCard>,
 ) -> Result<String, String> {
+    queue_text(&app, &core, jid, text, reply_to, reply_chat, preview, true).await
+}
+
+/// O envio de texto em si (também usado pelas mensagens agendadas, que não apagam o rascunho em andamento).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn queue_text(
+    app: &AppHandle,
+    core: &Core,
+    jid: String,
+    text: String,
+    reply_to: Option<String>,
+    reply_chat: Option<String>,
+    preview: Option<ponte_core_domain::card::LinkCard>,
+    clear_draft: bool,
+) -> Result<String, String> {
     let body = text.trim_end().to_owned();
     if body.trim().is_empty() {
         return Err("mensagem vazia".into());
@@ -341,13 +356,13 @@ pub(crate) async fn send_text(
     if ponte_core_domain::Jid::parse(&jid).is_err() {
         return Err(EngineError::InvalidChat.to_string());
     }
-    let id = engine(&core)
+    let id = engine(core)
         .await?
         .new_message_id()
         .await
         .map_err(|e| e.to_string())?;
     let (j, i) = (jid.clone(), id.clone());
-    with_db(&core, move |c| {
+    with_db(core, move |c| {
         // Resposta (C03): a citada leva id, autor e uma prévia curta do texto atual.
         let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         // Menções (C10): a própria mensagem já mostra os nomes das pessoas citadas.
@@ -384,11 +399,14 @@ pub(crate) async fn send_text(
                 }],
             )?;
         }
-        ponte_sync::set_draft(c, &j, "", now_ms())
+        if clear_draft {
+            ponte_sync::set_draft(c, &j, "", now_ms())?;
+        }
+        Ok(())
     })
     .await?;
     core.outbox_wake.notify_one();
-    let _ = crate::ipc::ChatsChangedEvent.emit(&app);
+    let _ = crate::ipc::ChatsChangedEvent.emit(app);
     Ok(id)
 }
 
@@ -1815,6 +1833,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::ui_lang::set_ui_language,
             crate::external::open_external,
             crate::updater::check_update,
+            crate::scheduled::schedule_message,
+            crate::scheduled::scheduled_list,
+            crate::scheduled::cancel_scheduled,
             crate::popout::open_chat_window,
             crate::reports::save_text_download,
             crate::reports::problem_report,
@@ -1880,6 +1901,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::prefs::PreferencesEvent,
             crate::applock::LockStateEvent,
             crate::updater::UpdateAvailableEvent,
+            crate::scheduled::ScheduledSentEvent,
+            crate::scheduled::ScheduledChangedEvent,
             crate::updater::UpdateProgressEvent,
             SessionWipedEvent
         ])

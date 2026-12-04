@@ -31,6 +31,7 @@ mod privacy;
 mod profile;
 mod profiles;
 mod reports;
+mod scheduled;
 mod session;
 mod share;
 mod status;
@@ -855,6 +856,7 @@ pub fn run() {
             .build(app)?;
             tracing::info!(ms = uptime_ms(), "marco: bandeja pronta");
             updater::schedule(app.handle());
+            scheduled::spawn(app.handle().clone());
             timers::schedule(app.handle());
 
             let handle = app.handle().clone();

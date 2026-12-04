@@ -194,6 +194,12 @@ const PATHS = {
     </>
   ),
   poll: <path d="M5 20V12M10 20V5M15 20v-6M20 20V9M3 20h18" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
   popout: (
     <>
       <path d="M13 4.5h6.5V11" />

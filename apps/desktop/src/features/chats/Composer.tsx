@@ -1,6 +1,7 @@
 // Compositor (C01, B11, C14): Enter envia, Shift+Enter quebra a linha. O rascunho fica salvo por conversa; enquanto
 // o usuário digita, a outra pessoa vê "digitando…". Sem conexão, a mensagem entra na fila e sai quando reconectar.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ScheduleDialog } from "./ScheduleDialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { commands, type LinkCard, type MemberView, type MessageView, type PreparedMedia, type QuickReplyView } from "../../lib/ipc/bindings";
 import { matchQuickReplies, quickQuery } from "../../lib/quickReplies";
@@ -148,6 +149,7 @@ export function Composer({
   const [camera, setCamera] = useState(false);
   const [eventOpen, setEventOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
   const [recording, setRecording] = useState<{ since: number } | null>(null);
@@ -422,6 +424,17 @@ export function Composer({
           }}
         /></Suspense>
       )}
+      {scheduleOpen && (
+        <ScheduleDialog
+          chat={chat}
+          initial={text}
+          onClose={() => setScheduleOpen(false)}
+          onScheduled={() => {
+            setText("");
+            void commands.setDraft(chat, "").catch(() => {});
+          }}
+        />
+      )}
       {contactOpen && (
         <Suspense fallback={null}><ContactPickerDialog
           chat={chat}
@@ -598,6 +611,7 @@ export function Composer({
                   { icon: "poll" as const, label: t("Criar enquete"), run: () => setPollOpen(true) },
                   ...(group ? [{ icon: "calendar" as const, label: t("Criar evento"), run: () => setEventOpen(true) }] : []),
                   { icon: "contacts" as const, label: t("Enviar contato"), run: () => setContactOpen(true) },
+                  { icon: "clock" as const, label: t("Agendar mensagem"), run: () => setScheduleOpen(true) },
                 ].map((o) => (
                   <button
                     key={o.label}
@@ -659,6 +673,17 @@ export function Composer({
             onClick={() => setContactOpen(true)}
           >
             <Icon name="contacts" size={20} />
+          </button>
+        )}
+        {!editing && (
+          <button
+            type="button"
+            aria-label={t("Agendar mensagem")}
+            title={t("Agendar mensagem")}
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
+            onClick={() => setScheduleOpen(true)}
+          >
+            <Icon name="clock" size={20} />
           </button>
         )}
         <textarea

@@ -34,6 +34,11 @@ mod storage;
 pub use calls::{CallView, list_calls};
 pub use settings::{account_setting, set_account_setting};
 pub use stickers::{StickerItem, set_sticker_favorite, stickers};
+mod scheduled;
+pub use scheduled::{
+    SCHEDULED_MAX, ScheduledView, cancel_scheduled, mark_scheduled_sent, next_due,
+    schedule_message, scheduled_messages,
+};
 pub use storage::{
     DownloadedMedia, LocalMedia, clear_media, clear_media_items, downloaded_media, local_media,
 };
@@ -63,6 +68,9 @@ pub use status::{
 pub enum SyncError {
     #[error("erro do banco: {0}")]
     Db(#[from] diesel::result::Error),
+    /// Pedido recusado por uma regra (mensagem para a interface, em português).
+    #[error("{0}")]
+    Rejected(String),
 }
 
 type R<T> = Result<T, SyncError>;
@@ -2251,7 +2259,7 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
 /// Apaga todas as tabelas de conversa (usado só em testes).
 #[doc(hidden)]
 pub fn reset(c: &mut SqliteConnection) -> R<()> {
-    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_round; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM chat_locks; DELETE FROM member_labels; DELETE FROM events; DELETE FROM event_responses; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes;")?;
+    c.batch_execute("DELETE FROM messages; DELETE FROM chats; DELETE FROM contacts; DELETE FROM message_status; DELETE FROM outbox; DELETE FROM drafts; DELETE FROM reactions; DELETE FROM message_edits; DELETE FROM message_revokes; DELETE FROM message_tombstones; DELETE FROM message_stars; DELETE FROM message_rowids; DELETE FROM messages_fts; DELETE FROM media; DELETE FROM media_trash; DELETE FROM avatars; DELETE FROM message_forwarded; DELETE FROM chat_timers; DELETE FROM message_timers; DELETE FROM message_view_once; DELETE FROM message_gifs; DELETE FROM message_round; DELETE FROM message_albums; DELETE FROM favorites; DELETE FROM chat_lists; DELETE FROM chat_list_members; DELETE FROM chat_locks; DELETE FROM member_labels; DELETE FROM events; DELETE FROM event_responses; DELETE FROM message_pins; DELETE FROM message_cards; DELETE FROM action_queue; DELETE FROM message_admin_revokes; DELETE FROM group_parents; DELETE FROM community_names; DELETE FROM polls; DELETE FROM poll_votes; DELETE FROM scheduled_messages;")?;
     Ok(())
 }
 

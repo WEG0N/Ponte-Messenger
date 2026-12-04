@@ -325,6 +325,12 @@ export const commands = {
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**  Procura agora (botão "Procurar atualizações"). */
 	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_update", undefined, options),
+	/**  Agenda um texto. Devolve o número da agendada. */
+	scheduleMessage: (jid: string, text: string, dueMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("schedule_message", { jid, text, dueMs }, options),
+	/**  As agendadas que ainda vão sair (de uma conversa ou de todas). */
+	scheduledList: (jid: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ScheduledView[]>("scheduled_list", { jid }, options),
+	/**  Desiste de uma agendada. */
+	cancelScheduled: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_scheduled", { id }, options),
 	/**
 	 *  Abre (ou traz para a frente) a janela separada da conversa `jid`. Assíncrono: no Windows, criar janela num comando
 	 *  síncrono pode travar a fila de mensagens.
@@ -451,6 +457,8 @@ export const events = {
 	pairingQrEvent: makeEvent<PairingQrEvent, PairingQrEvent>("pairing-qr-event"),
 	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
 	preferencesEvent: makeEvent<PreferencesEvent_Serialize, PreferencesEvent_Deserialize>("preferences-event"),
+	scheduledChangedEvent: makeEvent<ScheduledChangedEvent, ScheduledChangedEvent>("scheduled-changed-event"),
+	scheduledSentEvent: makeEvent<ScheduledSentEvent, ScheduledSentEvent>("scheduled-sent-event"),
 	sessionWipedEvent: makeEvent<SessionWipedEvent, SessionWipedEvent>("session-wiped-event"),
 	sharedFilesEvent: makeEvent<SharedFilesEvent, SharedFilesEvent>("shared-files-event"),
 	transcriptionStateEvent: makeEvent<TranscriptionStateEvent_Serialize, TranscriptionStateEvent_Deserialize>("transcription-state-event"),
@@ -2168,6 +2176,22 @@ export type RequestView_Serialize = {
 	jid: string,
 	name: string,
 	at_ms: number | null,
+};
+
+/**  A lista de agendadas mudou (a interface atualiza). */
+export type ScheduledChangedEvent = null;
+
+/**  Uma mensagem agendada saiu (`late`: depois da hora, porque o Ponte estava fechado ou sem conexão). */
+export type ScheduledSentEvent = {
+	chat: string,
+	late: boolean,
+};
+
+export type ScheduledView = {
+	id: number | null,
+	chat: string,
+	body: string,
+	due_ms: number | null,
 };
 
 /**  Filtros da busca: tipo de mensagem, uma conversa (a pessoa, nas individuais) e desde quando. */
