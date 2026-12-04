@@ -54,7 +54,9 @@ jobs:
         shell: pwsh
         run: |
           # Só os pacotes do Ponte: `--all` desce nas dependências de caminho (vendor) e estoura a pilha do rustfmt.
-          foreach ($p in 'ponte-core-domain','ponte-telemetry','ponte-security','ponte-store','ponte-wa-adapter','ponte-wa-engine-sim','ponte-desktop') { cargo fmt -p $p -- --check; if ($LASTEXITCODE) { exit 1 } }
+          foreach ($p in 'ponte-core-domain','ponte-telemetry','ponte-security','ponte-store','ponte-sync','ponte-audio','ponte-video','ponte-transcribe','ponte-wa-adapter','ponte-wa-engine-sim','ponte-desktop') { cargo fmt -p $p -- --check; if ($LASTEXITCODE) { exit 1 } }
+          # O `generate_context!` do Tauri exige a pasta da interface; ela só é gerada no build do app, mais adiante.
+          New-Item -ItemType Directory -Force apps/desktop/dist | Out-Null
           cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Frontend (dependências, tipos, testes)
