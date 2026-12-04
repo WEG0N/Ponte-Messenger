@@ -32,7 +32,7 @@ if ($real -ne $sha) { throw "hash do instalador ($real) diferente do SHA256SUMS.
 
 $out = Join-Path $root "target/winget/manifests/w/WEG0N/PonteMessenger/$Version"
 New-Item -ItemType Directory -Force $out | Out-Null
-$schema = '1.9.0'
+$schema = '1.28.0'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Write-Manifest($name, $text) {
     [IO.File]::WriteAllText((Join-Path $out $name), ($text -replace "`r`n", "`n"), $utf8)

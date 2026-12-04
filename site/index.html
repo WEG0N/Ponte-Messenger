@@ -4,66 +4,147 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ponte Messenger · cliente desktop independente para WhatsApp no Windows</title>
-  <meta name="description" content="Ponte Messenger: cliente desktop independente, leve e nativo para WhatsApp no Windows, em português e inglês. Código aberto.">
+  <meta name="description" content="Cliente desktop independente, leve e nativo para WhatsApp no Windows, em português e inglês. Grátis e de código aberto.">
+  <meta name="theme-color" content="#4a7347">
   <link rel="icon" type="image/png" href="icone.png">
   <link rel="stylesheet" href="site.css">
+  <!-- Prévia ao compartilhar o link -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ponte Messenger">
+  <meta property="og:title" content="Ponte Messenger · WhatsApp num programa de verdade do Windows">
+  <meta property="og:description" content="Leve, rápido e em português. Grátis e de código aberto.">
+  <meta property="og:url" content="https://weg0n.github.io/Ponte-Messenger/">
+  <meta property="og:image" content="https://weg0n.github.io/Ponte-Messenger/imagens/01-conversa.png">
+  <meta property="og:locale" content="pt_BR">
+  <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
   <header class="topo">
-    <a class="marca" href="#"><img src="icone.png" alt="" width="32" height="32"> Ponte Messenger</a>
-    <nav>
-      <a href="#recursos" data-pt="Recursos" data-en="Features">Recursos</a>
-      <a href="#privacidade" data-pt="Privacidade" data-en="Privacy">Privacidade</a>
-      <a href="https://github.com/WEG0N/Ponte-Messenger" data-pt="Código" data-en="Source">Código</a>
-      <button type="button" id="idioma" aria-label="English">EN</button>
-    </nav>
+    <div class="topo-dentro">
+      <a class="marca" href="#"><img src="icone.png" alt="" width="30" height="30"> Ponte Messenger</a>
+      <nav>
+        <a href="#recursos" data-pt="Recursos" data-en="Features">Recursos</a>
+        <a href="#novidades" data-pt="Novidades" data-en="What's new">Novidades</a>
+        <a href="#instalar" data-pt="Instalar" data-en="Install">Instalar</a>
+        <a href="#perguntas" data-pt="Perguntas" data-en="FAQ">Perguntas</a>
+        <a href="https://github.com/WEG0N/Ponte-Messenger" data-pt="Código" data-en="Source">Código</a>
+        <button type="button" id="idioma" aria-label="English">EN</button>
+      </nav>
+    </div>
   </header>
 
   <main>
     <section class="abertura">
-      <div>
+      <div class="abertura-texto">
+        <p class="selo" data-pt="Grátis · código aberto · sem anúncios" data-en="Free · open source · no ads">Grátis · código aberto · sem anúncios</p>
         <h1 data-pt="Suas conversas do WhatsApp num programa de verdade do Windows." data-en="Your WhatsApp chats in a real Windows program.">Suas conversas do WhatsApp num programa de verdade do Windows.</h1>
         <p class="sub" data-pt="Leve, rápido e em português. Conecta como um aparelho, igual ao WhatsApp Web, e funciona com bandeja, avisos com resposta direta, atalhos e janelas separadas." data-en="Light, fast and native. It links as a companion device, like WhatsApp Web, and works with the tray, notifications you can reply to, shortcuts and separate windows.">Leve, rápido e em português. Conecta como um aparelho, igual ao WhatsApp Web, e funciona com bandeja, avisos com resposta direta, atalhos e janelas separadas.</p>
         <div class="acoes">
-          <a class="botao" href="https://github.com/WEG0N/Ponte-Messenger/releases/latest" data-pt="Baixar para Windows" data-en="Download for Windows">Baixar para Windows</a>
-          <span class="nota" id="versao" data-pt="Windows 10 e 11, 64 bits · grátis" data-en="Windows 10 and 11, 64-bit · free">Windows 10 e 11, 64 bits · grátis</span>
+          <a class="botao" id="baixar" href="https://github.com/WEG0N/Ponte-Messenger/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+            <span data-pt="Baixar para Windows" data-en="Download for Windows">Baixar para Windows</span>
+          </a>
+          <a class="botao-leve" href="#novidades" data-pt="O que mudou" data-en="What changed">O que mudou</a>
         </div>
+        <p class="nota" id="versao" data-pt="Windows 10 e 11, 64 bits" data-en="Windows 10 and 11, 64-bit">Windows 10 e 11, 64 bits</p>
       </div>
-      <img class="tela" src="imagens/01-conversa.png" alt="Ponte Messenger com uma conversa aberta" data-alt-en="Ponte Messenger with a chat open">
+      <img class="tela" src="imagens/01-conversa.png" alt="Ponte Messenger com uma conversa aberta" data-alt-en="Ponte Messenger with a chat open" width="1180" height="760">
     </section>
 
-    <section id="recursos" class="recursos">
-      <h2 data-pt="O que ele faz" data-en="What it does">O que ele faz</h2>
+    <section class="numeros aparece">
+      <div><strong data-pt="~1 s" data-en="~1 s">~1 s</strong><span data-pt="para abrir" data-en="to open">para abrir</span></div>
+      <div><strong data-pt="&lt; 130 MB" data-en="&lt; 130 MB">&lt; 130 MB</strong><span data-pt="de memória com a janela aberta" data-en="of memory with the window open">de memória com a janela aberta</span></div>
+      <div><strong data-pt="Cifrado" data-en="Encrypted">Cifrado</strong><span data-pt="o banco no seu computador" data-en="database on your computer">o banco no seu computador</span></div>
+      <div><strong data-pt="PT · EN" data-en="PT · EN">PT · EN</strong><span data-pt="interface em dois idiomas" data-en="interface in two languages">interface em dois idiomas</span></div>
+    </section>
+
+    <section id="recursos" class="bloco">
+      <h2 class="aparece" data-pt="O que ele faz" data-en="What it does">O que ele faz</h2>
       <div class="grade">
-        <article><h3 data-pt="Conversas" data-en="Chats">Conversas</h3><p data-pt="Respostas, reações com qualquer emoji, menções, enquetes, eventos, mensagens agendadas, busca com filtros e exportar conversa." data-en="Replies, reactions with any emoji, mentions, polls, events, scheduled messages, filtered search and chat export.">Respostas, reações com qualquer emoji, menções, enquetes, eventos, mensagens agendadas, busca com filtros e exportar conversa.</p></article>
-        <article><h3 data-pt="Mídia" data-en="Media">Mídia</h3><p data-pt="Fotos, vídeos, documentos, figurinhas, mensagens de voz com transcrição feita no próprio computador e uma galeria para liberar espaço." data-en="Photos, videos, documents, stickers, voice notes transcribed on your own computer and a gallery to free up space.">Fotos, vídeos, documentos, figurinhas, mensagens de voz com transcrição feita no próprio computador e uma galeria para liberar espaço.</p></article>
-        <article><h3 data-pt="Chamadas" data-en="Calls">Chamadas</h3><p data-pt="Voz e vídeo, individuais e em grupo, compartilhar a tela e destaque de quem está falando." data-en="Voice and video, one-to-one and group, screen sharing and active-speaker highlight.">Voz e vídeo, individuais e em grupo, compartilhar a tela e destaque de quem está falando.</p></article>
-        <article><h3 data-pt="Jeito de Windows" data-en="Feels like Windows">Jeito de Windows</h3><p data-pt="Bandeja, iniciar com o Windows, Ctrl+K para trocar de conversa, conversa em outra janela e lista de recentes na barra de tarefas." data-en="Tray, start with Windows, Ctrl+K to switch chats, chats in their own window and recent chats in the taskbar.">Bandeja, iniciar com o Windows, Ctrl+K para trocar de conversa, conversa em outra janela e lista de recentes na barra de tarefas.</p></article>
-        <article><h3 data-pt="Aparência" data-en="Looks">Aparência</h3><p data-pt="Paletas próprias, tema claro e escuro, papel de parede com desenhos ou foto sua e modo discreto." data-en="Own palettes, light and dark themes, patterned or photo wallpaper and a discreet mode.">Paletas próprias, tema claro e escuro, papel de parede com desenhos ou foto sua e modo discreto.</p></article>
-        <article><h3 data-pt="Atualização" data-en="Updates">Atualização</h3><p data-pt="Versões assinadas, com notas em Configurações. Nada é instalado sem você pedir." data-en="Signed releases with notes in Settings. Nothing installs unless you ask.">Versões assinadas, com notas em Configurações. Nada é instalado sem você pedir.</p></article>
+        <article class="aparece">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
+          <h3 data-pt="Conversas" data-en="Chats">Conversas</h3>
+          <p data-pt="Respostas, reações com qualquer emoji, menções, enquetes, eventos, mensagens agendadas, busca com filtros e exportar conversa." data-en="Replies, reactions with any emoji, mentions, polls, events, scheduled messages, filtered search and chat export.">Respostas, reações com qualquer emoji, menções, enquetes, eventos, mensagens agendadas, busca com filtros e exportar conversa.</p>
+        </article>
+        <article class="aparece">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg>
+          <h3 data-pt="Mídia" data-en="Media">Mídia</h3>
+          <p data-pt="Fotos, vídeos, documentos, figurinhas, mensagens de voz com transcrição feita no próprio computador e uma galeria para liberar espaço." data-en="Photos, videos, documents, stickers, voice notes transcribed on your own computer and a gallery to free up space.">Fotos, vídeos, documentos, figurinhas, mensagens de voz com transcrição feita no próprio computador e uma galeria para liberar espaço.</p>
+        </article>
+        <article class="aparece">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
+          <h3 data-pt="Chamadas" data-en="Calls">Chamadas</h3>
+          <p data-pt="Voz e vídeo, individuais e em grupo, compartilhar a tela, redução de ruído do microfone e desfoque do fundo da câmera." data-en="Voice and video, one-to-one and group, screen sharing, microphone noise reduction and camera background blur.">Voz e vídeo, individuais e em grupo, compartilhar a tela, redução de ruído do microfone e desfoque do fundo da câmera.</p>
+        </article>
+        <article class="aparece">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <h3 data-pt="Jeito de Windows" data-en="Feels like Windows">Jeito de Windows</h3>
+          <p data-pt="Bandeja, iniciar com o Windows, Ctrl+K para trocar de conversa, conversa em outra janela e conversas recentes na barra de tarefas." data-en="Tray, start with Windows, Ctrl+K to switch chats, chats in their own window and recent chats in the taskbar.">Bandeja, iniciar com o Windows, Ctrl+K para trocar de conversa, conversa em outra janela e conversas recentes na barra de tarefas.</p>
+        </article>
+        <article class="aparece">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-1.2-1-1.5-1-2.5S13 15 14 15h2a5 5 0 0 0 5-5c0-4-4-7-9-7z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>
+          <h3 data-pt="Aparência" data-en="Looks">Aparência</h3>
+          <p data-pt="Paletas próprias, tema claro e escuro, papel de parede com desenhos ou foto sua e modo discreto, que borra tudo até você passar o mouse." data-en="Own palettes, light and dark themes, patterned or photo wallpaper and a discreet mode that blurs everything until you hover.">Paletas próprias, tema claro e escuro, papel de parede com desenhos ou foto sua e modo discreto, que borra tudo até você passar o mouse.</p>
+        </article>
+        <article class="aparece">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+          <h3 data-pt="Atualização segura" data-en="Safe updates">Atualização segura</h3>
+          <p data-pt="Versões assinadas, com as notas de cada uma em Configurações. Nada é instalado sem você pedir." data-en="Signed releases, with notes for each one in Settings. Nothing installs unless you ask.">Versões assinadas, com as notas de cada uma em Configurações. Nada é instalado sem você pedir.</p>
+        </article>
       </div>
-      <div class="fotos">
-        <img src="imagens/02-conversa-escuro.png" alt="Conversa no tema escuro" data-alt-en="Chat in the dark theme" loading="lazy">
-        <img src="imagens/05-configuracoes.png" alt="Configurações" data-alt-en="Settings" loading="lazy">
+      <div class="galeria" id="galeria">
+        <figure class="aparece"><img src="imagens/02-conversa-escuro.png" alt="Conversa no tema escuro" data-alt-en="Chat in the dark theme" loading="lazy"><figcaption data-pt="Tema escuro" data-en="Dark theme">Tema escuro</figcaption></figure>
+        <figure class="aparece"><img src="imagens/03-cartao-perfil.png" alt="Cartão de perfil" data-alt-en="Profile card" loading="lazy"><figcaption data-pt="Cartão de perfil" data-en="Profile card">Cartão de perfil</figcaption></figure>
+        <figure class="aparece"><img src="imagens/04-dados-contato.png" alt="Dados do contato" data-alt-en="Contact info" loading="lazy"><figcaption data-pt="Dados do contato" data-en="Contact info">Dados do contato</figcaption></figure>
+        <figure class="aparece"><img src="imagens/05-configuracoes.png" alt="Configurações" data-alt-en="Settings" loading="lazy"><figcaption data-pt="Configurações" data-en="Settings">Configurações</figcaption></figure>
       </div>
     </section>
 
-    <section id="privacidade" class="privacidade">
-      <h2 data-pt="Privacidade" data-en="Privacy">Privacidade</h2>
-      <ul>
+    <section id="novidades" class="bloco">
+      <h2 class="aparece"><span data-pt="Novidades" data-en="What's new">Novidades</span> <small id="novidades-versao"></small></h2>
+      <div id="notas" class="notas aparece">
+        <p class="nota" data-pt="As notas da versão mais recente aparecem aqui." data-en="The latest release notes show up here.">As notas da versão mais recente aparecem aqui.</p>
+      </div>
+      <p><a href="https://github.com/WEG0N/Ponte-Messenger/releases" data-pt="Todas as versões →" data-en="All releases →">Todas as versões →</a></p>
+    </section>
+
+    <section id="instalar" class="bloco">
+      <h2 class="aparece" data-pt="Como instalar" data-en="How to install">Como instalar</h2>
+      <ol class="passos">
+        <li class="aparece"><strong data-pt="Baixe o instalador" data-en="Download the installer">Baixe o instalador</strong><span data-pt="No botão lá em cima. Ele instala só para o seu usuário e não pede senha de administrador." data-en="Using the button above. It installs for your user only and doesn't ask for an administrator password.">No botão lá em cima. Ele instala só para o seu usuário e não pede senha de administrador.</span></li>
+        <li class="aparece"><strong data-pt="Conecte pelo celular" data-en="Link from your phone">Conecte pelo celular</strong><span data-pt="No WhatsApp do celular, abra Aparelhos conectados e leia o QR do Ponte, ou use o código pelo número." data-en="In WhatsApp on your phone, open Linked devices and scan Ponte's QR code, or use the code by phone number.">No WhatsApp do celular, abra Aparelhos conectados e leia o QR do Ponte, ou use o código pelo número.</span></li>
+        <li class="aparece"><strong data-pt="Pronto" data-en="Done">Pronto</strong><span data-pt="As conversas chegam em segundos. As próximas versões aparecem num aviso dentro do app." data-en="Your chats arrive within seconds. New versions show up as a notice inside the app.">As conversas chegam em segundos. As próximas versões aparecem num aviso dentro do app.</span></li>
+      </ol>
+      <p class="nota" data-pt="O Windows pode mostrar um aviso de &quot;fornecedor desconhecido&quot; porque o instalador ainda não tem certificado comercial. Para seguir: Mais informações → Executar assim mesmo." data-en="Windows may show an &quot;unknown publisher&quot; warning because the installer doesn't have a commercial certificate yet. To continue: More info → Run anyway.">O Windows pode mostrar um aviso de "fornecedor desconhecido" porque o instalador ainda não tem certificado comercial. Para seguir: Mais informações → Executar assim mesmo.</p>
+    </section>
+
+    <section id="perguntas" class="bloco">
+      <h2 class="aparece" data-pt="Perguntas frequentes" data-en="Frequently asked questions">Perguntas frequentes</h2>
+      <div class="faq">
+        <details class="aparece"><summary data-pt="É seguro?" data-en="Is it safe?">É seguro?</summary><p data-pt="As mensagens usam a criptografia de ponta a ponta do próprio protocolo do WhatsApp. No seu computador, tudo fica num banco cifrado. O Ponte não tem servidor próprio, não envia estatísticas e o código é aberto para qualquer um conferir." data-en="Messages use the WhatsApp protocol's own end-to-end encryption. On your computer, everything is kept in an encrypted database. Ponte has no server of its own, sends no usage data and its code is open for anyone to check.">As mensagens usam a criptografia de ponta a ponta do próprio protocolo do WhatsApp. No seu computador, tudo fica num banco cifrado. O Ponte não tem servidor próprio, não envia estatísticas e o código é aberto para qualquer um conferir.</p></details>
+        <details class="aparece"><summary data-pt="Minha conta pode ser restringida?" data-en="Can my account be restricted?">Minha conta pode ser restringida?</summary><p data-pt="Existe o risco: os termos de uso do WhatsApp não preveem clientes de terceiros. O Ponte reduz esse risco com limites de envio parecidos com os do app oficial (também nas mensagens agendadas), mas não há garantia. Use por sua conta e risco." data-en="There is a risk: WhatsApp's terms of service don't provide for third-party clients. Ponte reduces it with sending limits similar to the official app (scheduled messages included), but there's no guarantee. Use at your own risk.">Existe o risco: os termos de uso do WhatsApp não preveem clientes de terceiros. O Ponte reduz esse risco com limites de envio parecidos com os do app oficial (também nas mensagens agendadas), mas não há garantia. Use por sua conta e risco.</p></details>
+        <details class="aparece"><summary data-pt="Preciso deixar o celular ligado?" data-en="Does my phone need to stay on?">Preciso deixar o celular ligado?</summary><p data-pt="Não. Como no WhatsApp Web atual, o Ponte é um aparelho conectado e funciona mesmo com o celular desligado ou sem internet por um tempo." data-en="No. Like today's WhatsApp Web, Ponte is a linked device and keeps working even with your phone off or offline for a while.">Não. Como no WhatsApp Web atual, o Ponte é um aparelho conectado e funciona mesmo com o celular desligado ou sem internet por um tempo.</p></details>
+        <details class="aparece"><summary data-pt="Como atualizo?" data-en="How do I update?">Como atualizo?</summary><p data-pt="O Ponte confere se há versão nova ao abrir e a cada 6 horas, e mostra um aviso. Você escolhe quando instalar; a versão é conferida pela assinatura antes." data-en="Ponte checks for a new version when it opens and every 6 hours, and shows a notice. You choose when to install; the version's signature is checked first.">O Ponte confere se há versão nova ao abrir e a cada 6 horas, e mostra um aviso. Você escolhe quando instalar; a versão é conferida pela assinatura antes.</p></details>
+        <details class="aparece"><summary data-pt="Funciona no Windows 7 ou no Mac?" data-en="Does it run on Windows 7 or Mac?">Funciona no Windows 7 ou no Mac?</summary><p data-pt="Não. Só Windows 10 e 11, 64 bits." data-en="No. Only Windows 10 and 11, 64-bit.">Não. Só Windows 10 e 11, 64 bits.</p></details>
+        <details class="aparece"><summary data-pt="Achei um problema. Como aviso?" data-en="I found a problem. How do I report it?">Achei um problema. Como aviso?</summary><p data-pt="Em Configurações → Sobre → Relatar problema, o Ponte junta os registros (sem conteúdo de mensagens, nomes nem números) num arquivo. Anexe esse arquivo num relato no GitHub, pelo link no fim desta página." data-en="In Settings → About → Report a problem, Ponte bundles its logs (no message content, names or numbers) into a file. Attach that file to an issue on GitHub, using the link at the bottom of this page.">Em Configurações → Sobre → Relatar problema, o Ponte junta os registros (sem conteúdo de mensagens, nomes nem números) num arquivo. Anexe esse arquivo num relato no GitHub, pelo link no fim desta página.</p></details>
+      </div>
+    </section>
+
+    <section id="privacidade" class="bloco privacidade">
+      <h2 class="aparece" data-pt="Privacidade" data-en="Privacy">Privacidade</h2>
+      <ul class="aparece">
         <li data-pt="Conversas, contatos e mídia ficam num banco cifrado (SQLCipher), com a chave protegida pelo Windows (DPAPI) e presa à sua conta de usuário." data-en="Chats, contacts and media live in an encrypted database (SQLCipher), with the key protected by Windows (DPAPI) and tied to your user account.">Conversas, contatos e mídia ficam num banco cifrado (SQLCipher), com a chave protegida pelo Windows (DPAPI) e presa à sua conta de usuário.</li>
-        <li data-pt="A criptografia de ponta a ponta é a do próprio protocolo do WhatsApp, pela biblioteca whatsapp-rust; o Ponte não tem servidor próprio e não envia estatísticas a ninguém." data-en="End-to-end encryption is the WhatsApp protocol's own, through the whatsapp-rust library; Ponte has no server of its own and sends no usage data to anyone.">A criptografia de ponta a ponta é a do próprio protocolo do WhatsApp, pela biblioteca whatsapp-rust; o Ponte não tem servidor próprio e não envia estatísticas a ninguém.</li>
+        <li data-pt="Fora os servidores do WhatsApp, o Ponte só acessa o GitHub (atualizações), o Hugging Face (o modelo de transcrição, se você ativar), o site de um link recebido (para a prévia) e o OpenStreetMap (mapas)." data-en="Besides WhatsApp's servers, Ponte only reaches GitHub (updates), Hugging Face (the transcription model, if you turn it on), the site of a link you receive (for the preview) and OpenStreetMap (maps).">Fora os servidores do WhatsApp, o Ponte só acessa o GitHub (atualizações), o Hugging Face (o modelo de transcrição, se você ativar), o site de um link recebido (para a prévia) e o OpenStreetMap (mapas).</li>
+        <li data-pt="Transcrição de voz, redução de ruído e desfoque de fundo rodam no próprio computador." data-en="Voice transcription, noise reduction and background blur run on your own computer.">Transcrição de voz, redução de ruído e desfoque de fundo rodam no próprio computador.</li>
         <li data-pt="Os registros de diagnóstico nunca guardam conteúdo de mensagens, nomes nem números." data-en="Diagnostic logs never keep message content, names or numbers.">Os registros de diagnóstico nunca guardam conteúdo de mensagens, nomes nem números.</li>
-        <li data-pt="Código aberto: dá para ler, compilar e conferir." data-en="Open source: you can read, build and check it.">Código aberto: dá para ler, compilar e conferir.</li>
       </ul>
-      <p class="aviso" data-pt="Atenção: o Ponte é um cliente não oficial. Os termos de uso do WhatsApp não preveem clientes de terceiros, e existe o risco de a conta ser restringida. Use por sua conta e risco." data-en="Note: Ponte is an unofficial client. WhatsApp's terms of service do not provide for third-party clients, and there is a risk of the account being restricted. Use at your own risk.">Atenção: o Ponte é um cliente não oficial. Os termos de uso do WhatsApp não preveem clientes de terceiros, e existe o risco de a conta ser restringida. Use por sua conta e risco.</p>
       <p class="aviso" data-pt="As imagens desta página foram feitas com o motor simulado do Ponte, só com conversas e pessoas fictícias." data-en="The pictures on this page were made with Ponte's simulated engine, showing only fictional chats and people.">As imagens desta página foram feitas com o motor simulado do Ponte, só com conversas e pessoas fictícias.</p>
     </section>
   </main>
 
   <footer>
     <p data-pt="Ponte Messenger é um projeto independente. Não é um produto oficial do WhatsApp nem da Meta, nem tem ligação com eles." data-en="Ponte Messenger is an independent project. It is not an official WhatsApp or Meta product and is not affiliated with them.">Ponte Messenger é um projeto independente. Não é um produto oficial do WhatsApp nem da Meta, nem tem ligação com eles.</p>
-    <p><a href="https://github.com/WEG0N/Ponte-Messenger/blob/main/LICENSE" data-pt="Licença" data-en="License">Licença</a> · <a href="https://github.com/WEG0N/Ponte-Messenger/releases" data-pt="Todas as versões" data-en="All releases">Todas as versões</a> · <a href="https://github.com/WEG0N/Ponte-Messenger/issues" data-pt="Relatar problema" data-en="Report a problem">Relatar problema</a></p>
+    <p><a href="https://github.com/WEG0N/Ponte-Messenger" data-pt="Código-fonte" data-en="Source code">Código-fonte</a> · <a href="https://github.com/WEG0N/Ponte-Messenger/blob/main/NOTICE" data-pt="Licenças" data-en="Licenses">Licenças</a> · <a href="https://github.com/WEG0N/Ponte-Messenger/releases" data-pt="Todas as versões" data-en="All releases">Todas as versões</a> · <a href="https://github.com/WEG0N/Ponte-Messenger/issues" data-pt="Relatar problema" data-en="Report a problem">Relatar problema</a></p>
   </footer>
   <script src="site.js"></script>
 </body>
