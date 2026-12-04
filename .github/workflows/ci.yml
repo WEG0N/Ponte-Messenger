@@ -13,6 +13,9 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_TARGET_DIR: C:\t
   PONTE_LOG: warn
+  # libclang para gerar as definições do whisper.cpp: no runner, o LLVM que já vem instalado (localmente é o pacote
+  # extraído em tools/libclang, fora do repositório; a variável daqui vence a do .cargo/config.toml).
+  LIBCLANG_PATH: C:\Program Files\LLVM\bin
 
 jobs:
   windows:
