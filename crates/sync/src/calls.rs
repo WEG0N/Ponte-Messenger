@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 pub(crate) fn apply_call(c: &mut SqliteConnection, r: &CallRecord) -> R<()> {
     diesel::sql_query(
         "INSERT INTO calls (id, peer, from_me, video, grp, started_ms, duration, outcome, outcome_rank, at)
@@ -69,7 +71,7 @@ pub fn list_calls(c: &mut SqliteConnection, limit: u32) -> R<Vec<CallView>> {
         #[diesel(sql_type = Text)]
         outcome: String,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT id, peer, from_me, video, grp, started_ms, duration, outcome FROM calls
          ORDER BY started_ms DESC, id LIMIT ?",
     )

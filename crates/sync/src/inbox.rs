@@ -7,9 +7,11 @@ use diesel::sql_types::{BigInt, Binary, Text};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 /// Guarda o bloco comprimido, como veio do celular.
 pub fn keep_history_chunk(c: &mut SqliteConnection, key: &str, data: &[u8], now_ms: i64) -> R<()> {
-    diesel::sql_query("INSERT OR IGNORE INTO history_inbox (key, data, at) VALUES (?, ?, ?)")
+    fixed("INSERT OR IGNORE INTO history_inbox (key, data, at) VALUES (?, ?, ?)")
         .bind::<Text, _>(key)
         .bind::<Binary, _>(data)
         .bind::<BigInt, _>(now_ms)
@@ -19,7 +21,7 @@ pub fn keep_history_chunk(c: &mut SqliteConnection, key: &str, data: &[u8], now_
 
 /// O bloco foi aplicado (ou é ilegível): sai da caixa.
 pub fn drop_history_chunk(c: &mut SqliteConnection, key: &str) -> R<()> {
-    diesel::sql_query("DELETE FROM history_inbox WHERE key = ?")
+    fixed("DELETE FROM history_inbox WHERE key = ?")
         .bind::<Text, _>(key)
         .execute(c)?;
     Ok(())
@@ -34,10 +36,9 @@ pub fn kept_history_chunks(c: &mut SqliteConnection, limit: i64) -> R<Vec<(Strin
         #[diesel(sql_type = Binary)]
         data: Vec<u8>,
     }
-    let rows: Vec<Row> =
-        diesel::sql_query("SELECT key, data FROM history_inbox ORDER BY at, key LIMIT ?")
-            .bind::<BigInt, _>(limit)
-            .load(c)?;
+    let rows: Vec<Row> = fixed("SELECT key, data FROM history_inbox ORDER BY at, key LIMIT ?")
+        .bind::<BigInt, _>(limit)
+        .load(c)?;
     Ok(rows.into_iter().map(|r| (r.key, r.data)).collect())
 }
 

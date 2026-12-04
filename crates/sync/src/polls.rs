@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_poll(
     c: &mut SqliteConnection,
@@ -74,7 +76,7 @@ pub fn poll_secret(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<P
         secret: Vec<u8>,
     }
     let r: Option<Row> =
-        diesel::sql_query("SELECT creator, options, secret FROM polls WHERE chat = ? AND id = ?")
+        fixed("SELECT creator, options, secret FROM polls WHERE chat = ? AND id = ?")
             .bind::<Text, _>(chat)
             .bind::<Text, _>(id)
             .get_result(c)
@@ -126,18 +128,17 @@ pub fn poll_view(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<Pol
         #[diesel(sql_type = Text)]
         options: String,
     }
-    let Some(p): Option<P> = diesel::sql_query(
-        "SELECT question, options, selectable FROM polls WHERE chat = ? AND id = ?",
-    )
-    .bind::<Text, _>(chat)
-    .bind::<Text, _>(id)
-    .get_result(c)
-    .optional()?
+    let Some(p): Option<P> =
+        fixed("SELECT question, options, selectable FROM polls WHERE chat = ? AND id = ?")
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .get_result(c)
+            .optional()?
     else {
         return Ok(None);
     };
     let names: Vec<String> = serde_json::from_str(&p.options).unwrap_or_default();
-    let votes: Vec<V> = diesel::sql_query(
+    let votes: Vec<V> = fixed(
         "SELECT voter, options FROM poll_votes WHERE chat = ? AND poll_id = ? ORDER BY at, voter",
     )
     .bind::<Text, _>(chat)

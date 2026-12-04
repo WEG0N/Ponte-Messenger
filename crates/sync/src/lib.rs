@@ -15,7 +15,10 @@ use ponte_core_domain::chat::{
 use ponte_core_domain::lang::pick;
 use serde::{Deserialize, Serialize};
 
+use crate::cached::fixed;
+
 mod actions;
+mod cached;
 mod calls;
 mod gallery;
 mod pins;
@@ -80,7 +83,7 @@ fn kind_of(jid: &str) -> ChatKind {
 }
 
 fn ensure_chat(c: &mut SqliteConnection, jid: &str) -> R<()> {
-    diesel::sql_query("INSERT OR IGNORE INTO chats (jid, kind) VALUES (?, ?)")
+    fixed("INSERT OR IGNORE INTO chats (jid, kind) VALUES (?, ?)")
         .bind::<Text, _>(jid)
         .bind::<Text, _>(kind_of(jid).as_str())
         .execute(c)?;
@@ -334,7 +337,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
         }
         SyncFact::RoundVideo { chat, id } => {
             if !gone(c, chat, id)? {
-                diesel::sql_query("INSERT OR IGNORE INTO message_round (chat, id) VALUES (?, ?)")
+                fixed("INSERT OR IGNORE INTO message_round (chat, id) VALUES (?, ?)")
                     .bind::<Text, _>(chat)
                     .bind::<Text, _>(id)
                     .execute(c)?;
@@ -342,7 +345,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
         }
         SyncFact::Gif { chat, id } => {
             if !gone(c, chat, id)? {
-                diesel::sql_query("INSERT OR IGNORE INTO message_gifs (chat, id) VALUES (?, ?)")
+                fixed("INSERT OR IGNORE INTO message_gifs (chat, id) VALUES (?, ?)")
                     .bind::<Text, _>(chat)
                     .bind::<Text, _>(id)
                     .execute(c)?;
@@ -350,12 +353,10 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
         }
         SyncFact::ViewOnce { chat, id } => {
             if !gone(c, chat, id)? {
-                diesel::sql_query(
-                    "INSERT OR IGNORE INTO message_view_once (chat, id) VALUES (?, ?)",
-                )
-                .bind::<Text, _>(chat)
-                .bind::<Text, _>(id)
-                .execute(c)?;
+                fixed("INSERT OR IGNORE INTO message_view_once (chat, id) VALUES (?, ?)")
+                    .bind::<Text, _>(chat)
+                    .bind::<Text, _>(id)
+                    .execute(c)?;
             }
         }
         SyncFact::Expiring { chat, id, secs } => timers::apply_expiring(c, chat, id, *secs)?,
@@ -388,7 +389,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             status,
         } => groups::apply_receipt(c, chat, id, participant, *status)?,
         SyncFact::StatusViewed { id } => {
-            diesel::sql_query("INSERT OR IGNORE INTO status_views (id) VALUES (?)")
+            fixed("INSERT OR IGNORE INTO status_views (id) VALUES (?)")
                 .bind::<Text, _>(id)
                 .execute(c)?;
         }
@@ -408,7 +409,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             background,
             font,
         } => {
-            diesel::sql_query(
+            fixed(
                 "INSERT INTO status_style (id, background, font) VALUES (?, ?, ?)
                  ON CONFLICT (id) DO UPDATE SET background = MAX(background, excluded.background),
                                                 font = MAX(font, excluded.font)",
@@ -421,7 +422,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
         SyncFact::Mentions { chat, id, mentions } => groups::apply_mentions(c, chat, id, mentions)?,
         SyncFact::ChatSeen { chat, name, at_ms } => {
             ensure_chat(c, chat)?;
-            diesel::sql_query("UPDATE chats SET seen_at = MAX(seen_at, ?) WHERE jid = ?")
+            fixed("UPDATE chats SET seen_at = MAX(seen_at, ?) WHERE jid = ?")
                 .bind::<BigInt, _>(*at_ms)
                 .bind::<Text, _>(chat)
                 .execute(c)?;
@@ -462,7 +463,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .execute(c)?;
             if *status >= MessageStatus::Sent {
                 // O servidor confirmou: sai da fila de saída.
-                diesel::sql_query("DELETE FROM outbox WHERE chat = ? AND id = ?")
+                fixed("DELETE FROM outbox WHERE chat = ? AND id = ?")
                     .bind::<Text, _>(chat)
                     .bind::<Text, _>(id)
                     .execute(c)?;
@@ -474,7 +475,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             failed,
             at_ms,
         } => {
-            diesel::sql_query("INSERT OR IGNORE INTO message_status (chat, id) VALUES (?, ?)")
+            fixed("INSERT OR IGNORE INTO message_status (chat, id) VALUES (?, ?)")
                 .bind::<Text, _>(chat)
                 .bind::<Text, _>(id)
                 .execute(c)?;
@@ -495,7 +496,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             if gone(c, chat, id)? {
                 return Ok(());
             }
-            diesel::sql_query(
+            fixed(
                 "INSERT OR IGNORE INTO media (chat, id, kind, direct_path, media_key, enc_sha, sha, length,
                      mimetype, file_name, width, height, duration, thumb, waveform, url, sidecar, key_ts)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -524,18 +525,18 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             if gone(c, chat, id)? {
                 return Ok(());
             }
-            diesel::sql_query("INSERT OR IGNORE INTO message_forwarded (chat, id) VALUES (?, ?)")
+            fixed("INSERT OR IGNORE INTO message_forwarded (chat, id) VALUES (?, ?)")
                 .bind::<Text, _>(chat)
                 .bind::<Text, _>(id)
                 .execute(c)?;
         }
         SyncFact::AvatarChanged { jid } => {
-            diesel::sql_query(
+            fixed(
                 "INSERT OR IGNORE INTO media_trash (file) SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL",
             )
             .bind::<Text, _>(jid)
             .execute(c)?;
-            diesel::sql_query("DELETE FROM avatars WHERE jid = ?")
+            fixed("DELETE FROM avatars WHERE jid = ?")
                 .bind::<Text, _>(jid)
                 .execute(c)?;
         }
@@ -550,14 +551,14 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
                 return Ok(());
             }
             let emoji = emoji.as_deref().filter(|e| !e.is_empty());
-            diesel::sql_query(
+            fixed(
                 "INSERT OR IGNORE INTO reactions (chat, target_id, reactor, emoji, at) VALUES (?, ?, ?, NULL, -1)",
             )
             .bind::<Text, _>(chat)
             .bind::<Text, _>(target_id)
             .bind::<Text, _>(reactor)
             .execute(c)?;
-            diesel::sql_query(
+            fixed(
                 "UPDATE reactions SET emoji = ?, at = ? WHERE chat = ? AND target_id = ? AND reactor = ?
                    AND (? > at OR (? = at AND ? > COALESCE(emoji, '')))",
             )
@@ -580,13 +581,11 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             if gone(c, chat, id)? {
                 return Ok(());
             }
-            diesel::sql_query(
-                "INSERT OR IGNORE INTO message_edits (chat, id, body, at) VALUES (?, ?, '', -1)",
-            )
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .execute(c)?;
-            diesel::sql_query(
+            fixed("INSERT OR IGNORE INTO message_edits (chat, id, body, at) VALUES (?, ?, '', -1)")
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .execute(c)?;
+            fixed(
                 "UPDATE message_edits SET body = ?, at = ? WHERE chat = ? AND id = ?
                    AND (? > at OR (? = at AND ? > body))",
             )
@@ -600,22 +599,20 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .execute(c)?;
         }
         SyncFact::Revoked { chat, id, at_ms } => {
-            diesel::sql_query(
-                "INSERT OR IGNORE INTO message_revokes (chat, id, at) VALUES (?, ?, ?)",
-            )
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .bind::<BigInt, _>(*at_ms)
-            .execute(c)?;
+            fixed("INSERT OR IGNORE INTO message_revokes (chat, id, at) VALUES (?, ?, ?)")
+                .bind::<Text, _>(chat)
+                .bind::<Text, _>(id)
+                .bind::<BigInt, _>(*at_ms)
+                .execute(c)?;
             drop_interactions(c, chat, id)?;
             hide_revoked(c, chat, id)?;
         }
         SyncFact::DeletedForMe { chat, id, .. } => {
-            diesel::sql_query("INSERT OR IGNORE INTO message_tombstones (chat, id) VALUES (?, ?)")
+            fixed("INSERT OR IGNORE INTO message_tombstones (chat, id) VALUES (?, ?)")
                 .bind::<Text, _>(chat)
                 .bind::<Text, _>(id)
                 .execute(c)?;
-            diesel::sql_query("DELETE FROM messages WHERE chat = ? AND id = ?")
+            fixed("DELETE FROM messages WHERE chat = ? AND id = ?")
                 .bind::<Text, _>(chat)
                 .bind::<Text, _>(id)
                 .execute(c)?;
@@ -631,13 +628,13 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             if gone(c, chat, id)? {
                 return Ok(());
             }
-            diesel::sql_query(
+            fixed(
                 "INSERT OR IGNORE INTO message_stars (chat, id, starred, at) VALUES (?, ?, 0, -1)",
             )
             .bind::<Text, _>(chat)
             .bind::<Text, _>(id)
             .execute(c)?;
-            diesel::sql_query(
+            fixed(
                 "UPDATE message_stars SET starred = ?, at = ? WHERE chat = ? AND id = ?
                    AND (? > at OR (? = at AND ? > starred))",
             )
@@ -695,12 +692,10 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
                 *at_ms,
             )?;
             if *read {
-                diesel::sql_query(
-                    "UPDATE chats SET read_through = MAX(read_through, ?) WHERE jid = ?",
-                )
-                .bind::<BigInt, _>(*at_ms)
-                .bind::<Text, _>(chat)
-                .execute(c)?;
+                fixed("UPDATE chats SET read_through = MAX(read_through, ?) WHERE jid = ?")
+                    .bind::<BigInt, _>(*at_ms)
+                    .bind::<Text, _>(chat)
+                    .execute(c)?;
             }
         }
         SyncFact::ChatDeleted { chat, at_ms } | SyncFact::ChatCleared { chat, at_ms } => {
@@ -731,7 +726,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
                     .bind::<BigInt, _>(*at_ms)
                     .execute(c)?;
             }
-            diesel::sql_query("DELETE FROM messages WHERE chat = ? AND ts <= ?")
+            fixed("DELETE FROM messages WHERE chat = ? AND ts <= ?")
                 .bind::<Text, _>(chat)
                 .bind::<BigInt, _>(*at_ms)
                 .execute(c)?;
@@ -748,7 +743,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
                 full_name.as_deref().unwrap_or(""),
                 first_name.as_deref().unwrap_or("")
             );
-            diesel::sql_query("INSERT OR IGNORE INTO contacts (jid) VALUES (?)")
+            fixed("INSERT OR IGNORE INTO contacts (jid) VALUES (?)")
                 .bind::<Text, _>(jid)
                 .execute(c)?;
             diesel::sql_query(
@@ -768,7 +763,7 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             if name.trim().is_empty() {
                 return Ok(());
             }
-            diesel::sql_query("INSERT OR IGNORE INTO contacts (jid) VALUES (?)")
+            fixed("INSERT OR IGNORE INTO contacts (jid) VALUES (?)")
                 .bind::<Text, _>(jid)
                 .execute(c)?;
             diesel::sql_query(
@@ -792,7 +787,7 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     let q = m.quoted.as_ref();
     // Mensagens anteriores a um "apagar"/"limpar" já aplicado não entram, nem as apagadas só para mim
     // (mesmo resultado em qualquer ordem).
-    diesel::sql_query(
+    let inserted = fixed(
         "INSERT OR IGNORE INTO messages (chat, id, from_me, sender, ts, kind, body,
              quoted_id, quoted_sender, quoted_from_me, quoted_preview, quoted_status, quoted_remote)
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM chats WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
@@ -815,11 +810,13 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     .bind::<BigInt, _>(m.ts_ms)
     .bind::<Text, _>(&m.chat)
     .bind::<Text, _>(&m.id)
-    .execute(c)?;
+    .execute(c)?
+        > 0;
     // C20: a mensagem decifrada toma o lugar do "aguardando" com o mesmo id (o contrário nunca: um "aguardando"
-    // atrasado não apaga a de verdade, porque a inserção acima o ignora).
-    if m.kind != MessageKind::Pending {
-        diesel::sql_query(
+    // atrasado não apaga a de verdade, porque a inserção acima o ignora). Se a mensagem acabou de entrar, não havia
+    // "aguardando" com o mesmo id (a chave é a mesma): pula as duas atualizações, o caso comum na sincronização.
+    if !inserted && m.kind != MessageKind::Pending {
+        fixed(
             "UPDATE messages SET sender = ?, ts = ?, kind = ?, body = ?, quoted_id = ?, quoted_sender = ?,
                  quoted_from_me = ?, quoted_preview = ?, quoted_status = ?, quoted_remote = ?
              WHERE chat = ? AND id = ? AND from_me = ? AND kind = 'pending'",
@@ -838,7 +835,7 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
         .bind::<Text, _>(&m.id)
         .bind::<Integer, _>(i32::from(m.from_me))
         .execute(c)?;
-        diesel::sql_query(
+        fixed(
             "UPDATE chats SET last_kind = ?, last_body = ?
              WHERE jid = ? AND last_id = ? AND last_from_me = ? AND last_kind = 'pending'",
         )
@@ -851,7 +848,7 @@ fn insert_message(c: &mut SqliteConnection, m: &MessageRecord) -> R<()> {
     }
     // Última mensagem: a maior (ts, id, from_me) vence, em qualquer ordem de chegada. Mesma condição de
     // aceitação da inserção acima, para nunca apontar para uma mensagem que não entrou.
-    diesel::sql_query(
+    fixed(
         "UPDATE chats SET last_ts = ?, last_id = ?, last_from_me = ?, last_kind = ?, last_body = ?
          WHERE jid = ? AND ? > MAX(deleted_at, cleared_at)
            AND NOT EXISTS (SELECT 1 FROM message_tombstones t WHERE t.chat = ? AND t.id = ?)
@@ -884,7 +881,7 @@ fn gone(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let r: N = diesel::sql_query(
+    let r: N = fixed(
         "SELECT EXISTS (SELECT 1 FROM message_revokes WHERE chat = ? AND id = ?)
               + EXISTS (SELECT 1 FROM message_tombstones WHERE chat = ? AND id = ?) AS n",
     )
@@ -898,7 +895,7 @@ fn gone(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
 
 /// Remove o conteúdo de uma mensagem apagada para todos (texto, prévia da citação e a prévia na lista).
 fn hide_revoked(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
-    diesel::sql_query(
+    fixed(
         "DELETE FROM transcripts WHERE chat = ? AND id = ?
            AND EXISTS (SELECT 1 FROM message_revokes r WHERE r.chat = ? AND r.id = ?)",
     )
@@ -907,7 +904,7 @@ fn hide_revoked(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
     .bind::<Text, _>(chat)
     .bind::<Text, _>(id)
     .execute(c)?;
-    diesel::sql_query(
+    fixed(
         "UPDATE messages SET body = NULL, quoted_preview = NULL WHERE chat = ? AND id = ?
            AND EXISTS (SELECT 1 FROM message_revokes r WHERE r.chat = ? AND r.id = ?)",
     )
@@ -916,7 +913,7 @@ fn hide_revoked(c: &mut SqliteConnection, chat: &str, id: &str) -> R<()> {
     .bind::<Text, _>(chat)
     .bind::<Text, _>(id)
     .execute(c)?;
-    diesel::sql_query(
+    fixed(
         "UPDATE chats SET last_body = NULL WHERE jid = ? AND last_id = ?
            AND EXISTS (SELECT 1 FROM message_revokes r WHERE r.chat = ? AND r.id = ?)",
     )
@@ -979,8 +976,8 @@ pub fn apply(c: &mut SqliteConnection, facts: &[SyncFact]) -> R<()> {
     })
 }
 
-/// Tamanho de cada pedaço de [`apply_chunked`]: perto de 0,4 s de trava de escrita (cerca de 2 700 fatos por segundo,
-/// medido em `tests/perf.rs`).
+/// Tamanho de cada pedaço de [`apply_chunked`]: perto de 0,1 s de trava de escrita (cerca de 11 000 fatos por segundo,
+/// medido em `tests/perf.rs`, com as consultas guardadas preparadas; antes eram 3 700).
 pub const APPLY_CHUNK: usize = 1_000;
 
 /// Como [`apply`], mas os lotes grandes (blocos de histórico, com dezenas de milhares de fatos) vão em pedaços de
@@ -1028,7 +1025,7 @@ pub fn my_member_label(c: &mut SqliteConnection, chat: &str) -> R<String> {
         label: String,
     }
     Ok(
-        diesel::sql_query("SELECT label FROM member_labels WHERE chat = ? AND member = 'me'")
+        fixed("SELECT label FROM member_labels WHERE chat = ? AND member = 'me'")
             .bind::<Text, _>(chat)
             .get_result::<L>(c)
             .optional()?
@@ -1044,7 +1041,7 @@ pub fn locked_chats(c: &mut SqliteConnection) -> R<std::collections::HashSet<Str
         #[diesel(sql_type = Text)]
         chat: String,
     }
-    let rows: Vec<J> = diesel::sql_query("SELECT chat FROM chat_locks WHERE locked = 1").load(c)?;
+    let rows: Vec<J> = fixed("SELECT chat FROM chat_locks WHERE locked = 1").load(c)?;
     Ok(rows.into_iter().map(|r| r.chat).collect())
 }
 
@@ -1088,7 +1085,7 @@ pub fn quick_replies(c: &mut SqliteConnection) -> R<Vec<QuickReplyView>> {
         #[diesel(sql_type = Integer)]
         count: i32,
     }
-    let rows: Vec<Q> = diesel::sql_query(
+    let rows: Vec<Q> = fixed(
         "SELECT id, shortcut, message, keywords, count FROM quick_replies
          WHERE deleted = 0 AND shortcut <> '' AND message <> '' ORDER BY shortcut COLLATE NOCASE, id",
     )
@@ -1118,7 +1115,7 @@ pub fn is_business(c: &mut SqliteConnection) -> R<bool> {
         #[diesel(sql_type = Integer)]
         b: i32,
     }
-    let r: B = diesel::sql_query(
+    let r: B = fixed(
         "SELECT (EXISTS (SELECT 1 FROM chat_lists WHERE business = 1 AND deleted = 0)
               OR EXISTS (SELECT 1 FROM quick_replies WHERE deleted = 0)) AS b",
     )
@@ -1133,7 +1130,7 @@ pub fn next_quick_reply_id(c: &mut SqliteConnection) -> R<String> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let n: N = diesel::sql_query(
+    let n: N = fixed(
         "SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) + 1 AS n FROM quick_replies WHERE id GLOB '[0-9]*'",
     )
     .get_result(c)?;
@@ -1167,10 +1164,9 @@ pub fn chat_lists(c: &mut SqliteConnection) -> R<Vec<ChatListView>> {
          ORDER BY business, ord, name, id",
     )
     .load(c)?;
-    let members: Vec<M> = diesel::sql_query(
-        "SELECT list, chat FROM chat_list_members WHERE member = 1 ORDER BY list, chat",
-    )
-    .load(c)?;
+    let members: Vec<M> =
+        fixed("SELECT list, chat FROM chat_list_members WHERE member = 1 ORDER BY list, chat")
+            .load(c)?;
     Ok(lists
         .into_iter()
         .map(|l| ChatListView {
@@ -1194,7 +1190,7 @@ pub fn next_list_id(c: &mut SqliteConnection) -> R<String> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let n: N = diesel::sql_query(
+    let n: N = fixed(
         "SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) + 1 AS n FROM chat_lists WHERE id GLOB '[0-9]*'",
     )
     .get_result(c)?;
@@ -1239,7 +1235,7 @@ pub fn favorites(c: &mut SqliteConnection) -> R<Vec<String>> {
         #[diesel(sql_type = Text)]
         list: String,
     }
-    let l: Option<L> = diesel::sql_query("SELECT list FROM favorites WHERE id = 1")
+    let l: Option<L> = fixed("SELECT list FROM favorites WHERE id = 1")
         .get_result(c)
         .optional()?;
     Ok(l.and_then(|l| serde_json::from_str(&l.list).ok())
@@ -1778,12 +1774,11 @@ pub fn message_card(
         #[diesel(sql_type = Text)]
         card: String,
     }
-    let r: Option<Row> =
-        diesel::sql_query("SELECT card FROM message_cards WHERE chat = ? AND id = ?")
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .get_result(c)
-            .optional()?;
+    let r: Option<Row> = fixed("SELECT card FROM message_cards WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .get_result(c)
+        .optional()?;
     Ok(r.and_then(|r| serde_json::from_str(&r.card).ok()))
 }
 
@@ -1795,7 +1790,7 @@ pub fn album_of(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<Stri
         album: String,
     }
     Ok(
-        diesel::sql_query("SELECT album FROM message_albums WHERE chat = ? AND id = ?")
+        fixed("SELECT album FROM message_albums WHERE chat = ? AND id = ?")
             .bind::<Text, _>(chat)
             .bind::<Text, _>(id)
             .get_result::<A>(c)
@@ -1811,11 +1806,10 @@ pub fn is_gif(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let r: N =
-        diesel::sql_query("SELECT COUNT(*) AS n FROM message_gifs WHERE chat = ? AND id = ?")
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .get_result(c)?;
+    let r: N = fixed("SELECT COUNT(*) AS n FROM message_gifs WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .get_result(c)?;
     Ok(r.n > 0)
 }
 
@@ -1826,11 +1820,10 @@ pub fn is_view_once(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let r: N =
-        diesel::sql_query("SELECT COUNT(*) AS n FROM message_view_once WHERE chat = ? AND id = ?")
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .get_result(c)?;
+    let r: N = fixed("SELECT COUNT(*) AS n FROM message_view_once WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .get_result(c)?;
     Ok(r.n > 0)
 }
 
@@ -1851,7 +1844,7 @@ pub fn oldest_message(c: &mut SqliteConnection, chat: &str) -> R<Option<OldestMe
         #[diesel(sql_type = BigInt)]
         ts: i64,
     }
-    let r: Option<Row> = diesel::sql_query(
+    let r: Option<Row> = fixed(
         "SELECT id, from_me, sender, ts FROM messages WHERE chat = ? AND kind <> 'system'
           ORDER BY ts, id, from_me LIMIT 1",
     )
@@ -2116,7 +2109,7 @@ pub fn message_target(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Optio
         #[diesel(sql_type = BigInt)]
         revoked: i64,
     }
-    let r: Option<Row> = diesel::sql_query(
+    let r: Option<Row> = fixed(
         "SELECT m.id, m.from_me, m.sender, m.ts, m.kind, COALESCE(e.body, m.body) AS body,
                 (r.id IS NOT NULL) AS revoked
          FROM messages m
@@ -2251,8 +2244,8 @@ pub fn counts(c: &mut SqliteConnection) -> R<(i64, i64)> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let m: Vec<N> = diesel::sql_query("SELECT COUNT(*) AS n FROM messages").load(c)?;
-    let ch: Vec<N> = diesel::sql_query("SELECT COUNT(*) AS n FROM chats").load(c)?;
+    let m: Vec<N> = fixed("SELECT COUNT(*) AS n FROM messages").load(c)?;
+    let ch: Vec<N> = fixed("SELECT COUNT(*) AS n FROM chats").load(c)?;
     Ok((ch.first().map_or(0, |x| x.n), m.first().map_or(0, |x| x.n)))
 }
 
@@ -2317,7 +2310,7 @@ pub fn enqueue_text(
                 status: MessageStatus::Pending,
             },
         )?;
-        diesel::sql_query(
+        fixed(
             "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at) VALUES (?, ?, ?, 0, 0)",
         )
         .bind::<Text, _>(chat)
@@ -2366,7 +2359,7 @@ pub fn due_outbox(c: &mut SqliteConnection, now_ms: i64, limit: u32) -> R<Vec<Ou
     if o.n > 0 {
         c.batch_execute(&format!("DELETE {ORPHAN}"))?;
     }
-    let rows: Vec<OutboxRow> = diesel::sql_query(
+    let rows: Vec<OutboxRow> = fixed(
         "SELECT o.chat, o.id, m.body, o.attempts, m.quoted_id, m.quoted_sender, m.quoted_from_me, m.quoted_preview,
                 m.quoted_status, m.quoted_remote
          FROM outbox o
@@ -2402,7 +2395,7 @@ pub fn next_outbox_at(c: &mut SqliteConnection) -> R<Option<i64>> {
         #[diesel(sql_type = Nullable<BigInt>)]
         n: Option<i64>,
     }
-    let r: N = diesel::sql_query("SELECT MIN(next_at) AS n FROM outbox").get_result(c)?;
+    let r: N = fixed("SELECT MIN(next_at) AS n FROM outbox").get_result(c)?;
     Ok(r.n)
 }
 
@@ -2414,7 +2407,7 @@ pub fn outbox_reschedule(
     attempts: i64,
     next_at: i64,
 ) -> R<()> {
-    diesel::sql_query("UPDATE outbox SET attempts = ?, next_at = ? WHERE chat = ? AND id = ?")
+    fixed("UPDATE outbox SET attempts = ?, next_at = ? WHERE chat = ? AND id = ?")
         .bind::<BigInt, _>(attempts)
         .bind::<BigInt, _>(next_at)
         .bind::<Text, _>(chat)
@@ -2426,7 +2419,7 @@ pub fn outbox_reschedule(
 /// Desiste do envio: sai da fila e a mensagem aparece como "não enviada".
 pub fn outbox_give_up(c: &mut SqliteConnection, chat: &str, id: &str, now_ms: i64) -> R<()> {
     c.immediate_transaction(|c| {
-        diesel::sql_query("DELETE FROM outbox WHERE chat = ? AND id = ?")
+        fixed("DELETE FROM outbox WHERE chat = ? AND id = ?")
             .bind::<Text, _>(chat)
             .bind::<Text, _>(id)
             .execute(c)?;
@@ -2445,7 +2438,7 @@ pub fn outbox_give_up(c: &mut SqliteConnection, chat: &str, id: &str, now_ms: i6
 /// "Tentar de novo": volta para a fila, com o mesmo id. `false` se a mensagem não existe ou já foi enviada.
 pub fn retry_send(c: &mut SqliteConnection, chat: &str, id: &str, now_ms: i64) -> R<bool> {
     c.immediate_transaction(|c| {
-        let n = diesel::sql_query(
+        let n = fixed(
             "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at)
              SELECT m.chat, m.id, ?, 0, 0 FROM messages m
              LEFT JOIN message_status s ON s.chat = m.chat AND s.id = m.id
@@ -2498,7 +2491,7 @@ pub fn unread_incoming(c: &mut SqliteConnection, chat: &str) -> R<Vec<UnreadInco
         #[diesel(sql_type = BigInt)]
         ts: i64,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT m.id, m.sender, m.ts FROM messages m JOIN chats c ON c.jid = m.chat
          WHERE m.chat = ? AND m.from_me = 0 AND m.kind <> 'system' AND m.ts > c.read_through
          ORDER BY m.ts DESC LIMIT 300",
@@ -2522,7 +2515,7 @@ pub fn draft(c: &mut SqliteConnection, chat: &str) -> R<Option<String>> {
         #[diesel(sql_type = Text)]
         body: String,
     }
-    let r: Option<Row> = diesel::sql_query("SELECT body FROM drafts WHERE chat = ?")
+    let r: Option<Row> = fixed("SELECT body FROM drafts WHERE chat = ?")
         .bind::<Text, _>(chat)
         .get_result(c)
         .optional()?;
@@ -2537,22 +2530,22 @@ fn kept_empty_chats(c: &mut SqliteConnection) -> R<std::collections::HashSet<Str
         #[diesel(sql_type = Text)]
         chat: String,
     }
-    Ok(diesel::sql_query(
-        "SELECT chat FROM drafts UNION SELECT jid AS chat FROM chats WHERE cleared_at > 0",
+    Ok(
+        fixed("SELECT chat FROM drafts UNION SELECT jid AS chat FROM chats WHERE cleared_at > 0")
+            .load::<D>(c)?
+            .into_iter()
+            .map(|d| d.chat)
+            .collect(),
     )
-    .load::<D>(c)?
-    .into_iter()
-    .map(|d| d.chat)
-    .collect())
 }
 
 pub fn set_draft(c: &mut SqliteConnection, chat: &str, body: &str, now_ms: i64) -> R<()> {
     if body.trim().is_empty() {
-        diesel::sql_query("DELETE FROM drafts WHERE chat = ?")
+        fixed("DELETE FROM drafts WHERE chat = ?")
             .bind::<Text, _>(chat)
             .execute(c)?;
     } else {
-        diesel::sql_query(
+        fixed(
             "INSERT INTO drafts (chat, body, updated_at) VALUES (?, ?, ?)
              ON CONFLICT (chat) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at",
         )
@@ -2571,7 +2564,7 @@ pub fn is_pending(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let r: N = diesel::sql_query(
+    let r: N = fixed(
         "SELECT EXISTS (SELECT 1 FROM outbox WHERE chat = ? AND id = ?)
               + EXISTS (SELECT 1 FROM message_status WHERE chat = ? AND id = ? AND status = 1 AND failed = 1) AS n",
     )
@@ -2831,7 +2824,7 @@ pub fn media_ref(
         #[diesel(sql_type = Nullable<Text>)]
         local_file: Option<String>,
     }
-    let r: Option<Row> = diesel::sql_query(
+    let r: Option<Row> = fixed(
         "SELECT kind, direct_path, media_key, enc_sha, sha, length, mimetype, file_name, width, height, duration,
                 thumb, waveform, url, sidecar, key_ts, local_file
          FROM media WHERE chat = ? AND id = ?",
@@ -2881,7 +2874,7 @@ pub fn message_origin(
         sender: Option<String>,
     }
     let m: Option<M> =
-        diesel::sql_query("SELECT from_me, sender FROM messages WHERE chat = ? AND id = ? LIMIT 1")
+        fixed("SELECT from_me, sender FROM messages WHERE chat = ? AND id = ? LIMIT 1")
             .bind::<Text, _>(chat)
             .bind::<Text, _>(id)
             .get_result(c)
@@ -2891,7 +2884,7 @@ pub fn message_origin(
 
 /// O celular reenviou a mídia expirada (D16): o caminho novo no servidor.
 pub fn set_media_path(c: &mut SqliteConnection, chat: &str, id: &str, path: &str) -> R<()> {
-    diesel::sql_query("UPDATE media SET direct_path = ? WHERE chat = ? AND id = ?")
+    fixed("UPDATE media SET direct_path = ? WHERE chat = ? AND id = ?")
         .bind::<Text, _>(path)
         .bind::<Text, _>(chat)
         .bind::<Text, _>(id)
@@ -2900,13 +2893,13 @@ pub fn set_media_path(c: &mut SqliteConnection, chat: &str, id: &str, path: &str
 }
 
 pub fn set_media_file(c: &mut SqliteConnection, chat: &str, id: &str, file: &str) -> R<()> {
-    let n = diesel::sql_query("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
+    let n = fixed("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
         .bind::<Text, _>(file)
         .bind::<Text, _>(chat)
         .bind::<Text, _>(id)
         .execute(c)?;
     if n == 0 {
-        diesel::sql_query("INSERT OR IGNORE INTO media_trash (file) VALUES (?)")
+        fixed("INSERT OR IGNORE INTO media_trash (file) VALUES (?)")
             .bind::<Text, _>(file)
             .execute(c)?;
     }
@@ -2938,7 +2931,7 @@ pub fn take_media_trash(c: &mut SqliteConnection) -> R<Vec<String>> {
         file: String,
     }
     c.immediate_transaction(|c| {
-        let rows: Vec<Row> = diesel::sql_query("SELECT file FROM media_trash").load(c)?;
+        let rows: Vec<Row> = fixed("SELECT file FROM media_trash").load(c)?;
         if !rows.is_empty() {
             c.batch_execute("DELETE FROM media_trash")?;
         }
@@ -2981,7 +2974,7 @@ pub fn enqueue_media(
                 media,
             },
         )?;
-        diesel::sql_query("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
+        fixed("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
             .bind::<Text, _>(local_file)
             .bind::<Text, _>(chat)
             .bind::<Text, _>(id)
@@ -2994,7 +2987,7 @@ pub fn enqueue_media(
                 status: MessageStatus::Pending,
             },
         )?;
-        diesel::sql_query(
+        fixed(
             "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at) VALUES (?, ?, ?, 0, 0)",
         )
         .bind::<Text, _>(chat)
@@ -3007,7 +3000,7 @@ pub fn enqueue_media(
 
 /// Guarda o resultado do upload: um reenvio (ACK perdido, queda) manda a mesma mídia sem subir de novo.
 pub fn set_media_uploaded(c: &mut SqliteConnection, chat: &str, id: &str, up: &MediaRef) -> R<()> {
-    diesel::sql_query(
+    fixed(
         "UPDATE media SET direct_path = ?, media_key = ?, enc_sha = ?, sha = ?, length = ?, url = ?, sidecar = ?,
                 key_ts = ?
          WHERE chat = ? AND id = ?",
@@ -3038,7 +3031,7 @@ pub fn avatar(c: &mut SqliteConnection, jid: &str, now_ms: i64) -> R<Option<Opti
         #[diesel(sql_type = BigInt)]
         fetched_at: i64,
     }
-    let r: Option<Row> = diesel::sql_query("SELECT file, fetched_at FROM avatars WHERE jid = ?")
+    let r: Option<Row> = fixed("SELECT file, fetched_at FROM avatars WHERE jid = ?")
         .bind::<Text, _>(jid)
         .get_result(c)
         .optional()?;
@@ -3054,7 +3047,7 @@ pub fn avatar_file(c: &mut SqliteConnection, jid: &str) -> R<Option<String>> {
         file: String,
     }
     Ok(
-        diesel::sql_query("SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL")
+        fixed("SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL")
             .bind::<Text, _>(jid)
             .get_result::<Row>(c)
             .optional()?
@@ -3065,14 +3058,14 @@ pub fn avatar_file(c: &mut SqliteConnection, jid: &str) -> R<Option<String>> {
 /// Guarda o resultado da busca (arquivo novo ou "sem foto"); o arquivo anterior vai para a lixeira.
 pub fn set_avatar(c: &mut SqliteConnection, jid: &str, file: Option<&str>, now_ms: i64) -> R<()> {
     c.immediate_transaction(|c| {
-        diesel::sql_query(
+        fixed(
             "INSERT OR IGNORE INTO media_trash (file)
                SELECT file FROM avatars WHERE jid = ? AND file IS NOT NULL AND file IS NOT ?",
         )
         .bind::<Text, _>(jid)
         .bind::<Nullable<Text>, _>(file)
         .execute(c)?;
-        diesel::sql_query(
+        fixed(
             "INSERT INTO avatars (jid, file, fetched_at) VALUES (?, ?, ?)
              ON CONFLICT (jid) DO UPDATE SET file = excluded.file, fetched_at = excluded.fetched_at",
         )
@@ -3091,12 +3084,11 @@ pub fn is_forwarded(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let r: N = diesel::sql_query(
-        "SELECT EXISTS (SELECT 1 FROM message_forwarded WHERE chat = ? AND id = ?) AS n",
-    )
-    .bind::<Text, _>(chat)
-    .bind::<Text, _>(id)
-    .get_result(c)?;
+    let r: N =
+        fixed("SELECT EXISTS (SELECT 1 FROM message_forwarded WHERE chat = ? AND id = ?) AS n")
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .get_result(c)?;
     Ok(r.n == 1)
 }
 
@@ -3160,7 +3152,7 @@ pub fn enqueue_forward(
         ] {
             apply_one(c, &f)?;
         }
-        diesel::sql_query(
+        fixed(
             "INSERT OR IGNORE INTO outbox (chat, id, created_at, attempts, next_at) VALUES (?, ?, ?, 0, 0)",
         )
         .bind::<Text, _>(to)

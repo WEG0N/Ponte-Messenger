@@ -8,6 +8,8 @@ use ponte_core_domain::chat::SyncFact;
 
 use crate::R;
 
+use crate::cached::fixed;
+
 pub(crate) fn apply_timer(c: &mut SqliteConnection, chat: &str, secs: u32, at_ms: i64) -> R<()> {
     // O mais recente vence; no empate, o maior temporizador (ordem de chegada não muda o resultado).
     diesel::sql_query(
@@ -44,7 +46,7 @@ pub fn chat_timer(c: &mut SqliteConnection, chat: &str) -> R<u32> {
         #[diesel(sql_type = BigInt)]
         secs: i64,
     }
-    let r: Option<Row> = diesel::sql_query("SELECT secs FROM chat_timers WHERE chat = ?")
+    let r: Option<Row> = fixed("SELECT secs FROM chat_timers WHERE chat = ?")
         .bind::<Text, _>(chat)
         .get_result(c)
         .optional()?;
@@ -82,7 +84,7 @@ pub fn expire_due(c: &mut SqliteConnection, now_ms: i64, limit: i32) -> R<usize>
         })
         .collect();
     crate::apply(c, &facts)?;
-    diesel::sql_query(
+    fixed(
         "DELETE FROM message_timers WHERE NOT EXISTS
            (SELECT 1 FROM messages m WHERE m.chat = message_timers.chat AND m.id = message_timers.id)
            AND EXISTS (SELECT 1 FROM message_tombstones t WHERE t.chat = message_timers.chat AND t.id = message_timers.id)",

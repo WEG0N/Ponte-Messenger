@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 /// Um arquivo local de mídia: de qual conversa, o tipo e o nome do arquivo em `media/`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalMedia {
@@ -31,7 +33,7 @@ pub fn local_media(c: &mut SqliteConnection) -> R<Vec<LocalMedia>> {
         #[diesel(sql_type = diesel::sql_types::Integer)]
         refetchable: i32,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT chat, kind, local_file AS file, (direct_path <> '') AS refetchable FROM media WHERE local_file IS NOT NULL
          UNION ALL
          SELECT jid AS chat, 'avatar' AS kind, file, 1 AS refetchable FROM avatars WHERE file IS NOT NULL",

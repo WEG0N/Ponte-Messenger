@@ -6,6 +6,8 @@ use diesel::sql_types::Text;
 
 use crate::R;
 
+use crate::cached::fixed;
+
 fn key_of(key: &str) -> String {
     format!("conta.{key}")
 }
@@ -17,7 +19,7 @@ pub fn account_setting(c: &mut SqliteConnection, key: &str) -> R<Option<String>>
         #[diesel(sql_type = Text)]
         value: String,
     }
-    let v: Option<V> = diesel::sql_query("SELECT value FROM meta WHERE key = ?")
+    let v: Option<V> = fixed("SELECT value FROM meta WHERE key = ?")
         .bind::<Text, _>(key_of(key))
         .get_result(c)
         .optional()?;

@@ -36,7 +36,10 @@ fn schema() -> &'static str {
             .collect();
         let mut out = String::from("BEGIN;\n");
         for r in rows {
-            if virtuals.iter().any(|v| r.name.starts_with(v.as_str())) {
+            // Idem para as internas do SQLite (`sqlite_sequence`, criada pelo AUTOINCREMENT).
+            if r.name.starts_with("sqlite_")
+                || virtuals.iter().any(|v| r.name.starts_with(v.as_str()))
+            {
                 continue;
             }
             out.push_str(&r.sql);

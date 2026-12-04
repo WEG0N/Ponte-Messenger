@@ -7,6 +7,8 @@ use ponte_core_domain::chat::MessageAction;
 
 use crate::R;
 
+use crate::cached::fixed;
+
 /// Ação esperando conexão.
 #[derive(Clone, PartialEq, Eq)]
 pub struct QueuedAction {
@@ -94,7 +96,7 @@ pub fn due_actions(c: &mut SqliteConnection, limit: u32) -> R<Vec<QueuedAction>>
         #[diesel(sql_type = BigInt)]
         attempts: i64,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT chat, id, kind, action, from_me, sender, ts, attempts FROM action_queue ORDER BY at, chat, id, kind LIMIT ?",
     )
     .bind::<BigInt, _>(i64::from(limit))
@@ -121,7 +123,7 @@ pub fn due_actions(c: &mut SqliteConnection, limit: u32) -> R<Vec<QueuedAction>>
 
 /// Enviada (ou desistida): sai da fila.
 pub fn finish_action(c: &mut SqliteConnection, chat: &str, id: &str, kind: &str) -> R<()> {
-    diesel::sql_query("DELETE FROM action_queue WHERE chat = ? AND id = ? AND kind = ?")
+    fixed("DELETE FROM action_queue WHERE chat = ? AND id = ? AND kind = ?")
         .bind::<Text, _>(chat)
         .bind::<Text, _>(id)
         .bind::<Text, _>(kind)
@@ -131,12 +133,10 @@ pub fn finish_action(c: &mut SqliteConnection, chat: &str, id: &str, kind: &str)
 
 /// Falhou de novo: conta a tentativa.
 pub fn bump_action(c: &mut SqliteConnection, chat: &str, id: &str, kind: &str) -> R<()> {
-    diesel::sql_query(
-        "UPDATE action_queue SET attempts = attempts + 1 WHERE chat = ? AND id = ? AND kind = ?",
-    )
-    .bind::<Text, _>(chat)
-    .bind::<Text, _>(id)
-    .bind::<Text, _>(kind)
-    .execute(c)?;
+    fixed("UPDATE action_queue SET attempts = attempts + 1 WHERE chat = ? AND id = ? AND kind = ?")
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .bind::<Text, _>(kind)
+        .execute(c)?;
     Ok(())
 }

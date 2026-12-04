@@ -16,6 +16,8 @@ use ponte_core_domain::chat::{MessageStatus, Mute, SyncFact};
 
 use crate::{R, SyncError, apply_one, ensure_chat, refresh_last};
 
+use crate::cached::fixed;
+
 /// Só LID → número (nada de grupo, canal ou o contrário).
 pub(crate) fn valid(lid: &str, pn: &str) -> bool {
     lid.len() > "@lid".len()
@@ -31,7 +33,7 @@ struct Pn {
 }
 
 fn known(c: &mut SqliteConnection, lid: &str) -> R<Option<String>> {
-    Ok(diesel::sql_query("SELECT pn FROM lid_map WHERE lid = ?")
+    Ok(fixed("SELECT pn FROM lid_map WHERE lid = ?")
         .bind::<Text, _>(lid)
         .get_result::<Pn>(c)
         .optional()?
@@ -54,7 +56,7 @@ pub(crate) fn canonical(c: &mut SqliteConnection, facts: &[SyncFact]) -> R<Optio
         #[diesel(sql_type = BigInt)]
         n: i64,
     }
-    let stored = diesel::sql_query("SELECT EXISTS (SELECT 1 FROM lid_map) AS n")
+    let stored = fixed("SELECT EXISTS (SELECT 1 FROM lid_map) AS n")
         .get_result::<N>(c)?
         .n
         > 0;
@@ -107,7 +109,7 @@ pub(crate) fn apply_mapping(c: &mut SqliteConnection, lid: &str, pn: &str) -> R<
     if !valid(lid, pn) {
         return Ok(());
     }
-    let new = diesel::sql_query("INSERT OR IGNORE INTO lid_map (lid, pn) VALUES (?, ?)")
+    let new = fixed("INSERT OR IGNORE INTO lid_map (lid, pn) VALUES (?, ?)")
         .bind::<Text, _>(lid)
         .bind::<Text, _>(pn)
         .execute(c)?;
@@ -273,7 +275,7 @@ struct ChatRow {
 
 /// O estado da conversa pelo LID, como fatos. `false` quando ela não existe.
 fn chat_facts(c: &mut SqliteConnection, lid: &str, out: &mut Vec<SyncFact>) -> R<bool> {
-    let row: Option<ChatRow> = diesel::sql_query(
+    let row: Option<ChatRow> = fixed(
         "SELECT name, name_at, seen_at, pinned, pinned_at, archived, archived_at, muted_until, muted_at,
                 marked_unread, read_at, read_through, unread_hint, unread_hint_at, deleted_at, cleared_at
          FROM chats WHERE jid = ?",
@@ -357,7 +359,7 @@ fn chat_deletions(c: &mut SqliteConnection, pn: &str, out: &mut Vec<SyncFact>) -
         #[diesel(sql_type = BigInt)]
         cleared_at: i64,
     }
-    let d: Option<D> = diesel::sql_query("SELECT deleted_at, cleared_at FROM chats WHERE jid = ?")
+    let d: Option<D> = fixed("SELECT deleted_at, cleared_at FROM chats WHERE jid = ?")
         .bind::<Text, _>(pn)
         .get_result(c)
         .optional()?;
@@ -392,7 +394,7 @@ fn contact_facts(c: &mut SqliteConnection, lid: &str, out: &mut Vec<SyncFact>) -
         #[diesel(sql_type = BigInt)]
         push_name_at: i64,
     }
-    let row: Option<Row> = diesel::sql_query(
+    let row: Option<Row> = fixed(
         "SELECT full_name, first_name, contact_at, push_name, push_name_at FROM contacts WHERE jid = ?",
     )
     .bind::<Text, _>(lid)
@@ -497,7 +499,7 @@ fn interaction_facts(c: &mut SqliteConnection, lid: &str, out: &mut Vec<SyncFact
         out,
     )?;
     // Estado de entrega e falha de envio: a linha volta como os dois fatos que a formam.
-    let rows: Vec<Keyed> = diesel::sql_query(
+    let rows: Vec<Keyed> = fixed(
         "SELECT chat, id, NULL AS who, CAST(failed AS TEXT) AS text, status AS v, failed_at AS at
          FROM message_status WHERE chat = ?",
     )
@@ -518,7 +520,7 @@ fn interaction_facts(c: &mut SqliteConnection, lid: &str, out: &mut Vec<SyncFact
             at_ms: r.at,
         });
     }
-    diesel::sql_query("DELETE FROM message_status WHERE chat = ?")
+    fixed("DELETE FROM message_status WHERE chat = ?")
         .bind::<Text, _>(lid)
         .execute(c)?;
     take(
@@ -628,7 +630,7 @@ fn interaction_facts(c: &mut SqliteConnection, lid: &str, out: &mut Vec<SyncFact
 
 /// Apagadas para todos e só para mim que já estavam no número: valem também para as mensagens que chegaram do LID.
 fn removed_facts(c: &mut SqliteConnection, pn: &str, out: &mut Vec<SyncFact>) -> R<()> {
-    let rows: Vec<Keyed> = diesel::sql_query(
+    let rows: Vec<Keyed> = fixed(
         "SELECT chat, id, NULL AS who, NULL AS text, 0 AS v, at FROM message_revokes WHERE chat = ?",
     )
     .bind::<Text, _>(pn)
@@ -638,7 +640,7 @@ fn removed_facts(c: &mut SqliteConnection, pn: &str, out: &mut Vec<SyncFact>) ->
         id: r.id,
         at_ms: r.at,
     }));
-    let rows: Vec<Keyed> = diesel::sql_query(
+    let rows: Vec<Keyed> = fixed(
         "SELECT chat, id, NULL AS who, NULL AS text, 0 AS v, 0 AS at FROM message_tombstones WHERE chat = ?",
     )
     .bind::<Text, _>(pn)

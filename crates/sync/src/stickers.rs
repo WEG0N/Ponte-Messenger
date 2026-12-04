@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 /// Uma figurinha disponível neste computador.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StickerItem {
@@ -79,7 +81,7 @@ pub fn set_sticker_favorite(
         .bind::<BigInt, _>(now_ms)
         .execute(c)?;
     } else {
-        diesel::sql_query("DELETE FROM sticker_favorites WHERE sha = ?")
+        fixed("DELETE FROM sticker_favorites WHERE sha = ?")
             .bind::<Text, _>(sha)
             .execute(c)?;
     }

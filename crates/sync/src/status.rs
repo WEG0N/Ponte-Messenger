@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{MessageView, R};
 
+use crate::cached::fixed;
+
 /// Conversa em que o WhatsApp entrega os status.
 pub const STATUS_CHAT: &str = "status@broadcast";
 
@@ -51,7 +53,7 @@ fn viewed_set(c: &mut SqliteConnection) -> R<HashSet<String>> {
         #[diesel(sql_type = Text)]
         id: String,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT v.id FROM status_views v JOIN messages m ON m.chat = 'status@broadcast' AND m.id = v.id",
     )
     .load(c)?;
@@ -64,8 +66,7 @@ fn muted_set(c: &mut SqliteConnection) -> R<HashSet<String>> {
         #[diesel(sql_type = Text)]
         jid: String,
     }
-    let rows: Vec<Row> =
-        diesel::sql_query("SELECT jid FROM status_mutes WHERE muted = 1").load(c)?;
+    let rows: Vec<Row> = fixed("SELECT jid FROM status_mutes WHERE muted = 1").load(c)?;
     Ok(rows.into_iter().map(|r| r.jid).collect())
 }
 
@@ -79,7 +80,7 @@ fn styles(c: &mut SqliteConnection) -> R<HashMap<String, (u32, i32)>> {
         #[diesel(sql_type = Integer)]
         font: i32,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT s.id, s.background, s.font FROM status_style s
          JOIN messages m ON m.chat = 'status@broadcast' AND m.id = s.id",
     )
@@ -168,7 +169,7 @@ pub fn status_viewers(c: &mut SqliteConnection, id: &str) -> R<Vec<String>> {
 
 /// Guarda para quem um status meu foi enviado (apagar precisa da mesma lista).
 pub fn record_status_sent(c: &mut SqliteConnection, id: &str, recipients: &[String]) -> R<()> {
-    diesel::sql_query("INSERT OR REPLACE INTO status_sent (id, recipients) VALUES (?, ?)")
+    fixed("INSERT OR REPLACE INTO status_sent (id, recipients) VALUES (?, ?)")
         .bind::<Text, _>(id)
         .bind::<Text, _>(recipients.join(","))
         .execute(c)?;
@@ -182,7 +183,7 @@ pub fn status_sent_to(c: &mut SqliteConnection, id: &str) -> R<Option<Vec<String
         #[diesel(sql_type = Text)]
         recipients: String,
     }
-    let r: Option<Row> = diesel::sql_query("SELECT recipients FROM status_sent WHERE id = ?")
+    let r: Option<Row> = fixed("SELECT recipients FROM status_sent WHERE id = ?")
         .bind::<Text, _>(id)
         .get_result(c)
         .optional()?;
@@ -202,7 +203,7 @@ pub fn address_book(c: &mut SqliteConnection) -> R<Vec<String>> {
         #[diesel(sql_type = Text)]
         jid: String,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT jid FROM contacts WHERE jid LIKE '%@s.whatsapp.net'
            AND (COALESCE(full_name, '') <> '' OR COALESCE(first_name, '') <> '') ORDER BY jid",
     )

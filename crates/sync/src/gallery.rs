@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 /// Um grupo de que esta conta e a pessoa participam.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommonGroup {
@@ -23,7 +25,7 @@ pub fn common_groups(c: &mut SqliteConnection, person: &str) -> R<Vec<CommonGrou
         #[diesel(sql_type = Nullable<Text>)]
         title: Option<String>,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT g.grp AS jid, c.name AS title
          FROM group_members g
          JOIN group_members me ON me.grp = g.grp AND me.me = 1

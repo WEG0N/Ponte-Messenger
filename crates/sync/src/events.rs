@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 pub(crate) fn apply_event(c: &mut SqliteConnection, e: &EventRecord) -> R<()> {
     // O convite pode ser editado (outro nome, outra hora, cancelado): o mais recente vence; o segredo nunca
     // é trocado por um vazio.
@@ -72,12 +74,11 @@ pub fn event_secret(
         #[diesel(sql_type = Binary)]
         secret: Vec<u8>,
     }
-    let r: Option<Row> =
-        diesel::sql_query("SELECT creator, secret FROM events WHERE chat = ? AND id = ?")
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .get_result(c)
-            .optional()?;
+    let r: Option<Row> = fixed("SELECT creator, secret FROM events WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .get_result(c)
+        .optional()?;
     Ok(r.filter(|r| !r.secret.is_empty())
         .map(|r| (r.creator, r.secret)))
 }
@@ -127,7 +128,7 @@ pub fn event_view(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<Ev
         #[diesel(sql_type = Text)]
         response: String,
     }
-    let Some(e): Option<E> = diesel::sql_query(
+    let Some(e): Option<E> = fixed(
         "SELECT name, description, start_ms, end_ms, location, join_link, canceled FROM events
          WHERE chat = ? AND id = ?",
     )
@@ -138,7 +139,7 @@ pub fn event_view(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<Ev
     else {
         return Ok(None);
     };
-    let rs: Vec<Rs> = diesel::sql_query(
+    let rs: Vec<Rs> = fixed(
         "SELECT responder, response FROM event_responses WHERE chat = ? AND event_id = ? ORDER BY at, responder",
     )
     .bind::<Text, _>(chat)

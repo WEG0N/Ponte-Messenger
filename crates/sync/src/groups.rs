@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::R;
 
+use crate::cached::fixed;
+
 /// Retrato com mais de 10 minutos é buscado de novo quando a conversa é aberta.
 pub const GROUP_TTL_MS: i64 = 10 * 60 * 1000;
 
@@ -37,10 +39,10 @@ fn snap_key(g: &GroupInfo) -> String {
 
 pub(crate) fn apply_group(c: &mut SqliteConnection, g: &GroupInfo) -> R<()> {
     let key = snap_key(g);
-    diesel::sql_query("INSERT OR IGNORE INTO groups (jid) VALUES (?)")
+    fixed("INSERT OR IGNORE INTO groups (jid) VALUES (?)")
         .bind::<Text, _>(&g.jid)
         .execute(c)?;
-    let n = diesel::sql_query(
+    let n = fixed(
         "UPDATE groups SET subject = ?, description = ?, description_id = ?, creator = ?, created_ms = ?,
                 locked = ?, announce = ?, approval = ?, all_can_add = ?, fetched_ms = ?, snap_key = ?
          WHERE jid = ? AND (? > fetched_ms OR (? = fetched_ms AND ? > snap_key))",
@@ -64,11 +66,11 @@ pub(crate) fn apply_group(c: &mut SqliteConnection, g: &GroupInfo) -> R<()> {
     if n == 0 {
         return Ok(()); // retrato mais antigo que o guardado
     }
-    diesel::sql_query("DELETE FROM group_members WHERE grp = ?")
+    fixed("DELETE FROM group_members WHERE grp = ?")
         .bind::<Text, _>(&g.jid)
         .execute(c)?;
     for m in &g.members {
-        diesel::sql_query(
+        fixed(
             "INSERT INTO group_members (grp, jid, role, me) VALUES (?, ?, ?, ?)
              ON CONFLICT (grp, jid) DO UPDATE SET me = MAX(me, excluded.me),
                role = CASE WHEN excluded.role = 'superadmin' OR (excluded.role = 'admin' AND role = 'member')
@@ -84,10 +86,10 @@ pub(crate) fn apply_group(c: &mut SqliteConnection, g: &GroupInfo) -> R<()> {
 }
 
 pub(crate) fn apply_stale(c: &mut SqliteConnection, chat: &str, at_ms: i64) -> R<()> {
-    diesel::sql_query("INSERT OR IGNORE INTO groups (jid) VALUES (?)")
+    fixed("INSERT OR IGNORE INTO groups (jid) VALUES (?)")
         .bind::<Text, _>(chat)
         .execute(c)?;
-    diesel::sql_query("UPDATE groups SET stale_at = MAX(stale_at, ?) WHERE jid = ?")
+    fixed("UPDATE groups SET stale_at = MAX(stale_at, ?) WHERE jid = ?")
         .bind::<BigInt, _>(at_ms)
         .bind::<Text, _>(chat)
         .execute(c)?;
@@ -101,7 +103,7 @@ pub(crate) fn apply_receipt(
     participant: &str,
     status: MessageStatus,
 ) -> R<()> {
-    diesel::sql_query(
+    fixed(
         "INSERT INTO group_receipts (chat, id, participant, status) VALUES (?, ?, ?, ?)
          ON CONFLICT (chat, id, participant) DO UPDATE SET status = MAX(status, excluded.status)",
     )
@@ -123,7 +125,7 @@ pub(crate) fn apply_mentions(
         if m.token.is_empty() || m.jid.is_empty() {
             continue;
         }
-        diesel::sql_query(
+        fixed(
             "INSERT INTO message_mentions (chat, id, token, jid) VALUES (?, ?, ?, ?)
              ON CONFLICT (chat, id, token) DO UPDATE SET jid = MAX(jid, excluded.jid)",
         )
@@ -207,7 +209,7 @@ pub fn group_snapshot(
     jid: &str,
     now_ms: i64,
 ) -> R<Option<(GroupInfo, bool)>> {
-    let row: Option<GroupRow> = diesel::sql_query("SELECT * FROM groups WHERE jid = ?")
+    let row: Option<GroupRow> = fixed("SELECT * FROM groups WHERE jid = ?")
         .bind::<Text, _>(jid)
         .get_result(c)
         .optional()?;
@@ -574,7 +576,7 @@ pub fn admin_groups(c: &mut SqliteConnection) -> R<Vec<(String, String)>> {
         #[diesel(sql_type = Nullable<Text>)]
         subject: Option<String>,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT g.jid, g.subject FROM groups g JOIN group_members gm ON gm.grp = g.jid AND gm.me = 1
          WHERE gm.role IN ('admin', 'superadmin') ORDER BY g.subject",
     )

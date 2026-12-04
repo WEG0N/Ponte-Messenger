@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{MessageView, R};
 
+use crate::cached::fixed;
+
 fn snap_key(c: &ChannelInfo) -> String {
     format!(
         "{}\u{1}{:?}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{:?}",
@@ -55,7 +57,7 @@ pub(crate) fn apply_channel(c: &mut SqliteConnection, ch: &ChannelInfo) -> R<()>
 }
 
 pub(crate) fn apply_left(c: &mut SqliteConnection, chat: &str, at_ms: i64) -> R<()> {
-    diesel::sql_query("UPDATE channels SET left_at = MAX(left_at, ?) WHERE jid = ?")
+    fixed("UPDATE channels SET left_at = MAX(left_at, ?) WHERE jid = ?")
         .bind::<BigInt, _>(at_ms)
         .bind::<Text, _>(chat)
         .execute(c)?;
@@ -139,7 +141,7 @@ pub fn list_channels(c: &mut SqliteConnection) -> R<Vec<ChannelView>> {
         #[diesel(sql_type = BigInt)]
         unread: i64,
     }
-    let rows: Vec<Row> = diesel::sql_query(
+    let rows: Vec<Row> = fixed(
         "SELECT ch.jid, ch.name, ch.description, ch.followers, ch.verified, ch.role, ch.muted, ch.invite,
                 c.last_body, c.last_kind, c.last_ts,
                 (SELECT COUNT(*) FROM messages m WHERE m.chat = ch.jid AND m.ts > COALESCE(c.read_through, 0)) AS unread
@@ -205,10 +207,9 @@ pub fn channel_posts(
         reactions: String,
     }
     let msgs = crate::messages(c, chat, before_ms, limit)?;
-    let rows: Vec<Row> =
-        diesel::sql_query("SELECT id, server_id, reactions FROM channel_posts WHERE chat = ?")
-            .bind::<Text, _>(chat)
-            .load(c)?;
+    let rows: Vec<Row> = fixed("SELECT id, server_id, reactions FROM channel_posts WHERE chat = ?")
+        .bind::<Text, _>(chat)
+        .load(c)?;
     let by: std::collections::HashMap<String, (i64, String)> = rows
         .into_iter()
         .map(|r| (r.id, (r.server_id, r.reactions)))
@@ -248,12 +249,11 @@ pub fn channel_server_id(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Op
         #[diesel(sql_type = BigInt)]
         server_id: i64,
     }
-    let r: Option<Row> =
-        diesel::sql_query("SELECT server_id FROM channel_posts WHERE chat = ? AND id = ?")
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .get_result(c)
-            .optional()?;
+    let r: Option<Row> = fixed("SELECT server_id FROM channel_posts WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .get_result(c)
+        .optional()?;
     Ok(r.and_then(|r| u64::try_from(r.server_id).ok()))
 }
 
@@ -264,7 +264,7 @@ pub fn oldest_server_id(c: &mut SqliteConnection, chat: &str) -> R<Option<u64>> 
         #[diesel(sql_type = Nullable<BigInt>)]
         s: Option<i64>,
     }
-    let r: Row = diesel::sql_query("SELECT MIN(server_id) AS s FROM channel_posts WHERE chat = ?")
+    let r: Row = fixed("SELECT MIN(server_id) AS s FROM channel_posts WHERE chat = ?")
         .bind::<Text, _>(chat)
         .get_result(c)?;
     Ok(r.s.and_then(|s| u64::try_from(s).ok()))
