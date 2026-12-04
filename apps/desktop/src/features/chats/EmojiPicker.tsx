@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { commands, type StickerView } from "../../lib/ipc/bindings";
 import { recentEmojis } from "../../lib/emojis";
-import { canShow, EMOJI_CATEGORIES, saveShown, saveTone, savedTone, searchEmojis, TONE_SAMPLES, withTone, type Tone } from "../../lib/emojiCatalog";
+import { ALL_EMOJI_TEXT, canShow, EMOJI_CATEGORIES, loadEmojiFont, saveShown, saveTone, savedTone, searchEmojis, TONE_SAMPLES, withTone, type Tone } from "../../lib/emojiCatalog";
 import { errorText, t } from "../../lib/i18n";
 import { Icon } from "../../ui/Icon";
 
@@ -35,9 +35,19 @@ export function EmojiPicker({
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const heads = useRef(new Map<string, HTMLElement>());
+  // A fonte de emoji carrega em partes: o filtro "aparece neste PC" só vale com ela pronta.
+  const [fontReady, setFontReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadEmojiFont(ALL_EMOJI_TEXT).then(() => alive && setFontReady(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
   // Todos os emojis numa rolagem só, com um título por categoria (os recentes primeiro), como no app oficial.
   const sections = useMemo(() => {
     const out: { id: string; label: string; icon: string; list: string[] }[] = [];
+    if (!fontReady) return out;
     const recent = recentEmojis().filter(canShow);
     if (recent.length) out.push({ id: "recent", label: t("Recentes"), icon: "🕘", list: recent });
     for (const c of EMOJI_CATEGORIES) {
@@ -45,9 +55,9 @@ export function EmojiPicker({
       if (list.length) out.push({ id: c.id, label: c.label, icon: c.icon, list });
     }
     return out;
-  }, [tone]);
+  }, [tone, fontReady]);
   useEffect(saveShown, [sections]);
-  const [cat, setCat] = useState<string>(sections[0]?.id ?? "smileys");
+  const [cat, setCat] = useState<string>(recentEmojis().length ? "recent" : "smileys");
   const jump = (id: string) => {
     setCat(id);
     const el = heads.current.get(id);
@@ -75,7 +85,10 @@ export function EmojiPicker({
       document.removeEventListener("keydown", key);
     };
   }, [onClose]);
-  const found = useMemo(() => (query.trim() ? searchEmojis(query).map((e) => withTone(e, tone)).filter(canShow) : []), [query, tone]);
+  const found = useMemo(
+    () => (query.trim() && fontReady ? searchEmojis(query).map((e) => withTone(e, tone)).filter(canShow) : []),
+    [query, tone, fontReady],
+  );
   const pickTone = (n: Tone) => {
     setTone(n);
     saveTone(n);

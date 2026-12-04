@@ -17,6 +17,7 @@ mod fuzz_tests;
 mod groups;
 mod hotkey;
 mod ipc;
+mod jumplist;
 mod limits;
 mod link_preview;
 mod media;
@@ -463,8 +464,13 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             continue;
         }
         let muted = s.muted_until_ms == -1.0 || s.muted_until_ms > now;
-        // Menção a esta conta avisa mesmo com o grupo silenciado, como no app oficial (C10).
-        let mentions_me = last.mentions.iter().any(|m| m.me);
+        // Menção a esta conta avisa mesmo com o grupo silenciado, como no app oficial (C10). "@todos" também, a
+        // menos que a pessoa tenha desligado isso neste grupo.
+        let quiet_all = prefs.quiet_everyone.contains(&chat);
+        let mentions_me = last
+            .mentions
+            .iter()
+            .any(|m| m.me && !(quiet_all && m.token == ponte_core_domain::chat::MENTION_ALL));
         if s.archived || (muted && !mentions_me) || last.from_me {
             continue;
         }
@@ -524,6 +530,7 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
                 body: prefs::toast_body(&prefs, body),
                 count,
                 silent: !prefs.notify_sound,
+                tone: prefs::tone_src(&prefs.notify_tone),
                 image,
             };
             let r = tauri::async_runtime::spawn_blocking(move || notify::show(&toast, tx)).await;
@@ -568,19 +575,23 @@ async fn toast_image(core: &Core, chat: &str) -> Option<PathBuf> {
     .ok()?
 }
 
+/// Abrir uma conversa a pedido de fora da janela (aviso, lista da barra de tarefas): a interface abre quando estiver
+/// pronta (`pending_open`) ou na hora, pelo evento.
+fn open_chat_request(app: &AppHandle, chat: String) {
+    *app.state::<Core>()
+        .pending_open
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = Some(chat.clone());
+    open_window(app);
+    let _ = ipc::OpenChatEvent { jid: chat }.emit(app);
+}
+
 /// O que o usuário fez num aviso.
 async fn on_toast(app: AppHandle, act: notify::ToastAction) {
     use notify::ToastAction as A;
     match act {
         A::Open { chat } if chat == notify::LOCKED_CHAT => open_window(&app),
-        A::Open { chat } => {
-            *app.state::<Core>()
-                .pending_open
-                .lock()
-                .unwrap_or_else(|p| p.into_inner()) = Some(chat.clone());
-            open_window(&app);
-            let _ = ipc::OpenChatEvent { jid: chat }.emit(&app);
-        }
+        A::Open { chat } => open_chat_request(&app, chat),
         A::Reply { chat, .. } | A::Read { chat } if chat == notify::LOCKED_CHAT => {
             open_window(&app)
         }
@@ -752,6 +763,10 @@ pub fn run() {
             open_window(app);
             // "Enviar para" com o app já aberto (M06).
             share::receive(app, share::shared_files(&args));
+            // Conversa da lista na barra de tarefas (jump list).
+            if let Some(jid) = jumplist::chat_from_args(&args) {
+                open_chat_request(app, jid);
+            }
         }))
         .invoke_handler(specta.invoke_handler())
         .on_window_event(|window, event| {
@@ -857,6 +872,9 @@ pub fn run() {
                 open_window(app.handle());
             }
             share::receive(app.handle(), shared);
+            if let Some(jid) = jumplist::chat_from_args(&args) {
+                open_chat_request(app.handle(), jid);
+            }
             // Atalho global (M04), se ligado nas configurações.
             hotkey::apply(
                 app.handle(),

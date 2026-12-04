@@ -6,7 +6,8 @@ all-features = false
 [licenses]
 version = 2
 confidence-threshold = 0.8
-# Só licenças permissivas. Qualquer outra (AGPL, GPL, LGPL, MPL, SSPL…) falha e exige decisão explícita registrada em ADR.
+# Só licenças permissivas (e a MPL-2.0, aceita no ADR 0012). Qualquer outra (AGPL, GPL, LGPL, SSPL…) falha e exige
+# decisão explícita registrada em ADR.
 allow = [
     "MIT",
     "MIT-0",
@@ -23,6 +24,12 @@ allow = [
     "CC0-1.0",
     "CDLA-Permissive-2.0",
     "OpenSSL",
+    # ADR 0012: o programa é distribuído sob a AGPL-3.0, compatível com a MPL-2.0 (copyleft só por arquivo, nada é
+    # alterado nesses pacotes). Vêm do whatsapp-rust (dom_query, cssparser) e do dirs (option-ext).
+    "MPL-2.0",
+    # SQLite (domínio público, "blessing") e libtomcrypt (WTFPL), dentro do sqlcipher-src.
+    "blessing",
+    "WTFPL",
 ]
 # Crates do próprio workspace e do vendor (licença declarada fora da lista ou ausente nos crates de teste/ferramenta).
 [licenses.private]
@@ -36,6 +43,11 @@ allow-wildcard-paths = true
 [advisories]
 version = 2
 yanked = "deny"
+# Pacotes "sem manutenção", sem falha de segurança conhecida. Revisar a cada atualização de dependências.
+ignore = [
+    { id = "RUSTSEC-2026-0150", reason = "audiopus_sys (via opus) sem manutenção; só codifica as mensagens de voz, sem falha conhecida" },
+    { id = "RUSTSEC-2024-0436", reason = "paste (via specta, só na geração das ligações TypeScript) sem manutenção; sem falha conhecida" },
+]
 
 [sources]
 unknown-registry = "deny"

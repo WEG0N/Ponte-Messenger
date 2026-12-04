@@ -1,6 +1,7 @@
 // Interface do Ponte. Regra do projeto: nenhum botão sem função — cada um chama uma ação real do núcleo.
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "./styles/emoji-font.css";
 import "./styles/app.css";
 import { commands, events, type AppStatus, type ChatSummary, type ConnectionState } from "./lib/ipc/bindings";
 import { connectionLabel, formatDuration } from "./lib/status";

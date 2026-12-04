@@ -23,6 +23,11 @@ export const DEFAULT_PREFS: Preferences = {
   auto_audio: false,
   auto_video: false,
   auto_documents: false,
+  notify_tone: "default",
+  quiet_everyone: [],
+  discreet: false,
+  noise_suppression: true,
+  background_blur: false,
 };
 
 export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;
@@ -34,6 +39,8 @@ let started = false;
 function publish(p: Preferences) {
   current = p;
   applyZoom(p.zoom);
+  // Modo discreto: o CSS borra lista, prévias e mensagens até passar o mouse.
+  document.documentElement.toggleAttribute("data-discreet", !!p.discreet);
   for (const l of listeners) l(p);
 }
 

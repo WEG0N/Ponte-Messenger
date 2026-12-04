@@ -44,7 +44,7 @@ tauri-specta.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22"
-windows = { workspace = true, features = ["Security_Credentials", "Security_Credentials_UI", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_UI_Notifications", "Win32_System_Ole", "Win32_System_SystemServices"] }
+windows = { workspace = true, features = ["Security_Credentials", "Security_Credentials_UI", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_UI_Notifications", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_EnhancedStorage"] }
 # Ativador COM dos avisos (o `#[implement]` usa o caminho `windows_core`); a mesma versão que o `windows` já traz.
 windows-core = "0.62"
 windows-future = "0.3"

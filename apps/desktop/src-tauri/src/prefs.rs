@@ -58,6 +58,30 @@ pub struct Preferences {
     pub auto_audio: bool,
     pub auto_video: bool,
     pub auto_documents: bool,
+    /// Som do aviso, entre os do Windows (`TONES`): "default" é o som padrão de avisos.
+    pub notify_tone: String,
+    /// Grupos em que "@todos" não avisa quando o grupo está silenciado (o padrão é avisar, como menção a você).
+    pub quiet_everyone: Vec<String>,
+    /// Modo discreto: lista, prévias e mensagens borradas até passar o mouse.
+    pub discreet: bool,
+    /// Redução de ruído no microfone das chamadas.
+    pub noise_suppression: bool,
+    /// Desfoque do fundo da câmera nas chamadas de vídeo.
+    pub background_blur: bool,
+}
+
+/// Sons de aviso aceitos. Apps instalados fora da Microsoft Store só podem usar os sons do Windows.
+pub const TONES: [&str; 5] = ["default", "im", "mail", "reminder", "sms"];
+
+/// O som escolhido no formato do XML do aviso (`ms-winsoundevent:…`); `None` = o padrão do Windows.
+pub fn tone_src(tone: &str) -> Option<&'static str> {
+    match tone {
+        "im" => Some("ms-winsoundevent:Notification.IM"),
+        "mail" => Some("ms-winsoundevent:Notification.Mail"),
+        "reminder" => Some("ms-winsoundevent:Notification.Reminder"),
+        "sms" => Some("ms-winsoundevent:Notification.SMS"),
+        _ => None,
+    }
 }
 
 /// Papéis de parede aceitos (a interface tem as cores de cada tema).
@@ -85,6 +109,11 @@ impl Default for Preferences {
             auto_audio: false,
             auto_video: false,
             auto_documents: false,
+            notify_tone: "default".into(),
+            quiet_everyone: vec![],
+            discreet: false,
+            noise_suppression: true,
+            background_blur: false,
         }
     }
 }
@@ -97,6 +126,12 @@ impl Preferences {
         if self.wallpaper == "doodles" || !WALLPAPERS.contains(&self.wallpaper.as_str()) {
             "default".clone_into(&mut self.wallpaper);
         }
+        if !TONES.contains(&self.notify_tone.as_str()) {
+            "default".clone_into(&mut self.notify_tone);
+        }
+        self.quiet_everyone.retain(|j| j.ends_with("@g.us"));
+        self.quiet_everyone.sort();
+        self.quiet_everyone.dedup();
         self
     }
 }

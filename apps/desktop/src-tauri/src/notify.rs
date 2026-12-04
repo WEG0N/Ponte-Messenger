@@ -62,6 +62,8 @@ pub struct Toast {
     pub count: u32,
     /// Sem som (L02).
     pub silent: bool,
+    /// Som escolhido (`ms-winsoundevent:…`); `None` = o padrão do Windows.
+    pub tone: Option<&'static str>,
     /// Foto da conversa (arquivo local já decifrado), mostrada redonda no aviso.
     pub image: Option<std::path::PathBuf>,
 }
@@ -101,9 +103,10 @@ pub fn toast_xml(t: &Toast) -> String {
         String::new()
     };
     let audio = if t.silent {
-        r#"<audio silent="true"/>"#
+        r#"<audio silent="true"/>"#.to_owned()
     } else {
-        ""
+        t.tone
+            .map_or(String::new(), |src| format!(r#"<audio src="{src}"/>"#))
     };
     let image = t.image.as_ref().map_or(String::new(), |p| {
         let url = format!(
@@ -527,6 +530,7 @@ mod tests {
             body: "oi\"</text><text>injetado".into(),
             count: 3,
             silent: true,
+            tone: None,
             image: Some(std::path::PathBuf::from(r"C:\Dados\media\avisos\ab12.jpg")),
         };
         let x = toast_xml(&t);

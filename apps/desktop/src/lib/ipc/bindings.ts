@@ -325,6 +325,8 @@ export const commands = {
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**  Procura agora (botão "Procurar atualizações"). */
 	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_update", undefined, options),
+	/**  Troca as conversas recentes da lista. Chamado pela interface quando a lista de conversas muda. */
+	updateJumpList: (chats: JumpChat[], options?: InvokeOptions) => __TAURI_INVOKE<null>("update_jump_list", { chats }, options),
 	/**  Quem reagiu a uma mensagem, e com o quê (conversa individual ou grupo). */
 	messageReactions: (chat: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<ReactorView[]>("message_reactions", { chat, id }, options),
 	/**  Versão nova já achada e ainda não instalada, se houver. */
@@ -1403,6 +1405,11 @@ export type JoinResult_Serialize = {
 	pending: boolean,
 };
 
+export type JumpChat = {
+	jid: string,
+	title: string,
+};
+
 export type LastMessage = LastMessage_Serialize | LastMessage_Deserialize;
 
 export type LastMessage_Deserialize = {
@@ -1846,6 +1853,16 @@ export type Preferences_Deserialize = {
 	auto_audio?: boolean,
 	auto_video?: boolean,
 	auto_documents?: boolean,
+	/**  Som do aviso, entre os do Windows (`TONES`): "default" é o som padrão de avisos. */
+	notify_tone?: string,
+	/**  Grupos em que "@todos" não avisa quando o grupo está silenciado (o padrão é avisar, como menção a você). */
+	quiet_everyone?: string[],
+	/**  Modo discreto: lista, prévias e mensagens borradas até passar o mouse. */
+	discreet?: boolean,
+	/**  Redução de ruído no microfone das chamadas. */
+	noise_suppression?: boolean,
+	/**  Desfoque do fundo da câmera nas chamadas de vídeo. */
+	background_blur?: boolean,
 };
 
 export type Preferences_Serialize = {
@@ -1893,6 +1910,16 @@ export type Preferences_Serialize = {
 	auto_audio: boolean,
 	auto_video: boolean,
 	auto_documents: boolean,
+	/**  Som do aviso, entre os do Windows (`TONES`): "default" é o som padrão de avisos. */
+	notify_tone: string,
+	/**  Grupos em que "@todos" não avisa quando o grupo está silenciado (o padrão é avisar, como menção a você). */
+	quiet_everyone: string[],
+	/**  Modo discreto: lista, prévias e mensagens borradas até passar o mouse. */
+	discreet: boolean,
+	/**  Redução de ruído no microfone das chamadas. */
+	noise_suppression: boolean,
+	/**  Desfoque do fundo da câmera nas chamadas de vídeo. */
+	background_blur: boolean,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */

@@ -28,6 +28,8 @@ export const EMOJI_CATEGORIES = (data as [string, Entry[]][]).map(([id, list]) =
 }));
 
 const ALL: Entry[] = EMOJI_CATEGORIES.flatMap((c) => c.list);
+/** Todos os emojis e variações de tom num texto só, para carregar as partes da fonte de uma vez. */
+export const ALL_EMOJI_TEXT = ALL.map((e) => [e[0], ...(e[2] ?? [])].join("")).join("");
 const SKINS = new Map(ALL.filter((e) => e[2]).map((e) => [e[0], e[2]!]));
 
 /** Tom de pele: 0 = o amarelo padrão; 1 (clara) a 5 (escura). */
@@ -82,16 +84,18 @@ export function searchEmojis(query: string, limit = 80): string[] {
     .map((x) => x.e);
 }
 
-// O Ponte usa a fonte de emoji do Windows. O Windows 10 só desenha os emojis até mais ou menos 2019, e nenhum Windows
-// desenha bandeiras: o que ele não sabe desenhar sai como quadradinho ou letras. Este teste desenha o emoji num canvas
-// com tinta vermelha: emoji colorido ignora a tinta; o que vira letra ou quadradinho sai vermelho. Sequências que a
-// fonte não junta (família, profissões) saem largas, com um desenho por pessoa.
+// O Ponte traz a própria fonte de emoji (Noto Color Emoji, em emoji-font.css), com todos os emojis e as bandeiras, em
+// qualquer Windows. Mesmo assim o catálogo do Unicode pode trazer emojis mais novos que a fonte. Este teste desenha o
+// emoji num canvas com tinta vermelha: emoji colorido ignora a tinta; o que vira letra ou quadradinho sai vermelho.
+// Sequências que a fonte não junta (família, profissões) saem largas, com um desenho por pessoa. Só vale depois de
+// loadEmojiFont: a fonte carrega em partes, sob demanda.
 const shown = new Map<string, boolean>();
 let pen: CanvasRenderingContext2D | null | undefined;
 let unit = 0;
 
-// O resultado fica guardado por computador (muda só com o Windows ou o navegador embutido): abrir de novo é instantâneo.
-const SHOWN_KEY = "ponte.emojiDesenha.v1";
+// O resultado fica guardado por computador (muda com a fonte, o Windows ou o navegador embutido): abrir de novo é
+// instantâneo.
+const SHOWN_KEY = "ponte.emojiDesenha.v2";
 let dirty = false;
 try {
   const saved = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "null") as { ua?: string; yes?: string[]; no?: string[] } | null;
@@ -126,7 +130,7 @@ function canvas(): CanvasRenderingContext2D | null {
     c.width = c.height = 40;
     pen = c.getContext("2d", { willReadFrequently: true }) ?? null;
     if (pen) {
-      pen.font = "32px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+      pen.font = "32px 'Noto Color Emoji', 'Segoe UI Emoji', sans-serif";
       pen.textBaseline = "top";
       unit = pen.measureText("😀").width;
     }
@@ -134,6 +138,18 @@ function canvas(): CanvasRenderingContext2D | null {
     pen = null;
   }
   return pen;
+}
+
+/**
+ * Carrega as partes da fonte de emoji que cobrem `text` (ela vem em partes, sob demanda). O teste do canvas só vale
+ * com a fonte já carregada; sem isso, mediria com a do Windows.
+ */
+export async function loadEmojiFont(text: string): Promise<void> {
+  try {
+    await document.fonts.load("32px 'Noto Color Emoji'", text);
+  } catch {
+    /* sem a API de fontes (testes): segue com o que houver */
+  }
 }
 
 /** O emoji aparece certo neste computador. Sem canvas (testes), considera que sim. */

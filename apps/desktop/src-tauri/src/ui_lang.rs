@@ -13,6 +13,7 @@ pub fn tr(pt: &'static str) -> &'static str {
     }
     match pt {
         "Nova mensagem" => "New message",
+        "Conversas recentes" => "Recent chats",
         "Monitor" => "Monitor",
         "principal" => "main",
         "Janela" => "Window",
