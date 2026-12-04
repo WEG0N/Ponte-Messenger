@@ -3,6 +3,58 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.9
+
+Rodada grande: mensagens agendadas, conversa em outra janela, busca com filtros e mais.
+
+- **Mensagens agendadas:** no relógio ao lado da caixa de texto, escolha quando enviar. Até 25 esperando ao mesmo
+  tempo, pelo menos 1 minuto à frente e 10 segundos entre um envio e outro, com os mesmos limites de uma mensagem
+  digitada. Se o Ponte estiver fechado na hora, a mensagem sai assim que ele abrir, com um aviso de atraso.
+- **Conversa em outra janela:** o botão no topo da conversa abre ela numa janela própria, para deixar ao lado de
+  outro programa ou em outro monitor.
+- **Ctrl+K** abre uma busca rápida para pular para qualquer conversa.
+- **Busca com filtros:** por tipo (fotos, vídeos, documentos, links, áudios), por data e por conversa ou pessoa.
+- **Arquivos neste computador:** em Configurações > Armazenamento, "Ver arquivos" mostra tudo o que foi baixado, do
+  maior para o menor, para escolher o que apagar e liberar espaço (continua no WhatsApp e pode ser baixado de novo).
+- **Exportar conversa** como texto ou página, pelo menu da conversa.
+- **Relatar problema** em Configurações > Sobre: junta os registros (sem conteúdo de mensagens, nomes nem números)
+  num arquivo em Downloads. Se o Ponte fechar sozinho, ele avisa na abertura seguinte.
+- **Modo discreto** (Ctrl+Shift+D): borra a lista, as prévias e as mensagens até você passar o mouse.
+- **Chamadas:** redução de ruído do microfone (ventilador, teclado) e desfoque do fundo da câmera, os dois feitos no
+  próprio computador, em Configurações > Chamadas.
+- **Grupos:** dá para silenciar as menções a todos (@todos) grupo por grupo.
+- **Aparência e avisos:** papel de parede com uma foto sua e escolha do som do aviso.
+- **Emojis e bandeiras** aparecem em qualquer Windows, com fonte de emojis própria.
+- **Barra de tarefas:** clique com o botão direito no ícone do Ponte para abrir uma conversa recente.
+- **Sincronização inicial 3 vezes mais rápida** ao conectar uma conta com muito histórico (só muda a gravação no
+  computador; nada muda no que vai para o servidor).
+
+<!-- en -->
+
+A big round: scheduled messages, chats in their own window, filtered search and more.
+
+- **Scheduled messages:** use the clock next to the text box to pick when to send. Up to 25 waiting at once, at
+  least 1 minute ahead and 10 seconds between sends, with the same limits as a typed message. If Ponte is closed at
+  that time, the message goes out as soon as it opens, with a late notice.
+- **Chat in a new window:** the button at the top of the chat opens it in its own window, to keep next to another
+  program or on another monitor.
+- **Ctrl+K** opens a quick search to jump to any chat.
+- **Search filters:** by type (photos, videos, documents, links, audio), by date and by chat or person.
+- **Files on this computer:** in Settings > Storage, "View files" shows everything downloaded, largest first, so you
+  can choose what to delete and free up space (it stays on WhatsApp and can be downloaded again).
+- **Export chat** as text or a web page, from the chat menu.
+- **Report a problem** in Settings > About: bundles the logs (no message content, names or numbers) into a file in
+  Downloads. If Ponte closes unexpectedly, it tells you the next time it opens.
+- **Discreet mode** (Ctrl+Shift+D): blurs the list, previews and messages until you hover over them.
+- **Calls:** microphone noise reduction (fans, keyboard) and camera background blur, both done on your own
+  computer, in Settings > Calls.
+- **Groups:** mentions of everyone (@everyone) can be muted group by group.
+- **Looks and notifications:** wallpaper with your own photo and a choice of notification sound.
+- **Emojis and flags** show on any Windows, with a bundled emoji font.
+- **Taskbar:** right-click Ponte's icon to open a recent chat.
+- **Initial sync 3 times faster** when linking an account with lots of history (only how data is written on your
+  computer changes; nothing changes in what goes to the server).
+
 ## 0.1.8
 
 Correção do menu das conversas.
