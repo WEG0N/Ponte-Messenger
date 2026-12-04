@@ -3,8 +3,8 @@
 //! amostras) nos canais que a biblioteca do WhatsApp consome.
 //!
 //! Fluxo:
-//! - **microfone:** dispositivo → 16 kHz → cancelamento de eco (com a referência alinhada) → quadros de 60 ms →
-//!   `mic`;
+//! - **microfone:** dispositivo → 16 kHz → cancelamento de eco (com a referência alinhada) → supressão de ruído
+//!   (se ligada) → quadros de 60 ms → `mic`;
 //! - **alto-falante:** `speaker` → fila de 16 kHz → taxa do dispositivo → alto-falante. O que de fato toca volta
 //!   como referência do eco.
 //!
@@ -12,6 +12,7 @@
 //! processamento a cada 10 ms. Tudo para quando o [`CallAudio`] é descartado.
 
 pub mod delay;
+pub mod denoise;
 pub mod resample;
 
 #[cfg(windows)]
@@ -102,6 +103,7 @@ pub struct CallAudio {
     /// Quadros decodificados do outro lado, para tocar.
     pub speaker: async_channel::Sender<Vec<i16>>,
     muted: Arc<AtomicBool>,
+    denoise: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
     /// Atraso de eco medido (ms), para diagnóstico.
@@ -122,12 +124,14 @@ impl CallAudio {
         let (mic_tx, mic_rx) = async_channel::bounded::<Vec<i16>>(4);
         let (spk_tx, spk_rx) = async_channel::bounded::<Vec<i16>>(8);
         let muted = Arc::new(AtomicBool::new(false));
+        let denoise = Arc::new(AtomicBool::new(true));
         let stop = Arc::new(AtomicBool::new(false));
         let delay_ms = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), AudioError>>();
         let switch = Arc::new(Mutex::new(None));
-        let (m2, s2, d2, w2) = (
+        let (m2, n2, s2, d2, w2) = (
             muted.clone(),
+            denoise.clone(),
             stop.clone(),
             delay_ms.clone(),
             switch.clone(),
@@ -140,6 +144,7 @@ impl CallAudio {
                     spk_rx,
                     Flags {
                         muted: m2,
+                        denoise: n2,
                         stop: s2,
                         delay_ms: d2,
                         switch: w2,
@@ -154,6 +159,7 @@ impl CallAudio {
                 mic: mic_rx,
                 speaker: spk_tx,
                 muted,
+                denoise,
                 stop,
                 thread: Some(thread),
                 delay_ms,
@@ -177,6 +183,11 @@ impl CallAudio {
 
     pub fn is_muted(&self) -> bool {
         self.muted.load(Ordering::Relaxed)
+    }
+
+    /// Supressão de ruído do microfone (ligada por padrão); vale na hora, sem reabrir nada.
+    pub fn set_noise_suppression(&self, on: bool) {
+        self.denoise.store(on, Ordering::Relaxed);
     }
 
     /// Troca o microfone e o alto-falante sem desligar a chamada: a thread reabre os fluxos no próximo ciclo.
@@ -206,6 +217,7 @@ fn lock(q: &Mutex<Queues>) -> std::sync::MutexGuard<'_, Queues> {
 /// Sinais compartilhados entre a chamada e a thread de áudio.
 struct Flags {
     muted: Arc<AtomicBool>,
+    denoise: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     delay_ms: Arc<std::sync::atomic::AtomicU32>,
     switch: Arc<Mutex<Option<DeviceChoice>>>,
@@ -220,6 +232,7 @@ fn run(
 ) {
     let Flags {
         muted,
+        denoise,
         stop,
         delay_ms,
         switch,
@@ -250,6 +263,7 @@ fn run(
     let hist_cap = delay::MAX_DELAY_MS * RATE as usize / 1000 + STEP * 4;
     let mut far_hist: VecDeque<f32> = VecDeque::with_capacity(hist_cap);
     let mut out_frame: Vec<i16> = Vec::with_capacity(CALL_FRAME);
+    let mut denoiser = denoise::Denoiser::new();
 
     while !stop.load(Ordering::Relaxed) {
         // Troca de microfone ou alto-falante pedida (J05): reabre os fluxos e recomeça a medir o eco.
@@ -316,6 +330,12 @@ fn run(
             let clean = {
                 let _ = &aligned;
                 mic16
+            };
+            // Supressão de ruído: desligada, o sinal passa direto (ao religar, o modelo leva alguns ms para se ajustar).
+            let clean = if denoise.load(Ordering::Relaxed) {
+                denoiser.process(&clean)
+            } else {
+                clean
             };
             let silent = muted.load(Ordering::Relaxed);
             for s in clean {

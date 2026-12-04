@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { commands, type CallDevices, type DevicePrefs } from "../../lib/ipc/bindings";
 import { errorText, t } from "../../lib/i18n";
+import { usePreferences } from "../../lib/prefs";
 
 /** Dispositivos das chamadas (J05): valem na hora, também na chamada em andamento. */
 export function DeviceSettings() {
   const [d, setD] = useState<CallDevices | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [p, savePrefs] = usePreferences();
   const load = () => void commands.callDevices().then(setD).catch((e: unknown) => setError(errorText(e)));
   useEffect(load, []);
   if (!d) return error ? <p className="m-0 text-xs text-danger">{error}</p> : null;
@@ -45,6 +47,28 @@ export function DeviceSettings() {
           </label>
         );
       })}
+      <label className="flex items-center justify-between gap-3">
+        <span>
+          <span className="block font-medium">{t("Reduzir ruído do microfone")}</span>
+          <span className="text-xs text-muted">{t("Tira ventilador, teclado e barulho de fundo da sua voz, no próprio computador.")}</span>
+        </span>
+        <input
+          type="checkbox"
+          checked={p.noise_suppression}
+          onChange={(e) => void savePrefs({ ...p, noise_suppression: e.target.checked }).catch((err: unknown) => setError(errorText(err)))}
+        />
+      </label>
+      <label className="flex items-center justify-between gap-3">
+        <span>
+          <span className="block font-medium">{t("Desfocar o fundo da câmera")}</span>
+          <span className="text-xs text-muted">{t("Borra o que está atrás de você no vídeo. O recorte é feito no próprio computador.")}</span>
+        </span>
+        <input
+          type="checkbox"
+          checked={p.background_blur}
+          onChange={(e) => void savePrefs({ ...p, background_blur: e.target.checked }).catch((err: unknown) => setError(errorText(err)))}
+        />
+      </label>
       <div className="flex items-center justify-between gap-2">
         <p className="m-0 text-xs text-muted">{t("Vale na hora, também numa chamada em andamento.")}</p>
         <button type="button" className="text-xs text-muted hover:text-text" onClick={load}>

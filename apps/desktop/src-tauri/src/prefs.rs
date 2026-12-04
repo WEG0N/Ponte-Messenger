@@ -317,6 +317,12 @@ pub(crate) async fn set_preferences(
     if old.global_shortcut != prefs.global_shortcut {
         crate::hotkey::apply(&app, prefs.global_shortcut);
     }
+    if old.noise_suppression != prefs.noise_suppression {
+        crate::calls::set_noise_suppression(prefs.noise_suppression);
+    }
+    if old.background_blur != prefs.background_blur {
+        crate::calls::set_background_blur(prefs.background_blur);
+    }
     let _ = PreferencesEvent(prefs).emit(&app);
     Ok(())
 }

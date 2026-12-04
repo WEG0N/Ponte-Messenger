@@ -5,3 +5,4 @@
 *.ico binary
 *.wav binary
 *.f32 binary
+*.onnx binary

@@ -167,7 +167,7 @@ pub(crate) async fn media_library(
     .await
     .map_err(|e| e.to_string())?;
     if biggest_first {
-        sized.sort_by(|a, b| b.1.cmp(&a.1));
+        sized.sort_by_key(|s| std::cmp::Reverse(s.1));
     }
     sized.truncate(600);
     let titles = {

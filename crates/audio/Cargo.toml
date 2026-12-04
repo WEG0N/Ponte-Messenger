@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 cpal = "0.18"
+# Supressão de ruído do microfone (RNNoise em Rust puro, BSD-3-Clause), só o modelo embutido.
+nnnoiseless = { version = "0.5", default-features = false }
 async-channel = "2"
 thiserror.workspace = true
 tracing.workspace = true

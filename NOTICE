@@ -21,6 +21,13 @@ LICENÇAS
    emojibase-data (licença MIT, Copyright (c) Miles Johnson), cujas anotações vêm do Unicode CLDR (licença Unicode
    v3, Copyright (c) Unicode, Inc.).
 
+5. A fonte de emojis Noto Color Emoji (pacote @fontsource/noto-color-emoji) é da Google, sob a SIL Open Font
+   License 1.1 (OFL-1.1). Ela acompanha o programa sem modificações e não é vendida separadamente.
+
+6. O modelo de recorte de pessoa usado no desfoque de fundo da câmera (crates/video/models/selfie_segmentation.onnx)
+   é uma conversão para ONNX do modelo de selfie do MediaPipe, Copyright (c) Google LLC, sob a licença Apache-2.0
+   (https://www.apache.org/licenses/LICENSE-2.0). Origem e hash em crates/video/models/PROVENIENCIA.md.
+
 CÓDIGO-FONTE
 
 Cada versão publicada vem acompanhada do código-fonte correspondente completo: este repositório na versão, mais a

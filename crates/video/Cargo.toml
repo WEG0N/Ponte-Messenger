@@ -12,6 +12,9 @@ async-channel = "2"
 thiserror.workspace = true
 tracing.workspace = true
 
+# Desfoque de fundo da câmera: o modelo de recorte de pessoa roda pela tract (ONNX em Rust puro, MIT/Apache-2.0).
+tract-onnx = { version = "0.23", default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
     "Win32_Media_MediaFoundation",

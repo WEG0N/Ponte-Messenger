@@ -6,6 +6,7 @@
 //! Cada um roda numa thread própria (os objetos COM ficam nela) e para quando é descartado.
 
 pub mod annexb;
+pub mod blur;
 pub mod frame;
 #[cfg(windows)]
 pub mod gif;
@@ -94,6 +95,8 @@ pub struct Sender {
     #[allow(dead_code)]
     tx: async_channel::Sender<Vec<u8>>,
     keyframe: Arc<AtomicBool>,
+    /// Desfoque de fundo (só na câmera).
+    blur: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
     source: Source,
@@ -151,16 +154,25 @@ impl Sender {
     /// Começa a codificar a fonte escolhida.
     #[cfg(windows)]
     pub fn start_source(source: Source) -> Result<Self, VideoError> {
+        Self::start_blurred(source, false)
+    }
+
+    /// Como [`Sender::start_source`], já com o desfoque de fundo ligado ou não desde o primeiro quadro (ligar depois
+    /// deixaria passar alguns quadros com o fundo).
+    #[cfg(windows)]
+    pub fn start_blurred(source: Source, blur: bool) -> Result<Self, VideoError> {
         let (tx, rx) = async_channel::bounded::<Vec<u8>>(4);
         let preview = Arc::new(Latest::default());
         let keyframe = Arc::new(AtomicBool::new(false));
+        let blur = Arc::new(AtomicBool::new(blur));
         let stop = Arc::new(AtomicBool::new(false));
-        let thread = spawn(&source, &tx, &preview, &keyframe, &stop)?;
+        let thread = spawn(&source, &tx, &preview, &keyframe, &blur, &stop)?;
         Ok(Self {
             frames: rx,
             preview,
             tx,
             keyframe,
+            blur,
             stop,
             thread: Some(thread),
             source,
@@ -175,7 +187,14 @@ impl Sender {
             return Ok(());
         }
         let stop = Arc::new(AtomicBool::new(false));
-        let thread = spawn(&source, &self.tx, &self.preview, &self.keyframe, &stop)?;
+        let thread = spawn(
+            &source,
+            &self.tx,
+            &self.preview,
+            &self.keyframe,
+            &self.blur,
+            &stop,
+        )?;
         self.stop.store(true, Ordering::Relaxed);
         if let Some(t) = self.thread.take() {
             let _ = t.join();
@@ -199,6 +218,11 @@ impl Sender {
     pub fn request_keyframe(&self) {
         self.keyframe.store(true, Ordering::Relaxed);
     }
+
+    /// Desfoque de fundo da câmera (a tela compartilhada nunca é borrada); vale no próximo quadro.
+    pub fn set_background_blur(&self, on: bool) {
+        self.blur.store(on, Ordering::Relaxed);
+    }
 }
 
 impl Drop for Sender {
@@ -218,12 +242,14 @@ fn spawn(
     tx: &async_channel::Sender<Vec<u8>>,
     preview: &Arc<Latest>,
     keyframe: &Arc<AtomicBool>,
+    blur: &Arc<AtomicBool>,
     stop: &Arc<AtomicBool>,
 ) -> Result<std::thread::JoinHandle<()>, VideoError> {
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), VideoError>>();
-    let (p2, k2, s2, tx, src) = (
+    let (p2, k2, b2, s2, tx, src) = (
         preview.clone(),
         keyframe.clone(),
+        blur.clone(),
         stop.clone(),
         tx.clone(),
         source.clone(),
@@ -250,8 +276,10 @@ fn spawn(
                 }
             };
             let mut n = 0u64;
+            let camera = matches!(src, Source::Camera(_));
+            let mut blurrer: Option<blur::BackgroundBlur> = None;
             while !s2.load(Ordering::Relaxed) {
-                let f = match cap.read() {
+                let mut f = match cap.read() {
                     Ok(Some(f)) => f,
                     Ok(None) => continue,
                     Err(e) => {
@@ -259,6 +287,14 @@ fn spawn(
                         break;
                     }
                 };
+                // Desfoque de fundo: o modelo sobe na primeira vez e para quando desligam (libera a thread dele).
+                if camera && b2.load(Ordering::Relaxed) {
+                    blurrer
+                        .get_or_insert_with(blur::BackgroundBlur::new)
+                        .apply(&mut f);
+                } else {
+                    blurrer = None;
+                }
                 if k2.swap(false, Ordering::Relaxed) {
                     enc.force_keyframe();
                 }

@@ -51,7 +51,7 @@ pub(crate) async fn open_chat_window(
     .inner_size(520.0, 760.0)
     .min_inner_size(360.0, 420.0)
     // Segurança: como a principal, só carrega o próprio app.
-    .on_navigation(|url| crate::external::internal(url))
+    .on_navigation(crate::external::internal)
     .build()
     .map(|_| ())
     .map_err(|e| e.to_string())

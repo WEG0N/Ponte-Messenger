@@ -584,8 +584,16 @@ fn open_media(
     let prefs = crate::devices::load(dir);
     let audio = ponte_audio::CallAudio::start_with(&crate::devices::audio_choice(&prefs))
         .map_err(|e| e.to_string())?;
+    let general = crate::prefs::load(dir);
+    audio.set_noise_suppression(general.noise_suppression);
     let sender = if video {
-        Some(ponte_video::Sender::start(prefs.camera).map_err(|e| e.to_string())?)
+        Some(
+            ponte_video::Sender::start_blurred(
+                ponte_video::Source::Camera(prefs.camera),
+                general.background_blur,
+            )
+            .map_err(|e| e.to_string())?,
+        )
     } else {
         None
     };
@@ -783,7 +791,9 @@ async fn send_video(
     if let Some(r) = switched {
         return r;
     }
-    let sender = ponte_video::Sender::start_source(source).map_err(|e| e.to_string())?;
+    let sender =
+        ponte_video::Sender::start_blurred(source, crate::prefs::load(&core.dir).background_blur)
+            .map_err(|e| e.to_string())?;
     let feeds = current()
         .as_ref()
         .map(|c| c.feeds.clone())
@@ -868,6 +878,20 @@ pub(crate) async fn list_monitors() -> Result<Vec<MonitorOption>, String> {
     }
     #[cfg(not(windows))]
     Ok(vec![])
+}
+
+/// Desfoque de fundo da câmera ligado ou desligado (configurações ou janela da chamada): vale no próximo quadro.
+pub(crate) fn set_background_blur(on: bool) {
+    if let Some(s) = current().as_ref().and_then(|c| c.sender.as_ref()) {
+        s.set_background_blur(on);
+    }
+}
+
+/// Supressão de ruído do microfone ligada ou desligada nas configurações: vale na chamada em andamento.
+pub(crate) fn set_noise_suppression(on: bool) {
+    if let Some(a) = current().as_ref().and_then(|c| c.audio.as_ref()) {
+        a.set_noise_suppression(on);
+    }
 }
 
 /// Dispositivos trocados nas configurações ou na janela da chamada (J05): valem na chamada em andamento.
