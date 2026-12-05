@@ -45,6 +45,11 @@ pub struct Preferences {
     /// Não perturbe (M08): sem avisos até este instante (ms); 0 = desligado, -1 = até desligar. O modo Foco do
     /// Windows já segura os avisos do sistema sozinho.
     pub dnd_until_ms: f64,
+    /// Não perturbe todo dia num horário (M08), de `dnd_from` a `dnd_to`, em minutos desde a meia-noite (hora
+    /// deste computador). Se `dnd_from` > `dnd_to`, o horário atravessa a meia-noite (ex.: 22h às 7h).
+    pub dnd_schedule: bool,
+    pub dnd_from: u32,
+    pub dnd_to: u32,
     /// Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04).
     pub global_shortcut: bool,
     /// Trocar texto por emoji ao digitar (":)" vira 🙂).
@@ -104,6 +109,9 @@ impl Default for Preferences {
             start_minimized: true,
             auto_update: true,
             dnd_until_ms: 0.0,
+            dnd_schedule: false,
+            dnd_from: 22 * 60,
+            dnd_to: 7 * 60,
             global_shortcut: false,
             emoji_replace: true,
             wallpaper: "default".into(),
@@ -124,6 +132,8 @@ impl Preferences {
     /// Corrige valores fora da faixa (arquivo editado à mão, versão antiga).
     pub fn sanitized(mut self) -> Self {
         self.zoom = self.zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        self.dnd_from = self.dnd_from.min(DAY_MINUTES - 1);
+        self.dnd_to = self.dnd_to.min(DAY_MINUTES - 1);
         // "doodles" era a opção dos desenhos antes de eles virarem o padrão.
         if self.wallpaper == "doodles" || !WALLPAPERS.contains(&self.wallpaper.as_str()) {
             "default".clone_into(&mut self.wallpaper);
@@ -175,12 +185,45 @@ pub fn toast_body(p: &Preferences, body: String) -> String {
     }
 }
 
-/// Se a conversa deve avisar, pelo tipo.
-/// Não perturbe ligado agora (M08).
+/// Não perturbe ligado agora à mão (M08).
 pub fn dnd_active(p: &Preferences, now_ms: i64) -> bool {
     p.dnd_until_ms < 0.0 || p.dnd_until_ms > now_ms as f64
 }
 
+pub const DAY_MINUTES: u32 = 24 * 60;
+
+/// `minute` (desde a meia-noite) está no horário de `from` (incluso) a `to` (excluso); atravessa a meia-noite
+/// quando `from` > `to`. Início igual ao fim = horário vazio.
+pub fn in_window(from: u32, to: u32, minute: u32) -> bool {
+    if from <= to {
+        (from..to).contains(&minute)
+    } else {
+        minute >= from || minute < to
+    }
+}
+
+/// Não perturbe valendo agora: ligado à mão ou dentro do horário diário. `minute` = hora local em minutos.
+pub fn dnd_now(p: &Preferences, now_ms: i64, minute: u32) -> bool {
+    dnd_active(p, now_ms) || (p.dnd_schedule && in_window(p.dnd_from, p.dnd_to, minute))
+}
+
+/// Hora local deste computador, em minutos desde a meia-noite.
+#[cfg(windows)]
+pub fn local_minute() -> u32 {
+    // SAFETY: GetLocalTime só preenche e devolve uma estrutura, sem ponteiros nossos.
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    u32::from(t.wHour) * 60 + u32::from(t.wMinute)
+}
+
+#[cfg(not(windows))]
+pub fn local_minute() -> u32 {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    u32::try_from((secs / 60) % u64::from(DAY_MINUTES)).unwrap_or(0)
+}
+
+/// Se a conversa deve avisar, pelo tipo.
 pub fn notifies(p: &Preferences, group: bool) -> bool {
     if group {
         p.notify_groups
@@ -380,5 +423,31 @@ mod dnd_tests {
         assert!(!dnd_active(&p, 2_000), "termina no horário marcado");
         p.dnd_until_ms = -1.0;
         assert!(dnd_active(&p, i64::MAX / 2), "até desligar");
+    }
+
+    #[test]
+    fn daily_schedule() {
+        // 22h às 7h: atravessa a meia-noite.
+        assert!(in_window(1320, 420, 1320) && in_window(1320, 420, 0) && in_window(1320, 420, 419));
+        assert!(
+            !in_window(1320, 420, 420) && !in_window(1320, 420, 720) && !in_window(1320, 420, 1319)
+        );
+        // 13h às 14h, no mesmo dia.
+        assert!(in_window(780, 840, 780) && !in_window(780, 840, 840) && !in_window(780, 840, 0));
+        // Início igual ao fim: nunca.
+        assert!(!in_window(600, 600, 600));
+        let mut p = Preferences::default();
+        assert!(!dnd_now(&p, 0, 1380), "horário desligado");
+        p.dnd_schedule = true;
+        assert!(dnd_now(&p, 0, 1380) && !dnd_now(&p, 0, 600));
+        p.dnd_until_ms = -1.0;
+        assert!(dnd_now(&p, 0, 600), "ligado à mão vale fora do horário");
+        let s = Preferences {
+            dnd_from: 99_999,
+            dnd_to: 5_000,
+            ..Preferences::default()
+        }
+        .sanitized();
+        assert_eq!((s.dnd_from, s.dnd_to), (1439, 1439));
     }
 }

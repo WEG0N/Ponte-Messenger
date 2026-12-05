@@ -19,6 +19,7 @@ const base: MessageView = {
   revoked: false,
   starred: false,
   forwarded: false,
+  forwarded_many: false,
   view_once: false,
   gif: false,
   round: false,

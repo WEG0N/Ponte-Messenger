@@ -84,6 +84,15 @@ else
   step smoke 1 $t
 fi
 
+echo "== visual"
+t=$SECONDS
+if [ -f "$LOGS/pipeline-release.exit" ] && [ "$(cat "$LOGS/pipeline-release.exit")" = 0 ]; then
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/visual.ps1 -Exe "$CARGO_TARGET_DIR\\release\\ponte.exe" 2>&1 | tail -12
+  step visual "${PIPESTATUS[0]}" $t
+else
+  step visual 1 $t
+fi
+
 echo "pipeline_exit=$FAILED"
 echo "seconds=$(($SECONDS - START))"
 exit $FAILED

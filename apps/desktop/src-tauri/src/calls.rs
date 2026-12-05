@@ -332,6 +332,9 @@ pub(crate) async fn on_incoming(
         ),
         None => name_of(core, &from).await,
     };
+    // Conversa da chamada, para a exceção do Não perturbe.
+    #[cfg(windows)]
+    let dnd_chat = group.clone().unwrap_or_else(|| from.clone());
     let mut view = blank(call_id.clone(), from, name.clone(), false, video);
     view.peer_video = video && !is_group;
     view.group = group;
@@ -344,11 +347,17 @@ pub(crate) async fn on_incoming(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
-        // Não perturbe (M08): sem aviso; a janela da chamada aparece de qualquer jeito.
+        // Não perturbe (M08): sem aviso, a menos que a conversa seja exceção; a janela da chamada aparece de
+        // qualquer jeito.
         let p = crate::prefs::load(&core.dir);
-        if let Some(tx) = tx
-            .filter(|_| p.notify_calls && !crate::prefs::dnd_active(&p, ponte_wa_adapter::now_ms()))
-        {
+        let quiet =
+            crate::prefs::dnd_now(&p, ponte_wa_adapter::now_ms(), crate::prefs::local_minute())
+                && {
+                    !with_db(core, move |c| ponte_sync::dnd_exception(c, &dnd_chat))
+                        .await
+                        .unwrap_or(false)
+                };
+        if let Some(tx) = tx.filter(|_| p.notify_calls && !quiet) {
             let kind = match (is_group, video) {
                 (true, true) => crate::ui_lang::tr("Chamada de vídeo em grupo"),
                 (true, false) => crate::ui_lang::tr("Chamada de voz em grupo"),

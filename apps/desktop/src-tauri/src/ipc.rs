@@ -1025,7 +1025,25 @@ pub(crate) async fn delete_chat_list(
     Ok(())
 }
 
-/// Respostas rápidas (C32) e se a conta é comercial (só aí a interface aparece).
+/// A conversa avisa mesmo com o Não perturbe ligado (M08).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn dnd_exception(core: State<'_, Core>, jid: String) -> Result<bool, String> {
+    with_db(&core, move |c| ponte_sync::dnd_exception(c, &jid)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_dnd_exception(
+    core: State<'_, Core>,
+    jid: String,
+    on: bool,
+) -> Result<(), String> {
+    with_db(&core, move |c| ponte_sync::set_dnd_exception(c, &jid, on)).await
+}
+
+/// Respostas rápidas (C32) e se a conta é comercial. Na comercial, as sincronizadas com o celular; na comum, as
+/// respostas prontas pessoais, que ficam só neste computador.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct QuickRepliesView {
     pub business: bool,
@@ -1036,9 +1054,14 @@ pub struct QuickRepliesView {
 #[specta::specta]
 pub(crate) async fn quick_replies(core: State<'_, Core>) -> Result<QuickRepliesView, String> {
     with_db(&core, |c| {
+        let business = ponte_sync::is_business(c)?;
         Ok(QuickRepliesView {
-            business: ponte_sync::is_business(c)?,
-            items: ponte_sync::quick_replies(c)?,
+            business,
+            items: if business {
+                ponte_sync::quick_replies(c)?
+            } else {
+                ponte_sync::personal_replies(c)?
+            },
         })
     })
     .await
@@ -1067,6 +1090,25 @@ pub(crate) async fn save_quick_reply(
     let message = message.trim().to_owned();
     if message.is_empty() || message.chars().count() > MAX_TEXT_CHARS {
         return Err("escreva o texto da resposta rápida".into());
+    }
+    let (business, personal) = with_db(&core, |c| {
+        Ok((
+            ponte_sync::is_business(c)?,
+            ponte_sync::personal_replies(c)?,
+        ))
+    })
+    .await?;
+    if !business {
+        // Conta comum: resposta pronta pessoal, só neste computador.
+        if personal.iter().any(|q| {
+            Some(q.id.as_str()) != id.as_deref() && q.shortcut.eq_ignore_ascii_case(&shortcut)
+        }) {
+            return Err("já existe uma resposta rápida com esse atalho".into());
+        }
+        return with_db(&core, move |c| {
+            ponte_sync::save_personal_reply(c, id.as_deref(), &shortcut, &message)
+        })
+        .await;
     }
     let (items, next) = with_db(&core, |c| {
         Ok((
@@ -1117,6 +1159,10 @@ pub(crate) async fn delete_quick_reply(
     core: State<'_, Core>,
     id: String,
 ) -> Result<(), String> {
+    if id.starts_with('p') {
+        // Resposta pronta pessoal (conta comum): só neste computador.
+        return with_db(&core, move |c| ponte_sync::delete_personal_reply(c, &id)).await;
+    }
     engine(&core)
         .await?
         .delete_quick_reply(&id)
@@ -1540,6 +1586,25 @@ async fn retry_send(
     Ok(())
 }
 
+/// Mensagem de voz recebida tocada (D07): o autor recebe o recibo "reproduzida". Sem conexão, não é reenviado.
+#[tauri::command]
+#[specta::specta]
+async fn mark_voice_played(
+    core: State<'_, Core>,
+    jid: String,
+    id: String,
+    sender: Option<String>,
+) -> Result<(), String> {
+    let marks = [ReadMark { id, sender }];
+    match engine(&core).await?.mark_played(&jid, &marks).await {
+        Ok(()) | Err(EngineError::Offline | EngineError::NotRunning) => Ok(()),
+        Err(e) => {
+            tracing::warn!(erro = %e, "recibo de reproduzida falhou");
+            Ok(())
+        }
+    }
+}
+
 /// Conversa aberta e visível (B05, C13): confirma a leitura das recebidas e marca como lida neste computador.
 /// Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
 #[tauri::command]
@@ -1724,6 +1789,13 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             answer_choice,
             send_media,
             mark_chat_read,
+            mark_voice_played,
+            dnd_exception,
+            crate::stickers::person_mask,
+            crate::snapshots::snapshot_mode,
+            crate::snapshots::snapshot,
+            crate::snapshots::snapshot_done,
+            set_dnd_exception,
             set_activity,
             get_draft,
             set_draft,

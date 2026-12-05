@@ -5,7 +5,9 @@
 
 use diesel::{Connection, SqliteConnection};
 use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus, SyncFact};
-use ponte_sync::{apply, due_outbox, enqueue_forward, is_forwarded, messages};
+use ponte_sync::{
+    FORWARDED_MANY, apply, due_outbox, enqueue_forward, forward_score, is_forwarded, messages,
+};
 
 const A: &str = "5511900000001@s.whatsapp.net";
 const B: &str = "5511900000002@s.whatsapp.net";
@@ -95,4 +97,50 @@ fn chat_summary_returns_the_requested_chat() {
             .unwrap()
             .is_none()
     );
+}
+
+/// C05: a contagem de encaminhamentos sobe a cada reencaminhamento; com 5 ou mais, "Encaminhada com frequência".
+#[test]
+fn forward_score_grows_and_marks_frequently_forwarded() {
+    let mut c = db();
+    apply(
+        &mut c,
+        &[
+            SyncFact::Message(MessageRecord {
+                chat: A.into(),
+                id: "R".into(),
+                sender: None,
+                from_me: false,
+                ts_ms: 1,
+                kind: MessageKind::Text,
+                text: Some("corrente".into()),
+                quoted: None,
+            }),
+            SyncFact::Forwarded {
+                chat: A.into(),
+                id: "R".into(),
+                score: 4,
+            },
+            // O mesmo fato de novo, com contagem menor (histórico): não desce.
+            SyncFact::Forwarded {
+                chat: A.into(),
+                id: "R".into(),
+                score: 2,
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!(forward_score(&mut c, A, "R").unwrap(), Some(4));
+    let m = messages(&mut c, A, None, 10).unwrap().pop().unwrap();
+    assert!(m.forwarded && !m.forwarded_many);
+
+    enqueue_forward(&mut c, B, "F", A, "R", 10)
+        .unwrap()
+        .unwrap();
+    assert_eq!(forward_score(&mut c, B, "F").unwrap(), Some(FORWARDED_MANY));
+    let m = messages(&mut c, B, None, 10).unwrap().pop().unwrap();
+    assert!(m.forwarded && m.forwarded_many);
+
+    // Uma mensagem comum encaminhada conta 1.
+    assert_eq!(forward_score(&mut c, A, "nada").unwrap(), None);
 }

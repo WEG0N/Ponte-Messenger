@@ -173,6 +173,7 @@ pub trait WaEngine: Send + Sync + 'static {
         id: &str,
         text: Option<&str>,
         media: Option<&MediaRef>,
+        score: u32,
     ) -> Result<(), EngineError>;
     /// Baixa a mídia direto para o arquivo cifrado `dest` (nunca fica aberta no disco) e o devolve.
     async fn download_media(&self, media: &MediaRef, dest: EncFile)
@@ -185,6 +186,12 @@ pub trait WaEngine: Send + Sync + 'static {
     async fn check_number(&self, phone: &str) -> Result<Option<String>, EngineError>;
     /// Confirma a leitura das mensagens recebidas (C13, B05). `sender` é o autor, em grupos.
     async fn mark_read(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError>;
+    /// Avisa o autor que a mensagem de voz recebida foi ouvida (D07, recibo "reproduzida"). `sender` é o autor, em
+    /// grupos. O padrão não faz nada (motor simulado).
+    async fn mark_played(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError> {
+        let _ = (chat, messages);
+        Ok(())
+    }
     /// Avisa que esta conta está digitando, gravando ou parou (C14).
     async fn set_activity(&self, chat: &str, activity: Activity) -> Result<(), EngineError>;
     /// Dados atuais do grupo, buscados no servidor (F09), com os participantes já com o número quando conhecido.

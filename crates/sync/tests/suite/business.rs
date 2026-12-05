@@ -6,7 +6,10 @@
 
 use diesel::{Connection, SqliteConnection};
 use ponte_core_domain::chat::SyncFact;
-use ponte_sync::{apply, chat_lists, is_business, next_quick_reply_id, quick_replies};
+use ponte_sync::{
+    apply, chat_lists, delete_personal_reply, is_business, next_quick_reply_id, personal_replies,
+    quick_replies, save_personal_reply,
+};
 
 fn db() -> SqliteConnection {
     let mut c = SqliteConnection::establish(":memory:").unwrap();
@@ -86,4 +89,29 @@ fn quick_replies_newest_wins_and_delete_hides() {
     .unwrap();
     assert!(quick_replies(&mut c).unwrap().is_empty());
     assert!(!is_business(&mut c).unwrap());
+}
+
+/// Conta comum: respostas prontas pessoais, só neste computador, sem tornar a conta "comercial".
+#[test]
+fn personal_replies_stay_local() {
+    let mut c = db();
+    let a = save_personal_reply(&mut c, None, "pix", "Pix: chave aleatória").unwrap();
+    let b = save_personal_reply(&mut c, None, "chego", "Chego em 10 min").unwrap();
+    assert!(a.starts_with('p') && b.starts_with('p') && a != b);
+    let l = personal_replies(&mut c).unwrap();
+    assert_eq!(
+        l.iter().map(|q| q.shortcut.as_str()).collect::<Vec<_>>(),
+        ["chego", "pix"]
+    );
+    assert!(!is_business(&mut c).unwrap());
+    assert!(quick_replies(&mut c).unwrap().is_empty());
+
+    save_personal_reply(&mut c, Some(&a), "pix", "Pix: outra chave").unwrap();
+    let l = personal_replies(&mut c).unwrap();
+    assert_eq!(l[1].message, "Pix: outra chave");
+    assert!(save_personal_reply(&mut c, Some("p999"), "x", "y").is_err());
+    assert!(save_personal_reply(&mut c, Some("7"), "x", "y").is_err());
+
+    delete_personal_reply(&mut c, &b).unwrap();
+    assert_eq!(personal_replies(&mut c).unwrap().len(), 1);
 }

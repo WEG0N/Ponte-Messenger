@@ -298,10 +298,12 @@ pub enum SyncFact {
         id: String,
         media: MediaRef,
     },
-    /// A mensagem é encaminhada (C05): mostra o rótulo "Encaminhada".
+    /// A mensagem é encaminhada (C05): mostra o rótulo "Encaminhada"; com `score` 5 ou mais, "Encaminhada com
+    /// frequência". `score` = quantas vezes já foi encaminhada (1 = só agora).
     Forwarded {
         chat: String,
         id: String,
+        score: u32,
     },
     /// Enquete (C17): pergunta, opções e o segredo que decifra os votos. `creator` = quem criou ("me" para esta conta).
     Poll {

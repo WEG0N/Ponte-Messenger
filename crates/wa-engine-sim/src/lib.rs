@@ -1233,6 +1233,7 @@ impl WaEngine for SimulatedEngine {
         id: &str,
         text: Option<&str>,
         _media: Option<&ponte_core_domain::chat::MediaRef>,
+        _score: u32,
     ) -> Result<(), EngineError> {
         self.send_text(chat, id, text.unwrap_or(""), None).await
     }

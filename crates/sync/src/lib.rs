@@ -521,14 +521,19 @@ pub(crate) fn apply_one(c: &mut SqliteConnection, f: &SyncFact) -> R<()> {
             .bind::<Nullable<BigInt>, _>(media.key_timestamp)
             .execute(c)?;
         }
-        SyncFact::Forwarded { chat, id } => {
+        SyncFact::Forwarded { chat, id, score } => {
             if gone(c, chat, id)? {
                 return Ok(());
             }
-            fixed("INSERT OR IGNORE INTO message_forwarded (chat, id) VALUES (?, ?)")
-                .bind::<Text, _>(chat)
-                .bind::<Text, _>(id)
-                .execute(c)?;
+            // A contagem só sobe (o mesmo fato pode chegar de novo pelo histórico).
+            fixed(
+                "INSERT INTO message_forwarded (chat, id, score) VALUES (?, ?, ?)
+                 ON CONFLICT (chat, id) DO UPDATE SET score = MAX(score, excluded.score)",
+            )
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .bind::<BigInt, _>(i64::from((*score).max(1)))
+            .execute(c)?;
         }
         SyncFact::AvatarChanged { jid } => {
             fixed(
@@ -1123,6 +1128,105 @@ pub fn is_business(c: &mut SqliteConnection) -> R<bool> {
     Ok(r.b != 0)
 }
 
+/// Respostas prontas pessoais (conta comum): só neste computador. O id leva o prefixo `p` para não se confundir
+/// com o das respostas sincronizadas.
+pub fn personal_replies(c: &mut SqliteConnection) -> R<Vec<QuickReplyView>> {
+    #[derive(QueryableByName)]
+    struct Q {
+        #[diesel(sql_type = BigInt)]
+        id: i64,
+        #[diesel(sql_type = Text)]
+        shortcut: String,
+        #[diesel(sql_type = Text)]
+        message: String,
+    }
+    let rows: Vec<Q> = fixed(
+        "SELECT id, shortcut, message FROM personal_replies ORDER BY shortcut COLLATE NOCASE, id",
+    )
+    .load(c)?;
+    Ok(rows
+        .into_iter()
+        .map(|q| QuickReplyView {
+            id: format!("p{}", q.id),
+            shortcut: q.shortcut,
+            message: q.message,
+            keywords: vec![],
+            count: 0,
+        })
+        .collect())
+}
+
+fn personal_id(id: &str) -> Option<i64> {
+    id.strip_prefix('p')?.parse().ok()
+}
+
+/// Cria (`id` = None) ou edita uma resposta pronta pessoal; devolve o id. O atalho já vem validado.
+pub fn save_personal_reply(
+    c: &mut SqliteConnection,
+    id: Option<&str>,
+    shortcut: &str,
+    message: &str,
+) -> R<String> {
+    if let Some(id) = id {
+        let n = personal_id(id)
+            .ok_or_else(|| SyncError::Rejected("resposta pronta não encontrada".into()))?;
+        let changed = fixed("UPDATE personal_replies SET shortcut = ?, message = ? WHERE id = ?")
+            .bind::<Text, _>(shortcut)
+            .bind::<Text, _>(message)
+            .bind::<BigInt, _>(n)
+            .execute(c)?;
+        if changed == 0 {
+            return Err(SyncError::Rejected("resposta pronta não encontrada".into()));
+        }
+        return Ok(id.to_owned());
+    }
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        id: i64,
+    }
+    let r: N = fixed("INSERT INTO personal_replies (shortcut, message) VALUES (?, ?) RETURNING id")
+        .bind::<Text, _>(shortcut)
+        .bind::<Text, _>(message)
+        .get_result(c)?;
+    Ok(format!("p{}", r.id))
+}
+
+/// Apaga a resposta pronta pessoal.
+pub fn delete_personal_reply(c: &mut SqliteConnection, id: &str) -> R<()> {
+    let n = personal_id(id)
+        .ok_or_else(|| SyncError::Rejected("resposta pronta não encontrada".into()))?;
+    fixed("DELETE FROM personal_replies WHERE id = ?")
+        .bind::<BigInt, _>(n)
+        .execute(c)?;
+    Ok(())
+}
+
+/// A conversa avisa mesmo com o Não perturbe ligado (M08).
+pub fn dnd_exception(c: &mut SqliteConnection, chat: &str) -> R<bool> {
+    #[derive(QueryableByName)]
+    struct N {
+        #[diesel(sql_type = BigInt)]
+        n: i64,
+    }
+    let r: N = fixed("SELECT EXISTS (SELECT 1 FROM dnd_exceptions WHERE chat = ?) AS n")
+        .bind::<Text, _>(chat)
+        .get_result(c)?;
+    Ok(r.n == 1)
+}
+
+/// Liga ou desliga a exceção do Não perturbe para a conversa.
+pub fn set_dnd_exception(c: &mut SqliteConnection, chat: &str, on: bool) -> R<()> {
+    if on {
+        fixed("INSERT OR IGNORE INTO dnd_exceptions (chat) VALUES (?)")
+    } else {
+        fixed("DELETE FROM dnd_exceptions WHERE chat = ?")
+    }
+    .bind::<Text, _>(chat)
+    .execute(c)?;
+    Ok(())
+}
+
 /// Próximo id de resposta rápida livre.
 pub fn next_quick_reply_id(c: &mut SqliteConnection) -> R<String> {
     #[derive(QueryableByName)]
@@ -1611,6 +1715,8 @@ pub struct MessageView {
     pub revoked: bool,
     pub starred: bool,
     pub forwarded: bool,
+    /// Encaminhada muitas vezes (C05): "Encaminhada com frequência".
+    pub forwarded_many: bool,
     /// Visualização única (C16): o conteúdo não aparece aqui.
     pub view_once: bool,
     /// O vídeo é um GIF (D04): toca em loop, sem som.
@@ -1887,7 +1993,7 @@ pub fn messages(
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
                 md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local,
-                (fw.id IS NOT NULL) AS fwd, (vo.id IS NOT NULL) AS vo, (gf.id IS NOT NULL) AS gif, (rv.id IS NOT NULL) AS round, al.album, cd.card,
+                COALESCE(fw.score, 0) AS fwd, (vo.id IS NOT NULL) AS vo, (gf.id IS NOT NULL) AS gif, (rv.id IS NOT NULL) AS round, al.album, cd.card,
                 CASE WHEN ar.admin = 'me' THEN 'me'
                      ELSE COALESCE(ac.full_name, ac.first_name, ac.push_name, ar.admin) END AS revoked_by
          FROM messages m
@@ -2035,7 +2141,8 @@ pub fn messages(
                 edited,
                 revoked,
                 starred: r.starred == 1,
-                forwarded: r.fwd == 1,
+                forwarded: r.fwd >= 1,
+                forwarded_many: r.fwd >= i64::from(FORWARDED_MANY),
                 view_once: r.vo == 1,
                 gif: r.gif == 1,
                 round: r.round == 1,
@@ -3079,18 +3186,26 @@ pub fn set_avatar(c: &mut SqliteConnection, jid: &str, file: Option<&str>, now_m
 
 /// A mensagem está marcada como encaminhada.
 pub fn is_forwarded(c: &mut SqliteConnection, chat: &str, id: &str) -> R<bool> {
+    Ok(forward_score(c, chat, id)?.is_some())
+}
+
+/// Quantas vezes a mensagem já foi encaminhada (C05); `None` se não é encaminhada.
+pub fn forward_score(c: &mut SqliteConnection, chat: &str, id: &str) -> R<Option<u32>> {
     #[derive(QueryableByName)]
     struct N {
         #[diesel(sql_type = BigInt)]
-        n: i64,
+        score: i64,
     }
-    let r: N =
-        fixed("SELECT EXISTS (SELECT 1 FROM message_forwarded WHERE chat = ? AND id = ?) AS n")
-            .bind::<Text, _>(chat)
-            .bind::<Text, _>(id)
-            .get_result(c)?;
-    Ok(r.n == 1)
+    let r: Option<N> = fixed("SELECT score FROM message_forwarded WHERE chat = ? AND id = ?")
+        .bind::<Text, _>(chat)
+        .bind::<Text, _>(id)
+        .get_result(c)
+        .optional()?;
+    Ok(r.map(|n| u32::try_from(n.score).unwrap_or(1).max(1)))
 }
+
+/// A partir de quantas vezes encaminhada aparece "Encaminhada com frequência" (como o app oficial).
+pub const FORWARDED_MANY: u32 = 5;
 
 /// Encaminhar (C05): nova mensagem pendente em `to`, com o texto atual e a mídia da original. A mídia reaproveita o
 /// arquivo que já está no servidor (como o app oficial: nada é enviado de novo). `Err` se não dá para encaminhar.
@@ -3115,6 +3230,8 @@ pub fn enqueue_forward(
     if media.is_none() && t.body.as_deref().is_none_or(|b| b.trim().is_empty()) {
         return Ok(Err("esta mensagem não pode ser encaminhada"));
     }
+    // A nova leva a contagem da original + 1 (a original, se não era encaminhada, conta 0).
+    let score = forward_score(c, from_chat, from_id)?.unwrap_or(0) + 1;
     c.immediate_transaction(|c| {
         apply_one(
             c,
@@ -3143,6 +3260,7 @@ pub fn enqueue_forward(
             SyncFact::Forwarded {
                 chat: to.to_owned(),
                 id: new_id.to_owned(),
+                score,
             },
             SyncFact::Status {
                 chat: to.to_owned(),

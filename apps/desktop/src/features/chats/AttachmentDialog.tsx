@@ -6,6 +6,7 @@ import { formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { errorText, t } from "../../lib/i18n";
 import { useMentionPicker } from "./MentionPicker";
+import { savedQuality, saveQuality, shrinkPhoto, type PhotoQuality } from "../../lib/photoQuality";
 
 const ImageEditor = lazy(() => import("./ImageEditor").then((m) => ({ default: m.ImageEditor })));
 
@@ -95,6 +96,9 @@ export function AttachmentDialog({
   // Visualização única (C16): só para uma foto ou um vídeo sozinho.
   const canViewOnce = items.length === 1 && (items[0]?.kind === "image" || items[0]?.kind === "video");
   const [viewOnce, setViewOnce] = useState(false);
+  // Qualidade das fotos (D01): "Padrão" (até 1600 px) ou "HD" (até 4096 px), lembrada neste computador.
+  const hasPhotos = items.some((it) => it.kind === "image" && !it.gif);
+  const [quality, setQuality] = useState<PhotoQuality>(savedQuality);
   const [current, setCurrent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +127,8 @@ export function AttachmentDialog({
         !(canViewOnce && viewOnce) && images + videos >= 2 && images + videos === items.length
           ? await commands.startAlbum(chat, images, videos).catch(() => null)
           : null;
-      for (const [i, it] of items.entries()) {
+      for (const [i, original] of items.entries()) {
+        const it = await shrinkPhoto(original, quality);
         const m = await readMeta(it);
         await commands.sendMedia(
           chat,
@@ -199,6 +204,32 @@ export function AttachmentDialog({
               <span className="block text-xs text-muted">{t("Quem receber pode abrir uma vez só; depois some.")}</span>
             </span>
           </label>
+        )}
+        {hasPhotos && (
+          <div className="flex items-center gap-3 text-sm" role="radiogroup" aria-label={t("Qualidade da foto")}>
+            <span className="text-muted">{t("Qualidade da foto")}</span>
+            {(
+              [
+                ["standard", t("Padrão"), t("Até 1600 px: leve e rápida")],
+                ["hd", t("HD"), t("Até 4096 px: mais detalhes, arquivo maior")],
+              ] as const
+            ).map(([q, label, hint]) => (
+              <button
+                key={q}
+                type="button"
+                role="radio"
+                aria-checked={quality === q}
+                title={hint}
+                className={`rounded-full border px-3 py-1 ${quality === q ? "border-accent bg-accent-soft font-medium" : "border-border hover:bg-surface-2"}`}
+                onClick={() => {
+                  setQuality(q);
+                  saveQuality(q);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         )}
         <div className="relative flex items-end gap-2">
           {mention.list}

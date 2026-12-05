@@ -17,6 +17,7 @@ import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { Gallery } from "../chats/ContactPanel";
 import { ChatTimerSetting } from "../chats/ChatTimer";
+import { DndException } from "../chats/DndException";
 import { AddMembersDialog } from "./AddMembersDialog";
 import { errorText, plural, t } from "../../lib/i18n";
 import { usePreferences } from "../../lib/prefs";
@@ -438,6 +439,9 @@ export function GroupPanel({
             </div>
 
             <EveryoneMentions jid={jid} />
+            <div className="border-t-8 border-surface-2 py-3">
+              <DndException jid={jid} className="px-5" />
+            </div>
 
             {group.i_am_admin && (
               <div className={section}>

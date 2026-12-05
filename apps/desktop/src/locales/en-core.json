@@ -226,5 +226,12 @@
   "agende para pelo menos 1 minuto à frente": "schedule at least 1 minute ahead",
   "arquivo grande demais": "file too large",
   "escolha no máximo 2000 arquivos de uma vez": "choose at most 2000 files at a time",
-  "no máximo {0} mensagens agendadas ao mesmo tempo": "at most {0} scheduled messages at a time"
+  "no máximo {0} mensagens agendadas ao mesmo tempo": "at most {0} scheduled messages at a time",
+  "a captura não respondeu": "the capture did not respond",
+  "capturas desligadas": "captures are off",
+  "capturas só no Windows": "captures only on Windows",
+  "imagem do recorte com tamanho errado": "cutout image has the wrong size",
+  "janela principal não encontrada": "main window not found",
+  "nome de captura inválido": "invalid capture name",
+  "resposta pronta não encontrada": "quick reply not found"
 }

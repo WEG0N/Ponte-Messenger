@@ -1307,6 +1307,7 @@ impl WaEngine for WhatsAppRustEngine {
         id: &str,
         text: Option<&str>,
         media: Option<&MediaRef>,
+        score: u32,
     ) -> Result<(), EngineError> {
         use waproto::protobuf::MessageField;
         use waproto::whatsapp as wa;
@@ -1316,7 +1317,7 @@ impl WaEngine for WhatsAppRustEngine {
             whatsapp_rust::MessageId::new(id).map_err(|e| EngineError::Rejected(e.to_string()))?;
         let mut fwd = wa::ContextInfo::default();
         fwd.is_forwarded = Some(true);
-        fwd.forwarding_score = Some(1);
+        fwd.forwarding_score = Some(score.max(1));
         let msg = match media {
             Some(m) => {
                 let mut msg = media_message(&client, &jid, m, text, None);
@@ -1483,6 +1484,28 @@ impl WaEngine for WhatsAppRustEngine {
             let sender: Option<Jid> = sender.and_then(|s| s.parse().ok());
             client
                 .mark_as_read(&jid, sender.as_ref(), &ids)
+                .await
+                .map_err(|e| EngineError::Engine(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    async fn mark_played(&self, chat: &str, messages: &[ReadMark]) -> Result<(), EngineError> {
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        // Como na leitura: em grupos, um recibo por autor. Com a confirmação de leitura desligada, a biblioteca
+        // manda "played-self" (só os outros aparelhos desta conta ficam sabendo), como o app oficial.
+        let mut by_sender: HashMap<Option<&str>, Vec<&str>> = HashMap::new();
+        for m in messages {
+            by_sender
+                .entry(m.sender.as_deref())
+                .or_default()
+                .push(&m.id);
+        }
+        for (sender, ids) in by_sender {
+            let sender: Option<Jid> = sender.and_then(|s| s.parse().ok());
+            client
+                .mark_as_played(&jid, sender.as_ref(), &ids)
                 .await
                 .map_err(|e| EngineError::Engine(e.to_string()))?;
         }

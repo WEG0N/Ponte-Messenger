@@ -16,6 +16,8 @@ import { ShortcutsDialog } from "./features/shortcuts/ShortcutsDialog";
 import { QuickSwitcher } from "./features/chats/QuickSwitcher";
 import { CrashBanner } from "./features/settings/ReportProblem";
 import { ChatWindow, popoutChat } from "./features/chats/ChatWindow";
+import { NowPlaying } from "./features/chats/NowPlaying";
+import { runSnapshots } from "./lib/snapshots";
 import { actionFor, chatOrder, listedChat, neighbor, nextZoom } from "./lib/shortcuts";
 import { ZOOM_OPTIONS } from "./lib/prefs";
 import { isMuted } from "./lib/format";
@@ -430,6 +432,10 @@ function Workspace({
             {label.text}
           </p>
         )}
+        <NowPlaying onOpenChat={(j) => {
+          setPane("chats");
+          void openByJid(j);
+        }} />
         <div className="min-h-0 flex-1">
           <Suspense fallback={null}>
           {pane === "chats" && <ChatList selected={open?.jid ?? null} onOpen={setOpen} />}
@@ -509,6 +515,7 @@ function App({ onWorkspace }: { onWorkspace: (w: boolean) => void }) {
     );
     const b = events.sessionWipedEvent.listen(() => void refresh());
     requestAnimationFrame(() => void commands.uiReady());
+    void runSnapshots();
     return () => {
       void a.then((f) => f());
       void b.then((f) => f());

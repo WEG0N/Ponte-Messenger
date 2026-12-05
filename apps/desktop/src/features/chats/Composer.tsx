@@ -12,7 +12,7 @@ import { AttachmentDialog } from "./AttachmentDialog";
 import { EventDialog } from "./EventBlock";
 import { takeSharedFor } from "./ShareDialog";
 import { replaceEmojiShortcut } from "../../lib/emojiReplace";
-import { VoiceCapture } from "../../lib/voiceCapture";
+import { recordedMs, togglePauseClock, VoiceCapture, type RecordingClock } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
@@ -100,7 +100,7 @@ export function Composer({
     if (qq != null && quick == null) {
       void commands
         .quickReplies()
-        .then((r) => setQuick(r.business ? r.items : []))
+        .then((r) => setQuick(r.items))
         .catch(() => setQuick([]));
     }
   }, [qq, quick]);
@@ -152,7 +152,8 @@ export function Composer({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
-  const [recording, setRecording] = useState<{ since: number } | null>(null);
+  const [recording, setRecording] = useState<RecordingClock | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [now, setNow] = useState(0);
   const [level, setLevel] = useState(0);
 
@@ -183,7 +184,8 @@ export function Composer({
     try {
       await c.start();
       capture.current = c;
-      setRecording({ since: Date.now() });
+      setRecording({ since: Date.now(), pausedAt: null, pausedTotal: 0 });
+      setPreviewing(false);
       setNow(Date.now());
     } catch (e) {
       await c.stop().catch(() => {});
@@ -192,10 +194,33 @@ export function Composer({
     }
   }
 
+  /** Pausar ou retomar a gravação; pausada, dá para ouvir o que já foi gravado. */
+  function togglePause() {
+    const c = capture.current;
+    if (!c || !recording) return;
+    if (recording.pausedAt == null) c.pause();
+    else c.resume();
+    setPreviewing(false);
+    setRecording(togglePauseClock(recording, Date.now()));
+  }
+
+  function togglePreview() {
+    const c = capture.current;
+    if (!c) return;
+    if (previewing) {
+      c.stopPreview();
+      setPreviewing(false);
+    } else {
+      setPreviewing(true);
+      c.preview(() => setPreviewing(false));
+    }
+  }
+
   async function finishVoice(send: boolean) {
     const c = capture.current;
     capture.current = null;
     setRecording(null);
+    setPreviewing(false);
     if (!c) return;
     try {
       await c.stop();
@@ -466,11 +491,36 @@ export function Composer({
           >
             <Icon name="trash" size={19} />
           </button>
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" aria-hidden />
-          <span className="w-12 font-mono text-sm tabular-nums">{formatClock((now - recording.since) / 1000)}</span>
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-            <span className="block h-full rounded-full bg-accent transition-[width] duration-100" style={{ width: `${Math.min(100, level * 140)}%` }} />
-          </span>
+          <span className={`h-2.5 w-2.5 rounded-full ${recording.pausedAt == null ? "animate-pulse bg-danger" : "bg-muted"}`} aria-hidden />
+          <span className="w-12 font-mono text-sm tabular-nums">{formatClock(recordedMs(recording, now) / 1000)}</span>
+          {recording.pausedAt == null ? (
+            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+              <span className="block h-full rounded-full bg-accent transition-[width] duration-100" style={{ width: `${Math.min(100, level * 140)}%` }} />
+            </span>
+          ) : (
+            <span className="flex flex-1 items-center gap-2 text-sm text-muted">
+              {capture.current?.canPreview && (
+                <button
+                  type="button"
+                  className="flex h-8 items-center gap-1.5 rounded-full px-3 text-text hover:bg-surface-2"
+                  aria-label={previewing ? t("Parar de ouvir") : t("Ouvir a gravação")}
+                  onClick={togglePreview}
+                >
+                  {previewing ? "■" : "▶"} {previewing ? t("Parar") : t("Ouvir")}
+                </button>
+              )}
+              {t("Pausada")}
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label={recording.pausedAt == null ? t("Pausar gravação") : t("Continuar gravando")}
+            title={recording.pausedAt == null ? t("Pausar") : t("Continuar gravando")}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-danger hover:bg-danger/10"
+            onClick={togglePause}
+          >
+            {recording.pausedAt == null ? <span className="text-sm font-bold">❚❚</span> : <Icon name="mic" size={19} />}
+          </button>
           <button
             type="button"
             aria-label={t("Enviar mensagem de voz")}

@@ -94,6 +94,23 @@ export const commands = {
 	 *  Sem conexão, marca só aqui; as confirmações não são reenviadas depois.
 	 */
 	markChatRead: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_chat_read", { jid }, options),
+	/**  Mensagem de voz recebida tocada (D07): o autor recebe o recibo "reproduzida". Sem conexão, não é reenviado. */
+	markVoicePlayed: (jid: string, id: string, sender: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_voice_played", { jid, id, sender }, options),
+	/**  A conversa avisa mesmo com o Não perturbe ligado (M08). */
+	dndException: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("dnd_exception", { jid }, options),
+	/**
+	 *  Prepara os bytes WebP como figurinha e manda pela fila de saída.
+	 *  Máscara de recorte de pessoa (figurinha com o fundo recortado, D11): foto 256 × 256 RGB → máscara 256 × 256.
+	 *  Tudo no computador, com o mesmo modelo do desfoque de fundo das chamadas.
+	 */
+	personMask: (rgb: number[], options?: InvokeOptions) => __TAURI_INVOKE<number[]>("person_mask", { rgb }, options),
+	/**  A interface deve percorrer as telas e fotografar. */
+	snapshotMode: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("snapshot_mode", undefined, options),
+	/**  Fotografa a janela agora e salva `<nome>.png` na pasta das capturas. */
+	snapshot: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("snapshot", { name }, options),
+	/**  Terminou: grava `fim.json` (com o erro, se houve) e fecha o app. */
+	snapshotDone: (error: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("snapshot_done", { error }, options),
+	setDndException: (jid: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dnd_exception", { jid, on }, options),
 	/**  Avisa que esta conta está digitando ou parou (C14). Sem conexão, não faz nada. */
 	setActivity: (jid: string, activity: Activity, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_activity", { jid, activity }, options),
 	/**  Rascunho salvo da conversa (B11). */
@@ -1720,6 +1737,8 @@ export type MessageView_Deserialize = {
 	revoked: boolean,
 	starred: boolean,
 	forwarded: boolean,
+	/**  Encaminhada muitas vezes (C05): "Encaminhada com frequência". */
+	forwarded_many: boolean,
 	/**  Visualização única (C16): o conteúdo não aparece aqui. */
 	view_once: boolean,
 	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
@@ -1762,6 +1781,8 @@ export type MessageView_Serialize = {
 	revoked: boolean,
 	starred: boolean,
 	forwarded: boolean,
+	/**  Encaminhada muitas vezes (C05): "Encaminhada com frequência". */
+	forwarded_many: boolean,
 	/**  Visualização única (C16): o conteúdo não aparece aqui. */
 	view_once: boolean,
 	/**  O vídeo é um GIF (D04): toca em loop, sem som. */
@@ -1903,6 +1924,13 @@ export type Preferences_Deserialize = {
 	 *  Windows já segura os avisos do sistema sozinho.
 	 */
 	dnd_until_ms?: number | null,
+	/**
+	 *  Não perturbe todo dia num horário (M08), de `dnd_from` a `dnd_to`, em minutos desde a meia-noite (hora
+	 *  deste computador). Se `dnd_from` > `dnd_to`, o horário atravessa a meia-noite (ex.: 22h às 7h).
+	 */
+	dnd_schedule?: boolean,
+	dnd_from?: number,
+	dnd_to?: number,
 	/**  Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04). */
 	global_shortcut?: boolean,
 	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
@@ -1960,6 +1988,13 @@ export type Preferences_Serialize = {
 	 *  Windows já segura os avisos do sistema sozinho.
 	 */
 	dnd_until_ms: number | null,
+	/**
+	 *  Não perturbe todo dia num horário (M08), de `dnd_from` a `dnd_to`, em minutos desde a meia-noite (hora
+	 *  deste computador). Se `dnd_from` > `dnd_to`, o horário atravessa a meia-noite (ex.: 22h às 7h).
+	 */
+	dnd_schedule: boolean,
+	dnd_from: number,
+	dnd_to: number,
 	/**  Atalho global Ctrl+Alt+P para trazer o Ponte para a frente (M04). */
 	global_shortcut: boolean,
 	/**  Trocar texto por emoji ao digitar (":)" vira 🙂). */
@@ -2073,7 +2108,10 @@ export type ProfileView_Serialize = {
 	about_max: number,
 };
 
-/**  Respostas rápidas (C32) e se a conta é comercial (só aí a interface aparece). */
+/**
+ *  Respostas rápidas (C32) e se a conta é comercial. Na comercial, as sincronizadas com o celular; na comum, as
+ *  respostas prontas pessoais, que ficam só neste computador.
+ */
 export type QuickRepliesView = {
 	business: boolean,
 	items: QuickReplyView[],

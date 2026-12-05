@@ -78,6 +78,15 @@ $sums = Get-ChildItem $out -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' }
   ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
 $sums | Out-File -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')
 
+# Revisão visual: as capturas do último pipeline viram a base da próxima comparação (tools/visual.ps1).
+$visual = Join-Path $PSScriptRoot '..\target\visual'
+if (Test-Path (Join-Path $visual 'atual')) {
+  $pub = Join-Path $visual 'publicada'
+  Remove-Item -Recurse -Force $pub -ErrorAction SilentlyContinue
+  Copy-Item -Recurse (Join-Path $visual 'atual') $pub
+  [IO.File]::WriteAllText((Join-Path $pub 'versao.txt'), $version, $utf8)
+}
+
 ""
 "Versão $version pronta em $out"
 "Para publicar (depois de conferir e de o repositório ser público):"

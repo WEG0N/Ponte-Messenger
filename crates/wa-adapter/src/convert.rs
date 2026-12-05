@@ -732,7 +732,8 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
     let forwarded = m
         .message
         .context_info()
-        .is_some_and(|c| c.is_forwarded == Some(true));
+        .filter(|c| c.is_forwarded == Some(true))
+        .map(|c| c.forwarding_score.unwrap_or(1).max(1));
     let mentions = mentions_of(&m.message);
     let is_status = chat == STATUS_CHAT;
     let mut out = vec![SyncFact::Message(MessageRecord {
@@ -747,10 +748,11 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         chat: chat.clone(),
         quoted,
     })];
-    if forwarded {
+    if let Some(score) = forwarded {
         out.push(SyncFact::Forwarded {
             chat: chat.clone(),
             id: info.id.to_string(),
+            score,
         });
     }
     if let Some(f) = card_fact(&m.message, &chat, &info.id) {

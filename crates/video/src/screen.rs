@@ -438,10 +438,18 @@ mod tests {
         }
         let id = format!("{WINDOW_PREFIX}{}", hwnd.0 as isize);
         let mut s = Screen::open(320, 240, Some(&id)).unwrap();
-        let f = s.grab().unwrap();
-        assert_eq!((f.width, f.height), (320, 240));
-        // O meio do quadro é a janela (cinza claro do fundo), não a faixa preta.
-        let mid = f.data[(120 * 320 + 160) as usize];
+        // O meio do quadro é a janela (cinza claro do fundo), não a faixa preta. Com a máquina carregada (testes em
+        // paralelo com o build de release), a 1ª pintura pode atrasar: tenta algumas vezes antes de reprovar.
+        let mut mid = 0;
+        for _ in 0..20 {
+            let f = s.grab().unwrap();
+            assert_eq!((f.width, f.height), (320, 240));
+            mid = f.data[(120 * 320 + 160) as usize];
+            if mid > 60 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         assert!(mid > 60, "meio do quadro escuro demais: {mid}");
         drop(s);
         // SAFETY: a janela criada acima.

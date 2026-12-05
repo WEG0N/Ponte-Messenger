@@ -7,6 +7,7 @@ import { formatClock, formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { currentLang, errorText, t } from "../../lib/i18n";
 import { usePreferences } from "../../lib/prefs";
+import { nextSpeed, trackKey, usePlayer, voicePlayer } from "../../lib/voicePlayer";
 
 const AUTO_MAX = 8 * 1024 * 1024;
 /** Vídeos baixam sozinhos até este tamanho (D16), se a configuração deixar. */
@@ -36,14 +37,30 @@ function Viewer({ url, onClose, onSave }: { url: string; onClose: () => void; on
   );
 }
 
-function Waveform({ samples, onOut }: { samples: number[] | null; onOut: boolean }) {
+/** Forma de onda; com `progress` (0–1), a parte ainda não ouvida fica apagada, e com `onSeek` um clique pula para lá. */
+function Waveform({ samples, onOut, progress = 0, onSeek }: { samples: number[] | null; onOut: boolean; progress?: number; onSeek?: (fraction: number) => void }) {
   const bars = samples && samples.length > 0 ? samples : Array.from({ length: 40 }, () => 20);
   const step = Math.max(1, Math.floor(bars.length / 40));
   const picked = bars.filter((_, i) => i % step === 0).slice(0, 40);
   return (
-    <span className={`flex h-7 flex-1 items-center gap-[2px] ${onOut ? "text-bubble-out-meta" : "text-muted"}`} aria-hidden>
+    <span
+      className={`flex h-7 flex-1 items-center gap-[2px] ${onOut ? "text-bubble-out-meta" : "text-muted"} ${onSeek ? "cursor-pointer" : ""}`}
+      aria-hidden
+      onClick={
+        onSeek
+          ? (e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              if (r.width > 0) onSeek((e.clientX - r.left) / r.width);
+            }
+          : undefined
+      }
+    >
       {picked.map((v, i) => (
-        <span key={i} className="w-[3px] rounded-full bg-current" style={{ height: `${Math.max(12, Math.min(100, v))}%` }} />
+        <span
+          key={i}
+          className="w-[3px] rounded-full bg-current"
+          style={{ height: `${Math.max(12, Math.min(100, v))}%`, opacity: progress > 0 && (i + 0.5) / picked.length > progress ? 0.4 : 1 }}
+        />
       ))}
     </span>
   );
@@ -76,9 +93,8 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
-  const audio = useRef<HTMLAudioElement>(null);
   const [transcribing, setTranscribing] = useState(false);
-  const [speed, setSpeed] = useState(1);
+  const player = usePlayer();
   const ref = useRef<HTMLDivElement>(null);
   const visual = media.kind === "image" || media.kind === "sticker";
   const [prefs] = usePreferences();
@@ -253,39 +269,59 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
   }
 
   if (media.kind === "voice_note" || media.kind === "audio") {
+    // Toca no player único do app (lib/voicePlayer): continua ao trocar de conversa.
+    const mine = player.track != null && trackKey(player.track.chat, player.track.id) === trackKey(chat, m.id);
+    const progress = mine && player.duration > 0 ? player.time / player.duration : 0;
+    const play = async () => {
+      if (mine) {
+        voicePlayer.toggle();
+        return;
+      }
+      setBusy(true);
+      try {
+        const u = url ?? (await commands.mediaUrl(chat, m.id));
+        setUrl(u);
+        voicePlayer.play({
+          chat,
+          id: m.id,
+          url: u,
+          title: m.from_me ? t("Você") : (m.sender_name ?? ""),
+          fromMe: m.from_me,
+          sender: m.sender ?? null,
+          voice: media.kind === "voice_note",
+        });
+      } catch (e) {
+        onError(errorText(e));
+      } finally {
+        setBusy(false);
+      }
+    };
     return (
       <div ref={ref} {...drag} className="mb-1 flex w-[260px] flex-col gap-1">
       <div className="flex items-center gap-2">
-        {url ? (
-          <>
-            <audio ref={audio} src={url} controls autoPlay className="h-9 w-full" />
-            <button
-              type="button"
-              title={t("Velocidade")}
-              aria-label={t("Velocidade {0}×", { 0: speed })}
-              className="shrink-0 rounded-full bg-black/10 px-2 py-1 text-xs font-semibold"
-              onClick={() => {
-                const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
-                setSpeed(next);
-                if (audio.current) audio.current.playbackRate = next;
-              }}
-            >
-              {speed.toLocaleString(currentLang())}{t("×")}
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              aria-label={t("Ouvir")}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${m.from_me ? "bg-white/20" : "bg-accent text-on-accent"}`}
-              onClick={() => void load()}
-            >
-              {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : "▶"}
-            </button>
-            <Waveform samples={media.waveform ?? null} onOut={m.from_me} />
-            <span className="shrink-0 text-xs opacity-80">{media.duration_secs ? formatClock(media.duration_secs) : ""}</span>
-          </>
+        <button
+          type="button"
+          aria-label={mine && player.playing ? t("Pausar") : t("Ouvir")}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${m.from_me ? "bg-white/20" : "bg-accent text-on-accent"}`}
+          onClick={() => void play()}
+        >
+          {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : mine && player.playing ? "❚❚" : "▶"}
+        </button>
+        <Waveform samples={media.waveform ?? null} onOut={m.from_me} progress={progress} onSeek={mine ? (f) => voicePlayer.seek(f) : undefined} />
+        <span className="shrink-0 text-xs tabular-nums opacity-80">
+          {mine && player.time > 0 ? formatClock(player.time) : media.duration_secs ? formatClock(media.duration_secs) : ""}
+        </span>
+        {mine && (
+          <button
+            type="button"
+            title={t("Velocidade")}
+            aria-label={t("Velocidade {0}×", { 0: player.speed })}
+            className="shrink-0 rounded-full bg-black/10 px-2 py-1 text-xs font-semibold"
+            onClick={() => voicePlayer.setSpeed(nextSpeed(player.speed))}
+          >
+            {player.speed.toLocaleString(currentLang())}
+            {t("×")}
+          </button>
         )}
       </div>
       {/* Transcrição local (D08) */}

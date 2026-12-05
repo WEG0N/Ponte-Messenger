@@ -1,10 +1,11 @@
 // Conversa (Fase 5): histórico, envio de texto, estado de entrega, "digitando…" e confirmação de leitura ao abrir.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScheduledBar } from "./ScheduleDialog";
+import { ChatSearch } from "./ChatSearch";
 import { useWallpaperImage } from "../../lib/wallpaper";
 import { onInfoRequest, takeInfoRequest } from "../../lib/infoRequest";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView } from "../../lib/ipc/bindings";
+import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView, type SearchHit } from "../../lib/ipc/bindings";
 import { memberSummary, sendBlockedReason } from "../../lib/group";
 import { GroupPanel } from "../groups/GroupPanel";
 import { ContactPanel } from "./ContactPanel";
@@ -142,15 +143,19 @@ export function Conversation({
   const pinnedIds = new Set(pinned.map((p) => p.id));
   const shownPin = pinned.length > 0 ? pinned[pinIdx % pinned.length] : undefined;
 
-  // Pular até uma mensagem (C03, C11): carrega páginas mais antigas até achar (no máximo 20), rola e destaca.
+  // Pular até uma mensagem (C03, C11, C29) ou uma data: carrega páginas mais antigas até chegar, rola e destaca.
   const [flash, setFlash] = useState<string | null>(null);
-  async function jumpTo(id: string) {
+  const [searching, setSearching] = useState(false);
+  useEffect(() => setSearching(false), [chat.jid]);
+
+  /** Carrega páginas mais antigas enquanto `keepGoing` pedir (no máximo `pages` páginas de `size`). */
+  async function loadOlderUntil(keepGoing: (all: MessageView[]) => boolean, size: number, pages: number): Promise<MessageView[]> {
     let all = msgs;
     let more = hasMore;
     let added = 0;
-    for (let i = 0; i < 20 && more && !all.some((x) => x.id === id) && all.length > 0; i++) {
-      const older = (await commands.chatMessages(chat.jid, all[0]!.ts_ms, PAGE)) as MessageView[];
-      more = older.length === PAGE;
+    for (let i = 0; i < pages && more && all.length > 0 && keepGoing(all); i++) {
+      const older = (await commands.chatMessages(chat.jid, all[0]!.ts_ms, size)) as MessageView[];
+      more = older.length === size;
       added += older.length;
       all = [...older, ...all];
     }
@@ -159,15 +164,41 @@ export function Conversation({
       setFirstIndex((f) => f - added);
       setMsgs(all);
     }
+    return all;
+  }
+
+  function showAt(idx: number, id: string, align: "center" | "start") {
+    // Depois de a lista receber as páginas novas.
+    requestAnimationFrame(() => list.current?.scrollToIndex({ index: idx, align, behavior: "smooth" }));
+    setFlash(id);
+    window.setTimeout(() => setFlash((f) => (f === id ? null : f)), 2000);
+  }
+
+  /** Com o horário (`ts`) da mensagem, carrega de uma vez até ele, em páginas grandes; sem, procura página a página. */
+  async function jumpTo(id: string, ts?: number | null) {
+    const all =
+      ts != null
+        ? await loadOlderUntil((a) => (a[0]!.ts_ms ?? 0) >= ts && !a.some((x) => x.id === id), 500, 400)
+        : await loadOlderUntil((a) => !a.some((x) => x.id === id), PAGE, 20);
     const idx = all.findIndex((x) => x.id === id);
     if (idx < 0) {
       setError(t("A mensagem não está mais nesta conversa."));
       return;
     }
-    // Depois de a lista receber as páginas novas.
-    requestAnimationFrame(() => list.current?.scrollToIndex({ index: idx, align: "center", behavior: "smooth" }));
-    setFlash(id);
-    window.setTimeout(() => setFlash((f) => (f === id ? null : f)), 2000);
+    showAt(idx, id, "center");
+  }
+
+  /** Ir para uma data: a primeira mensagem a partir de `ms` (ou a última, se a data é depois de todas). */
+  async function jumpToTime(ms: number) {
+    const all = await loadOlderUntil((a) => (a[0]!.ts_ms ?? 0) >= ms, 500, 400);
+    if (all.length === 0) return;
+    let idx = all.findIndex((x) => (x.ts_ms ?? 0) >= ms);
+    if (idx < 0) idx = all.length - 1;
+    // A conversa neste computador começa depois do dia escolhido: vai para a primeira e avisa.
+    if (idx === 0 && (all[0]!.ts_ms ?? 0) > ms + 86_400_000) {
+      setError(t("Não há mensagens tão antigas neste computador."));
+    }
+    showAt(idx, all[idx]!.id, "start");
   }
 
   const loadLatest = useCallback(() => {
@@ -247,6 +278,16 @@ export function Conversation({
             </p>
           </div>
         </button>
+        <button
+          type="button"
+          aria-label={t("Buscar nesta conversa")}
+          title={t("Buscar nesta conversa ou ir para uma data")}
+          aria-pressed={searching}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-surface-2 hover:text-text ${searching ? "text-accent" : "text-muted"}`}
+          onClick={() => setSearching((v) => !v)}
+        >
+          <Icon name="search" size={19} />
+        </button>
         {!inPopout && (
           <button
             type="button"
@@ -303,6 +344,14 @@ export function Conversation({
           </button>
         )}
       </header>
+      {searching && (
+        <ChatSearch
+          jid={chat.jid}
+          onJump={(h: SearchHit) => void jumpTo(h.id, h.ts_ms)}
+          onDate={(ms) => void jumpToTime(ms)}
+          onClose={() => setSearching(false)}
+        />
+      )}
       {shownPin && (
         <button
           type="button"

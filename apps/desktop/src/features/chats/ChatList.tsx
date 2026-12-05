@@ -52,6 +52,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
         role="button"
         tabIndex={0}
         data-private
+        data-chat-row
         aria-label={t("Conversa com {0}", { 0: chat.title })}
         aria-current={selected ? "true" : undefined}
         onKeyDown={(e) => e.key === "Enter" && onOpen()}
@@ -122,7 +123,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
 }
 
 /** Trecho encontrado, com os termos destacados (marcadores \u0001 … \u0002 vindos do núcleo). */
-function Snippet({ text }: { text: string }) {
+export function Snippet({ text }: { text: string }) {
   const parts = text.split(/([\u0001][^\u0002]*[\u0002])/);
   return (
     <>

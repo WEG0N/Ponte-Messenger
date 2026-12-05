@@ -41,6 +41,34 @@ fn infer(plan: &Plan, rgb: Vec<f32>) -> TractResult<Vec<f32>> {
     Ok(view.iter().map(|v| v.clamp(0.0, 1.0)).collect())
 }
 
+/// Lado da imagem de entrada e da máscara de [`person_mask`].
+pub const MASK_SIDE: usize = SIDE;
+
+/// Recorte de pessoa numa foto (figurinha com o fundo recortado, D11): recebe a foto reduzida a 256 × 256 em RGB
+/// (3 bytes por ponto, linha a linha) e devolve a máscara 256 × 256 (0 = fundo, 255 = pessoa). A borda é
+/// apertada um pouco para o recorte não ficar com halo. Roda no computador.
+pub fn person_mask(rgb: &[u8]) -> Result<Vec<u8>, String> {
+    let n = SIDE * SIDE;
+    if rgb.len() != 3 * n {
+        return Err("imagem do recorte com tamanho errado".into());
+    }
+    let mut planar = vec![0.0; 3 * n];
+    for (i, px) in rgb.as_chunks::<3>().0.iter().enumerate() {
+        for (ch, v) in px.iter().enumerate() {
+            planar[ch * n + i] = f32::from(*v) / 255.0;
+        }
+    }
+    let plan = load().map_err(|e| e.to_string())?;
+    let mask = infer(&plan, planar).map_err(|e| e.to_string())?;
+    Ok(mask.into_iter().map(edge).collect())
+}
+
+/// Chance → opacidade, com a transição concentrada entre 0,3 e 0,7 (suave, sem serrilhado).
+fn edge(p: f32) -> u8 {
+    let t = ((p - 0.3) / 0.4).clamp(0.0, 1.0);
+    (t * t * (3.0 - 2.0 * t) * 255.0).round() as u8
+}
+
 /// Cor (BT.601, faixa limitada, como o resto do vídeo) de um ponto do quadro, em 0..1.
 fn rgb_at(f: &Nv12, x: usize, y: usize) -> [f32; 3] {
     let w = f.width as usize;
@@ -296,6 +324,23 @@ fn worker(shared: &(Mutex<Shared>, std::sync::Condvar), stop: &AtomicBool) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn person_mask_checks_size_and_returns_a_mask() {
+        assert!(super::person_mask(&[0; 10]).is_err());
+        let m = super::person_mask(&vec![128; 3 * super::MASK_SIDE * super::MASK_SIDE]).unwrap();
+        assert_eq!(m.len(), super::MASK_SIDE * super::MASK_SIDE);
+        assert_eq!(
+            (
+                super::edge(0.0),
+                super::edge(0.3),
+                super::edge(0.7),
+                super::edge(1.0)
+            ),
+            (0, 0, 255, 255)
+        );
+        assert!((127..=128).contains(&super::edge(0.5)));
+    }
+
     use super::*;
 
     #[test]

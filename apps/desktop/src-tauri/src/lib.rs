@@ -34,6 +34,7 @@ mod reports;
 mod scheduled;
 mod session;
 mod share;
+mod snapshots;
 mod status;
 mod stickers;
 mod storage;
@@ -451,10 +452,11 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             Ok((
                 ponte_sync::chat_summary(c, &c2)?,
                 ponte_sync::messages(c, &c2, None, 1)?.pop(),
+                ponte_sync::dnd_exception(c, &c2)?,
             ))
         })
         .await;
-        let Ok((Some(s), Some(last))) = info else {
+        let Ok((Some(s), Some(last), always)) = info else {
             continue;
         };
         let mut prefs = prefs::load(&core.dir);
@@ -463,7 +465,8 @@ async fn notify_new(app: &AppHandle, list: Vec<ponte_core_domain::NewMessage>) {
             prefs.notify_preview = false;
         }
         if !prefs::notifies(&prefs, s.kind == ponte_core_domain::chat::ChatKind::Group)
-            || prefs::dnd_active(&prefs, ponte_wa_adapter::now_ms())
+            || (!always
+                && prefs::dnd_now(&prefs, ponte_wa_adapter::now_ms(), prefs::local_minute()))
         {
             continue;
         }

@@ -3,6 +3,46 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.11
+
+Mensagens de voz mais completas, busca dentro da conversa, fotos em HD e mais.
+
+- **Mensagem de voz:** pause e retome a gravação e ouça antes de enviar. O áudio continua tocando quando você troca
+  de conversa, com a barra "Tocando agora" no topo da lista para pausar, mudar a velocidade ou voltar à conversa. Ao
+  ouvir uma mensagem de voz recebida, quem mandou vê que ela foi reproduzida, como no celular.
+- **Busca na conversa:** a lupa no topo da conversa procura só nela, com anterior e próximo (Enter e Shift+Enter) e a
+  lista de resultados. O calendário ao lado pula direto para um dia.
+- **Fotos em HD:** na prévia de envio, escolha **Padrão** (até 1600 px, leve) ou **HD** (até 4096 px). Antes as fotos
+  iam sempre no tamanho original, às vezes com dezenas de MB. A escolha fica guardada.
+- **"Encaminhada com frequência"** aparece nas mensagens encaminhadas 5 vezes ou mais, e ao encaminhar de novo a
+  contagem vai junto, como no app oficial.
+- **Figurinha com fundo recortado:** em Criar figurinha, marque "Recortar o fundo" para deixar só a pessoa da foto. O
+  recorte é feito no computador, com o mesmo modelo do desfoque de fundo das chamadas.
+- **Respostas prontas em qualquer conta:** em conta comum, crie textos em Configurações e use digitando `/` no começo
+  da mensagem. Ficam só neste computador. Na conta Business continuam as respostas rápidas do celular.
+- **Não perturbe com horário:** em Configurações > Notificações, silencie todo dia num horário (por exemplo, das 22h
+  às 7h). No painel de uma conversa, "Avisar mesmo no Não perturbe" faz ela avisar sempre.
+
+<!-- en -->
+
+More complete voice messages, search inside a chat, HD photos and more.
+
+- **Voice messages:** pause and resume the recording and listen before sending. Audio keeps playing when you switch
+  chats, with a "Now playing" bar above the chat list to pause, change the speed or go back to the chat. When you
+  listen to a voice message you received, the sender sees it was played, as on the phone.
+- **Search in a chat:** the magnifier at the top of the chat searches only that chat, with previous and next (Enter
+  and Shift+Enter) and a list of results. The calendar next to it jumps straight to a day.
+- **HD photos:** in the send preview, choose **Default** (up to 1600 px, light) or **HD** (up to 4096 px). Photos
+  used to go at their original size, sometimes tens of MB. Your choice is remembered.
+- **"Forwarded many times"** shows on messages forwarded 5 times or more, and forwarding again carries the count, as
+  in the official app.
+- **Sticker with the background removed:** in Create sticker, tick "Remove the background" to keep only the person in
+  the photo. It runs on your computer, with the same model as the camera background blur in calls.
+- **Quick replies on any account:** on a regular account, create texts in Settings and use them by typing `/` at the
+  start of a message. They stay on this computer only. Business accounts keep the quick replies from the phone.
+- **Do not disturb on a schedule:** in Settings > Notifications, silence every day at set hours (for example, 10 PM
+  to 7 AM). In a chat's panel, "Notify even in Do not disturb" makes it always notify.
+
 ## 0.1.10
 
 Correção: emojis invisíveis em parte dos Windows 10.

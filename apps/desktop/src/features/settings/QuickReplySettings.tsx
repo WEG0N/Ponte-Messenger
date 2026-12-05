@@ -1,4 +1,5 @@
-// Respostas rápidas (C32): só aparecem em conta comercial. Criar, editar e apagar, sincronizado com o celular.
+// Respostas rápidas (C32). Conta comercial: criar, editar e apagar, sincronizado com o celular. Conta comum:
+// respostas prontas pessoais, que ficam só neste computador (o celular não tem esse recurso).
 import { useEffect, useState } from "react";
 import { commands, type QuickRepliesView } from "../../lib/ipc/bindings";
 import { errorText, t } from "../../lib/i18n";
@@ -19,7 +20,7 @@ export function QuickReplySettings() {
   useEffect(() => {
     load();
   }, []);
-  if (!data?.business) return null;
+  if (!data) return null;
 
   const run = (p: Promise<unknown>, done?: () => void) => {
     setBusy(true);
@@ -37,6 +38,7 @@ export function QuickReplySettings() {
     <section className="flex flex-col gap-3">
       <h2 className="m-0 text-xs font-semibold uppercase tracking-wide text-muted">{t("Respostas rápidas")}</h2>
       <p className="m-0 text-xs text-muted">{t("Digite / no começo da mensagem para usar uma resposta rápida.")}</p>
+      {!data.business && <p className="m-0 text-xs text-muted">{t("Ficam só neste computador e não aparecem no celular.")}</p>}
       {data.items.length === 0 && <p className="m-0 text-sm text-muted">{t("Nenhuma resposta rápida.")}</p>}
       {data.items.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-1 p-0">

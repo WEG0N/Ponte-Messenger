@@ -8,6 +8,7 @@ import { firstLink } from "../../lib/gallery";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { ChatTimerSetting } from "./ChatTimer";
+import { DndException } from "./DndException";
 import { codeGroups, SECURITY_CODE_READY } from "../../lib/securityCode";
 
 /** Código de segurança (E07): para comparar com o celular do contato. */
@@ -240,6 +241,9 @@ export function ContactPanel({ jid, onClose, onOpenChat }: { jid: string; onClos
             <div>{info.about ?? t("Sem recado ou não visível")}</div>
           </section>
           <ChatTimerSetting chat={info.jid} canEdit />
+          <section className="rounded-xl bg-surface-2 p-3">
+            <DndException jid={info.jid} />
+          </section>
           {SECURITY_CODE_READY && <SecurityCode jid={info.jid} />}
           <section className="flex flex-col gap-2">
             <div className="text-xs font-semibold uppercase tracking-wide text-muted">{t("Mídia, links e documentos")}</div>

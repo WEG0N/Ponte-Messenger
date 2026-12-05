@@ -119,6 +119,16 @@ pub(crate) async fn send_new_sticker(
 }
 
 /// Prepara os bytes WebP como figurinha e manda pela fila de saída.
+/// Máscara de recorte de pessoa (figurinha com o fundo recortado, D11): foto 256 × 256 RGB → máscara 256 × 256.
+/// Tudo no computador, com o mesmo modelo do desfoque de fundo das chamadas.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn person_mask(rgb: Vec<u8>) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || ponte_video::blur::person_mask(&rgb))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 async fn send_sticker_bytes(
     app: AppHandle,
     core: State<'_, Core>,

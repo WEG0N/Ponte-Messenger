@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/WEG0N/Ponte-Messenger/releases/latest"><strong>Baixar a versão mais recente</strong></a>
+  · <a href="https://weg0n.github.io/Ponte-Messenger/">Site</a>
   · <a href="#recursos">Recursos</a>
   · <a href="#instalação">Instalação</a>
   · <a href="#privacidade-e-segurança">Privacidade</a>
@@ -34,19 +35,27 @@ para o Explorador.
 <table>
   <tr>
     <td><img src="docs/imagens/demo/02-conversa-escuro.png" alt="Conversa no tema escuro"></td>
-    <td><img src="docs/imagens/demo/03-cartao-perfil.png" alt="Cartão de perfil aberto pela foto na lista"></td>
+    <td><img src="docs/imagens/demo/06-agendar.png" alt="Agendar uma mensagem"></td>
   </tr>
   <tr>
     <td align="center">Tema escuro, paleta Floresta</td>
-    <td align="center">Cartão de perfil: mensagem, voz, vídeo e dados</td>
+    <td align="center">Mensagens agendadas</td>
   </tr>
   <tr>
+    <td><img src="docs/imagens/demo/09-filtros.png" alt="Filtros da busca"></td>
+    <td><img src="docs/imagens/demo/07-ctrlk.png" alt="Busca rápida de conversas com Ctrl+K"></td>
+  </tr>
+  <tr>
+    <td align="center">Busca com filtros por tipo, data e conversa</td>
+    <td align="center">Ctrl+K para pular para qualquer conversa</td>
+  </tr>
+  <tr>
+    <td><img src="docs/imagens/demo/03-cartao-perfil.png" alt="Cartão de perfil aberto pela foto na lista"></td>
     <td><img src="docs/imagens/demo/04-dados-contato.png" alt="Painel de dados do contato"></td>
-    <td><img src="docs/imagens/demo/05-configuracoes.png" alt="Configurações"></td>
   </tr>
   <tr>
+    <td align="center">Cartão de perfil: mensagem, voz, vídeo e dados</td>
     <td align="center">Dados do contato</td>
-    <td align="center">Configurações: paletas, tema, papel de parede e mais</td>
   </tr>
 </table>
 
@@ -54,16 +63,26 @@ para o Explorador.
 
 - **Conversas:** vinculação por QR ou por código no número, conversas e contatos sincronizados, respostas,
   encaminhamento, edição, apagar, reações, menções, enquetes, eventos, mensagens temporárias, fixar, favoritas, listas,
-  conversas trancadas e busca.
-- **Mídia:** fotos, vídeos, álbuns, GIFs, documentos, figurinhas (com criador de figurinhas), mensagens de voz com
-  transcrição feita no próprio computador, vídeo-mensagens circulares, editor de imagem antes de enviar, câmera do PC
-  e arrastar arquivos de e para o Explorador.
+  conversas trancadas, mensagens agendadas e conversa em outra janela.
+- **Busca:** global, com filtros por tipo, data e conversa; dentro da conversa, com anterior e próximo e um
+  calendário para ir direto a um dia; e Ctrl+K para pular para qualquer conversa.
+- **Mídia:** fotos em qualidade Padrão ou HD, vídeos, álbuns, GIFs, documentos, editor de imagem antes de enviar,
+  câmera do PC e arrastar arquivos de e para o Explorador.
+- **Mensagens de voz:** pausar e retomar a gravação, ouvir antes de enviar, player que continua tocando ao trocar de
+  conversa, velocidade 1×/1,5×/2× e transcrição feita no próprio computador. Também vídeo-mensagens circulares.
+- **Figurinhas:** criador de figurinhas com texto e com o fundo recortado sozinho (só a pessoa da foto), feito no
+  computador.
+- **Respostas prontas:** digite `/` no começo da mensagem. Na conta Business são as do celular; na conta comum ficam
+  só neste computador.
 - **Grupos, comunidades, canais** (seguir, buscar, criar e publicar) **e status.**
 - **Chamadas:** voz e vídeo, individuais e em grupo, compartilhar a tela, reações, mão levantada, destaque de quem
-  está falando e links de chamada.
+  está falando, links de chamada, redução de ruído do microfone e desfoque do fundo da câmera.
 - **WhatsApp Business:** etiquetas, respostas rápidas e mensagens com botões.
-- **Privacidade:** controles da conta (visto por último, foto, recado, confirmação de leitura), contatos bloqueados e
-  bloqueio do app com Windows Hello ou senha.
+- **Avisos:** resposta direta pelo aviso do Windows, Não perturbe por um tempo ou todo dia num horário (com conversas
+  que avisam mesmo assim) e o modo Foco do Windows respeitado.
+- **Privacidade:** controles da conta (visto por último, foto, recado, confirmação de leitura), contatos bloqueados,
+  bloqueio do app com Windows Hello ou senha e modo discreto (Ctrl+Shift+D), que borra a lista e as mensagens até
+  você passar o mouse.
 - **Aparência:** paletas próprias em verde, tema claro e escuro, papel de parede com desenhos próprios, zoom e
   interface em português e inglês.
 - **Atualização automática:** as versões são assinadas, e nada é instalado sem você pedir.
@@ -85,7 +104,7 @@ Para conferir se o arquivo é o mesmo que foi publicado, compare o resultado des
 versão:
 
 ```powershell
-Get-FileHash .\PonteMessenger_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\PonteMessenger_<versão>_x64-setup.exe -Algorithm SHA256
 ```
 
 ### Vincular ao celular
@@ -110,7 +129,9 @@ O Ponte procura versões novas uma vez por dia (dá para desligar em Configuraç
 - **Sem dados de uso:** o Ponte não envia estatísticas nem relatórios a ninguém. Fora os servidores do WhatsApp, ele
   só acessa o GitHub (atualizações), o Hugging Face (o modelo de transcrição, se você ativar), o site de um link que
   você recebe (para a prévia) e o OpenStreetMap (mapas de localização).
-- **Registros sem dados pessoais:** os logs locais nunca guardam conteúdo de mensagens, nomes nem números.
+- **Registros sem dados pessoais:** os logs locais nunca guardam conteúdo de mensagens, nomes nem números. O
+  "Relatar problema" (Configurações › Sobre) só junta esses registros num arquivo em Downloads, para você mandar se
+  quiser; nada sai sozinho.
 - **Proteção da conta:** limites de envio, encaminhamento e criação de canais parecidos com os do app oficial, para
   reduzir o risco de restrição ([ADR 0011](docs/adr/0011-reduzir-risco-de-restricao.md)).
 
@@ -142,6 +163,11 @@ cd apps\desktop; npm ci; npm test; npx tauri build --no-bundle
 .\tools\smoke.ps1 -Exe "$env:CARGO_TARGET_DIR\release\ponte.exe"
 ```
 
+O pipeline completo (formatação, testes, lint, build de release, teste de fumaça e revisão visual) está em
+`tools/pipeline.sh`. A revisão visual (`tools/visual.ps1`) abre o app com o motor simulado, fotografa as telas
+principais pelo próprio WebView2 e compara com as fotos da última versão publicada, num relatório em
+`target/visual/relatorio.html`.
+
 Para abrir sem conectar ao WhatsApp, com conversas fictícias, defina `$env:PONTE_ENGINE = 'sim'` antes de abrir o
 app. A interface sempre avisa quando o motor simulado está ligado.
 
@@ -160,7 +186,7 @@ crates/
   video/           câmera, codificação e compartilhamento de tela
   transcribe/      transcrição de áudio no próprio computador
 apps/desktop/      app Tauri 2 (src-tauri/) e React (src/)
-tools/             ambiente, pipeline, teste de fumaça, versão e pacote de código-fonte
+tools/             ambiente, pipeline, teste de fumaça, revisão visual, versão e pacote de código-fonte
 vendor/            whatsapp-rust no commit de vendor/WHATSAPP_RUST_REV, com as modificações do Ponte em vendor/patches/
 ```
 
@@ -186,12 +212,15 @@ O Ponte Messenger é um cliente independente. Não é afiliado, patrocinado nem 
 ## English
 
 **Ponte Messenger** is an independent WhatsApp desktop client for Windows, with a Rust core and a Tauri 2 + React
-interface. It links as a *linked device*, like WhatsApp Web, and supports chats, media, groups, communities,
-channels, status, voice and video calls (1:1 and group, with screen sharing), WhatsApp Business labels and quick
-replies, app lock with Windows Hello, an encrypted local database, signed automatic updates, and a Portuguese and
-English interface.
+interface. It links as a *linked device*, like WhatsApp Web, and supports chats, media (Default or HD photos),
+groups, communities, channels, status, voice and video calls (1:1 and group, with screen sharing, noise reduction and
+background blur), scheduled messages, search with filters and inside a chat (with jump to a date), voice messages you
+can pause and preview before sending, a sticker maker that removes the background on your computer, quick replies on
+any account, Do not disturb on a schedule, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an
+encrypted local database, signed automatic updates, and a Portuguese and English interface.
 
-- **Download:** [latest release](https://github.com/WEG0N/Ponte-Messenger/releases/latest). The installer is not
+- **Download:** [latest release](https://github.com/WEG0N/Ponte-Messenger/releases/latest) ·
+  [website](https://weg0n.github.io/Ponte-Messenger/). The installer is not
   code-signed yet, so Windows SmartScreen may warn you: choose *More info* › *Run anyway*.
 - **Privacy:** end-to-end encryption comes from the whatsapp-rust library (no custom cryptography). No usage data is
   sent anywhere, and local logs never contain message content, names or numbers.

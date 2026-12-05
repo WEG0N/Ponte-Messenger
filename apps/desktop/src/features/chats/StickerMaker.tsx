@@ -1,5 +1,6 @@
 // Criar figurinha (D11): a partir de uma imagem do computador, com recorte quadrado (arrastar e aproximar) e um
-// texto opcional, vira uma figurinha WebP 512×512 (o próprio WebView2 codifica o WebP).
+// texto opcional, vira uma figurinha WebP 512×512 (o próprio WebView2 codifica o WebP). "Recortar o fundo" deixa só a
+// pessoa, com o modelo de recorte do desfoque de fundo das chamadas (roda no computador; nada é enviado).
 import { useEffect, useRef, useState } from "react";
 import { commands, type PreparedMedia } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
@@ -11,6 +12,40 @@ const MAX_BYTES = 100 * 1024;
 
 function toWebp(c: HTMLCanvasElement, q: number): Promise<Blob | null> {
   return new Promise((r) => c.toBlob(r, "image/webp", q));
+}
+
+/** Lado da entrada e da máscara do modelo de recorte. */
+const MASK = 256;
+
+/** RGB 256×256 (a foto inteira esticada) → bytes para o modelo. */
+export function rgbFromRgba(rgba: ArrayLike<number>): number[] {
+  const out = new Array<number>((rgba.length / 4) * 3);
+  for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+    out[j] = rgba[i]!;
+    out[j + 1] = rgba[i + 1]!;
+    out[j + 2] = rgba[i + 2]!;
+  }
+  return out;
+}
+
+/** Máscara (0–255 por ponto) → RGBA só com a opacidade, para recortar com "destination-in". */
+export function alphaFromMask(mask: ArrayLike<number>): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(new ArrayBuffer(mask.length * 4));
+  for (let i = 0; i < mask.length; i++) out[i * 4 + 3] = mask[i]!;
+  return out;
+}
+
+/** Canvas 256×256 com a máscara da pessoa na foto (a foto inteira esticada, como a entrada do modelo). */
+async function personMask(img: HTMLImageElement): Promise<HTMLCanvasElement> {
+  const c = document.createElement("canvas");
+  c.width = MASK;
+  c.height = MASK;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error(t("Não foi possível recortar o fundo."));
+  ctx.drawImage(img, 0, 0, MASK, MASK);
+  const mask = await commands.personMask(rgbFromRgba(ctx.getImageData(0, 0, MASK, MASK).data));
+  ctx.putImageData(new ImageData(alphaFromMask(mask), MASK, MASK), 0, 0);
+  return c;
 }
 
 export function StickerMaker({
@@ -31,6 +66,9 @@ export function StickerMaker({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [text, setText] = useState("");
+  const [cut, setCut] = useState(false);
+  const [mask, setMask] = useState<HTMLCanvasElement | null>(null);
+  const [cutting, setCutting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -67,6 +105,25 @@ export function StickerMaker({
     if (src) void commands.discardPrepared(src.file).catch(() => {});
   }, [src]);
 
+  // Recortar o fundo: a máscara é calculada uma vez por imagem.
+  useEffect(() => {
+    if (!cut || !img || mask) return;
+    let alive = true;
+    setCutting(true);
+    setError(null);
+    void personMask(img)
+      .then((m) => alive && setMask(m))
+      .catch((e: unknown) => {
+        if (!alive) return;
+        setCut(false);
+        setError(errorText(e));
+      })
+      .finally(() => alive && setCutting(false));
+    return () => {
+      alive = false;
+    };
+  }, [cut, img, mask]);
+
   // Desenha: a imagem cobre o quadrado (com aproximação e deslocamento) e o texto vai embaixo, com contorno.
   useEffect(() => {
     const c = canvas.current;
@@ -76,7 +133,16 @@ export function StickerMaker({
     const k = (SIZE / Math.min(img.naturalWidth, img.naturalHeight)) * zoom;
     const w = img.naturalWidth * k;
     const h = img.naturalHeight * k;
-    ctx.drawImage(img, (SIZE - w) / 2 + pan.x, (SIZE - h) / 2 + pan.y, w, h);
+    const x = (SIZE - w) / 2 + pan.x;
+    const y = (SIZE - h) / 2 + pan.y;
+    ctx.drawImage(img, x, y, w, h);
+    if (cut && mask) {
+      // Só fica o que a máscara marca como pessoa (ampliada com suavização, na mesma posição da foto).
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(mask, x, y, w, h);
+      ctx.globalCompositeOperation = "source-over";
+    }
     const line = text.trim();
     if (line) {
       ctx.font = "bold 64px 'Segoe UI', sans-serif";
@@ -89,7 +155,7 @@ export function StickerMaker({
       ctx.strokeText(line, SIZE / 2, SIZE - 24, SIZE - 32);
       ctx.fillText(line, SIZE / 2, SIZE - 24, SIZE - 32);
     }
-  }, [img, zoom, pan, text]);
+  }, [img, zoom, pan, text, cut, mask]);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
@@ -151,6 +217,10 @@ export function StickerMaker({
           {t("Aproximar")}
           <input type="range" min={1} max={4} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1" />
         </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={cut} disabled={!img || cutting || busy} onChange={(e) => setCut(e.target.checked)} />
+          <span>{cutting ? t("Recortando o fundo…") : t("Recortar o fundo (deixar só a pessoa)")}</span>
+        </label>
         <input
           maxLength={40}
           placeholder={t("Texto (opcional)")}
@@ -164,7 +234,7 @@ export function StickerMaker({
           <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={onClose} disabled={busy}>
             {t("Cancelar")}
           </button>
-          <button type="button" disabled={busy || !img} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50" onClick={() => void send()}>
+          <button type="button" disabled={busy || !img || cutting} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50" onClick={() => void send()}>
             <Icon name="send" size={16} /> {t("Enviar figurinha")}
           </button>
         </div>

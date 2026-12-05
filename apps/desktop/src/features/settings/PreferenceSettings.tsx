@@ -33,6 +33,20 @@ const DND_OPTIONS: { label: string; ms: number | "tomorrow" | "always" }[] = [
   { label: t("Até eu desligar"), ms: "always" },
 ];
 
+/** "22:00" ↔ minutos desde a meia-noite (o campo de hora do navegador). */
+export function minutesToTime(m: number): string {
+  const h = Math.floor(m / 60) % 24;
+  return `${String(h).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+export function timeToMinutes(v: string): number | null {
+  const r = /^(\d{1,2}):(\d{2})$/.exec(v);
+  if (!r) return null;
+  const h = Number(r[1]);
+  const m = Number(r[2]);
+  return h < 24 && m < 60 ? h * 60 + m : null;
+}
+
 function dndUntil(o: (typeof DND_OPTIONS)[number]["ms"]): number {
   if (o === "always") return -1;
   if (o === "tomorrow") {
@@ -86,6 +100,41 @@ export function NotificationSettings() {
           </select>
         )}
       </div>
+      <Toggle
+        label={t("Todo dia num horário")}
+        hint={t("Conversas marcadas como exceção (no painel da conversa) avisam mesmo assim.")}
+        k="dnd_schedule"
+        p={p}
+        save={save}
+      />
+      {p.dnd_schedule && (
+        <div className="flex items-center justify-end gap-2 text-xs">
+          <label className="flex items-center gap-1.5">
+            {t("Das")}
+            <input
+              type="time"
+              className="rounded-lg border border-border bg-surface px-2 py-1"
+              value={minutesToTime(p.dnd_from ?? 1320)}
+              onChange={(e) => {
+                const m = timeToMinutes(e.target.value);
+                if (m != null) saveAll({ ...p, dnd_from: m });
+              }}
+            />
+          </label>
+          <label className="flex items-center gap-1.5">
+            {t("às")}
+            <input
+              type="time"
+              className="rounded-lg border border-border bg-surface px-2 py-1"
+              value={minutesToTime(p.dnd_to ?? 420)}
+              onChange={(e) => {
+                const m = timeToMinutes(e.target.value);
+                if (m != null) saveAll({ ...p, dnd_to: m });
+              }}
+            />
+          </label>
+        </div>
+      )}
       <Toggle label={t("Conversas individuais")} k="notify_messages" p={p} save={save} />
       <Toggle label={t("Grupos")} hint={t("Menções a você avisam mesmo com o grupo silenciado.")} k="notify_groups" p={p} save={save} />
       <Toggle label={t("Chamadas")} hint={t("A janela da chamada aparece de qualquer jeito.")} k="notify_calls" p={p} save={save} />

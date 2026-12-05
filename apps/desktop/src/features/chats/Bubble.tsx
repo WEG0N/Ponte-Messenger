@@ -208,7 +208,7 @@ export function Bubble({
           {m.forwarded && (
             <div className="mb-0.5 inline-flex items-center gap-1 text-xs italic opacity-75">
               <Icon name="forward" size={13} />
-              {t("Encaminhada")}
+              {m.forwarded_many ? t("Encaminhada com frequência") : t("Encaminhada")}
             </div>
           )}
           {m.quoted && (
