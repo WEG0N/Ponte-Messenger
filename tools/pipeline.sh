@@ -2,11 +2,12 @@
 # Pipeline completo antes de publicar: formatação, testes da interface, clippy, testes do workspace, proptests e o
 # app em release com o teste de fumaça. Uso (Git Bash, da raiz): bash tools/pipeline.sh > target/logs/<nome>.log 2>&1
 #
-# O app em release (LTO completo, 1 unidade de código: o binário publicado) leva ~15 min e, na fase do LTO, usa quase
-# só um núcleo. Por isso ele compila em paralelo com o resto: o cargo trava por pasta de perfil (target/debug e
-# target/release), então um não espera o outro. Os proptests de 10 000 casos rodam com os binários de teste do passo
+# O app em release (o binário publicado, LTO thin) é a etapa mais longa (~8 min depois de uma mudança no núcleo).
+# Por isso ele compila em paralelo com o resto: o cargo trava por pasta de perfil (target/debug e target/release),
+# então um não espera o outro. Os proptests de 10 000 casos rodam com os binários de teste do passo
 # do workspace (perfil dev, dependências com opt-level 1): nenhuma compilação a mais, quase o mesmo tempo do release
-# e com as checagens de overflow ligadas. Medido em 2026-12-04: 1650 s em sequência (o app sozinho, 892 s).
+# e com as checagens de overflow ligadas. Medido em 2026-12-04: 1650 s em sequência e com LTO completo; 1060 s em
+# paralelo.
 #
 # Cada etapa imprime `<nome>_exit=<código>` e a duração; no fim, `pipeline_exit` (0 = tudo certo) e `seconds`.
 # O teste de fumaça precisa do Ponte fechado (o app só abre uma vez).

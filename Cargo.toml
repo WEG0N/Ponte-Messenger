@@ -75,9 +75,11 @@ dbg_macro = "deny"
 print_stdout = "warn"
 unwrap_used = "warn"
 
+# LTO "thin" em 16 unidades: o build do app caiu de 892 s para 466 s (o LTO completo em 1 unidade rodava quase todo
+# num núcleo só), com a mesma 1ª pintura (~1,1 s) e memória (~86 MB) no teste de fumaça; o .exe fica ~13% maior.
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 opt-level = 3
 strip = "debuginfo"
 panic = "abort"
