@@ -2,7 +2,7 @@
 //! mapeamento LID → número no fim do lote.
 #![allow(clippy::unwrap_used)]
 
-mod common;
+use crate::common;
 
 use ponte_core_domain::chat::{MessageKind, MessageRecord, SyncFact};
 use ponte_sync::{APPLY_CHUNK, ChatFilter, apply, apply_chunked, list_chats, messages};
