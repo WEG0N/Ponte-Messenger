@@ -5,17 +5,25 @@
 
 .PARAMETER Exe     Caminho do ponte.exe (release).
 .PARAMETER MaxMB   Orçamento de memória privada com a janela aberta (padrão 130 MB, ADR 0002).
+.PARAMETER Warmup  Abre o app uma vez antes de medir. Numa máquina recém-criada (o CI), a 1ª abertura do WebView2
+                   leva segundos a mais (runtime e disco frios) e não diz nada do Ponte; a medida vale da 2ª.
 #>
 param(
   [Parameter(Mandatory)] [string] $Exe,
   [int] $MaxMB = 130,
-  [string] $Engine = 'sim'
+  [string] $Engine = 'sim',
+  [switch] $Warmup
 )
 $ErrorActionPreference = 'Stop'
 $work = Join-Path ([IO.Path]::GetTempPath()) ("ponte-smoke-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $work | Out-Null
 $out = Join-Path $work 'smoke.json'
 $run = Join-Path $work 'run'
+if ($Warmup) {
+  & (Join-Path $PSScriptRoot 'measure-tree.ps1') -Exe $Exe -OutDir (Join-Path $work 'warmup') -IntervalMs 1000 -Env @{
+    PONTE_DATA_DIR = (Join-Path $work 'warmup-data'); PONTE_SMOKE_OUT = (Join-Path $work 'warmup.json'); PONTE_ENGINE = $Engine
+  } | Out-Null
+}
 & (Join-Path $PSScriptRoot 'measure-tree.ps1') -Exe $Exe -OutDir $run -IntervalMs 1000 -Env @{
   PONTE_DATA_DIR = (Join-Path $work 'data'); PONTE_SMOKE_OUT = $out; PONTE_ENGINE = $Engine
 } | Out-Null

@@ -80,4 +80,5 @@ jobs:
 
       - name: Fumaça (1ª pintura, memória, banco cifrado)
         shell: pwsh
-        run: ./tools/smoke.ps1 -Exe "$env:CARGO_TARGET_DIR\release\ponte.exe"
+        # Com aquecimento: a máquina do CI é nova a cada vez, e a 1ª abertura do WebView2 nela levou 4,6 s.
+        run: ./tools/smoke.ps1 -Exe "$env:CARGO_TARGET_DIR\release\ponte.exe" -Warmup
