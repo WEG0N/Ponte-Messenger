@@ -257,5 +257,16 @@
   "cortar vídeo só no Windows": "video trimming only on Windows",
   "o modelo não está baixado": "the model is not downloaded",
   "o arquivo baixado não confere com o modelo oficial": "the downloaded file does not match the official model",
-  "cancelado": "cancelled"
+  "cancelado": "cancelled",
+  "coordenadas inválidas": "invalid coordinates",
+  "data inválida": "invalid date",
+  "esta mensagem não é um áudio": "this message isn't audio",
+  "este áudio já está num formato comum: use Salvar": "this audio is already in a common format: use Save",
+  "localização indisponível neste sistema": "location isn't available on this system",
+  "localização inválida": "invalid location",
+  "língua não disponível": "language not available",
+  "nenhum app de calendário abriu o convite": "no calendar app opened the invite",
+  "Não foi possível descobrir a localização agora. Tente de novo.": "Couldn't find your location right now. Try again.",
+  "vídeo inválido": "invalid video",
+  "A localização do Windows está desligada para este app. Ative em Configurações › Privacidade › Localização.": "Windows location is off for this app. Turn it on in Settings › Privacy › Location."
 }

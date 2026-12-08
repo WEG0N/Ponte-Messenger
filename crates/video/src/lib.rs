@@ -11,6 +11,8 @@ pub mod frame;
 #[cfg(windows)]
 pub mod gif;
 #[cfg(windows)]
+pub mod mp3;
+#[cfg(windows)]
 pub mod trim;
 
 #[cfg(windows)]

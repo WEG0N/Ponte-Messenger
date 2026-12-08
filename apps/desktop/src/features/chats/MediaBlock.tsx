@@ -6,7 +6,7 @@ import { commands, type MessageView } from "../../lib/ipc/bindings";
 import { formatClock, formatSize } from "../../lib/format";
 import { Icon } from "../../ui/Icon";
 import { currentLang, errorText, t } from "../../lib/i18n";
-import { usePreferences } from "../../lib/prefs";
+import { saving, usePreferences } from "../../lib/prefs";
 import { nextSpeed, trackKey, usePlayer, voicePlayer } from "../../lib/voicePlayer";
 
 const AUTO_MAX = 8 * 1024 * 1024;
@@ -96,6 +96,7 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
   const [transcribing, setTranscribing] = useState(false);
   const player = usePlayer();
   const ref = useRef<HTMLDivElement>(null);
+  const videoEl = useRef<HTMLVideoElement>(null);
   const visual = media.kind === "image" || media.kind === "sticker";
   const [prefs] = usePreferences();
   // Baixado sozinho em segundo plano (D16): o clique toca na hora.
@@ -149,9 +150,9 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
     !gif &&
     !media.downloaded &&
     !prefetched &&
-    ((media.kind === "video" && prefs.auto_video && size <= AUTO_VIDEO_MAX) ||
+    ((media.kind === "video" && prefs.auto_video && size <= AUTO_VIDEO_MAX && !saving(prefs)) ||
       ((media.kind === "audio" || media.kind === "voice_note") && prefs.auto_audio && size <= AUTO_MAX) ||
-      (media.kind === "document" && prefs.auto_documents && size <= AUTO_MAX));
+      (media.kind === "document" && prefs.auto_documents && size <= AUTO_MAX && !saving(prefs)));
   useEffect(() => {
     if (!wantsPrefetch || !ref.current) return;
     const io = new IntersectionObserver(
@@ -275,7 +276,25 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
     return (
       <div ref={ref} {...drag} className={tile ? "relative h-full w-full bg-black" : "relative mb-1 overflow-hidden rounded-xl bg-black"} style={tile ? undefined : { width: 300, aspectRatio: String(Math.min(Math.max(ratio, 0.6), 1.8)) }}>
         {url ? (
-          <video src={url} controls autoPlay className="h-full w-full" />
+          <>
+            <video ref={videoEl} src={url} controls autoPlay className="h-full w-full" />
+            {!tile && (
+              <button
+                type="button"
+                aria-label={t("Abrir em janela flutuante")}
+                title={t("Abrir em janela flutuante (fica por cima das outras janelas)")}
+                className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white hover:bg-black/75"
+                onClick={() => {
+                  const v = videoEl.current;
+                  const at = v?.currentTime ?? 0;
+                  v?.pause();
+                  void commands.openVideoWindow(chat, m.id, at).catch(() => {});
+                }}
+              >
+                <Icon name="pip" size={16} />
+              </button>
+            )}
+          </>
         ) : (
           <button type="button" className="absolute inset-0 flex items-center justify-center" onClick={() => void load()} aria-label={t("Reproduzir vídeo")}>
             {media.thumbnail && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full object-cover" />}

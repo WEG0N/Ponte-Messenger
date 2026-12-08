@@ -33,6 +33,8 @@ export const DEFAULT_PREFS: Preferences = {
   background_blur: false,
   text_size: 100,
   presentation_auto: true,
+  capture_guard: "presenting",
+  battery_saver: true,
 };
 
 export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;
@@ -49,6 +51,7 @@ function publish(p: Preferences) {
   // Texto das mensagens e do campo de escrever: só a letra muda, o resto da interface fica igual.
   document.documentElement.style.setProperty("--msg-scale", String((p.text_size ?? 100) / 100));
   applyDiscreet();
+  applySaving();
   for (const l of listeners) l(p);
 }
 
@@ -60,9 +63,32 @@ function applyDiscreet() {
   document.documentElement.toggleAttribute("data-presenting", presenting);
 }
 
+// Modo bateria (0.1.14): o Windows diz se está na bateria; conferido a cada 30 s (custo de uma chamada simples).
+let battery = false;
+/** Economizando agora: modo bateria ligado e notebook fora da tomada. */
+export function saving(p: Preferences = current): boolean {
+  return !!p.battery_saver && battery;
+}
+function applySaving() {
+  document.documentElement.toggleAttribute("data-saving", saving());
+}
+function checkBattery() {
+  void commands
+    .onBattery()
+    .then((b) => {
+      if (b === battery) return;
+      battery = b;
+      applySaving();
+      for (const l of listeners) l({ ...current });
+    })
+    .catch(() => {});
+}
+
 function start() {
   if (started) return;
   started = true;
+  checkBattery();
+  window.setInterval(checkBattery, 30_000);
   void commands.getPreferences().then((p) => publish(p as Preferences)).catch(() => {});
   void events.preferencesEvent.listen((e) => publish(e.payload as Preferences));
   const present = (on: boolean) => {

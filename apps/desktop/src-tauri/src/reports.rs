@@ -41,7 +41,7 @@ pub fn safe_file_name(name: &str) -> String {
 }
 
 /// Caminho livre em `dir` para `name` (acrescenta " (2)", " (3)"… antes da extensão).
-fn unique(dir: &Path, name: &str) -> PathBuf {
+pub(crate) fn unique(dir: &Path, name: &str) -> PathBuf {
     let first = dir.join(name);
     if !first.exists() {
         return first;
@@ -59,7 +59,7 @@ fn unique(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
-fn reveal(p: &Path) {
+pub(crate) fn reveal(p: &Path) {
     let _ = std::process::Command::new("explorer")
         .arg(format!("/select,{}", p.display()))
         .spawn();

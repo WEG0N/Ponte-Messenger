@@ -77,6 +77,10 @@ pub struct Preferences {
     pub text_size: u32,
     /// Modo apresentação automático (0.1.14): ao compartilhar a tela, avisos sem prévia e modo discreto.
     pub presentation_auto: bool,
+    /// Esconder o Ponte de capturas e compartilhamentos de tela (0.1.14): "never", "presenting" ou "always".
+    pub capture_guard: String,
+    /// Modo bateria (0.1.14): na bateria, não baixa vídeos e documentos sozinho e corta as animações.
+    pub battery_saver: bool,
 }
 
 /// Faixa do tamanho do texto das mensagens (%).
@@ -134,6 +138,8 @@ impl Default for Preferences {
             background_blur: false,
             text_size: 100,
             presentation_auto: true,
+            capture_guard: "presenting".into(),
+            battery_saver: true,
         }
     }
 }
@@ -151,6 +157,9 @@ impl Preferences {
         }
         if !TONES.contains(&self.notify_tone.as_str()) {
             "default".clone_into(&mut self.notify_tone);
+        }
+        if !crate::capture::GUARDS.contains(&self.capture_guard.as_str()) {
+            "presenting".clone_into(&mut self.capture_guard);
         }
         self.quiet_everyone.retain(|j| j.ends_with("@g.us"));
         self.quiet_everyone.sort();
@@ -377,8 +386,12 @@ pub(crate) async fn set_preferences(
     if old.background_blur != prefs.background_blur {
         crate::calls::set_background_blur(prefs.background_blur);
     }
+    let guard_changed = old.capture_guard != prefs.capture_guard;
     let _ = PreferencesEvent(prefs).emit(&app);
     crate::tray::refresh(&app);
+    if guard_changed {
+        crate::capture::apply(&app);
+    }
     Ok(())
 }
 

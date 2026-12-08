@@ -1,6 +1,7 @@
 // Dados do grupo (Fase 8, F02–F09): nome, descrição, configurações de administrador, link de convite,
 // participantes com papel e as ações permitidas. O núcleo confere cada permissão; aqui só se esconde o que não
 // está ao alcance desta conta.
+import { membersCsv } from "../../lib/membersCsv";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { squareJpeg } from "../../lib/profile";
 import {
@@ -549,6 +550,28 @@ export function GroupPanel({
                 <span className="text-xs font-medium text-muted">
                   {plural(group.members.length, "{n} participante", "{n} participantes")}
                 </span>
+                <button
+                  type="button"
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-accent hover:bg-surface-2"
+                  title={t("Salva nome, telefone e papel de cada participante num arquivo CSV que abre no Excel")}
+                  onClick={() => {
+                    const csv = membersCsv(group.members, {
+                      name: t("Nome"),
+                      phone: t("Telefone"),
+                      role: t("Papel"),
+                      admin: t("Admin"),
+                      creator: t("Criador do grupo"),
+                      member: t("Participante"),
+                      you: t("você"),
+                    });
+                    void commands
+                      .saveTextDownload(`${t("Participantes")} - ${group.subject || t("grupo")}.csv`, csv)
+                      .catch((e: unknown) => setError(errorText(e)));
+                  }}
+                >
+                  <Icon name="download" size={14} />
+                  {t("Exportar para planilha")}
+                </button>
               </div>
               {group.members.length > 8 && (
                 <label className="mx-5 mb-2 flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-1.5 text-muted">

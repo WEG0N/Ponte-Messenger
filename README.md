@@ -66,14 +66,20 @@ para o Explorador.
   conversas trancadas, mensagens agendadas e conversa em outra janela (que pode ficar sempre por cima). Ctrl+clique ou
   Shift+clique marca várias conversas para ler, silenciar ou arquivar de uma vez. Ao abrir, a divisória "N mensagens não lidas"
   mostra onde você parou, e arquivar, apagar para mim ou sair de um grupo tem **Desfazer** por alguns segundos.
+  Os anexos ficam no botão +, como no app oficial, e dá para enviar a localização. Selecionar texto no campo mostra a
+  barra de formatação. Pix, boleto, CPF e CEP numa mensagem copiam com um clique, datas com horário vão para a agenda
+  do Windows, o botão @ pula para as menções a você e a conversa reabre onde você parou de ler.
 - **Busca:** global, com filtros por tipo, data e conversa, e o resultado abre a conversa já na mensagem; dentro da
   conversa, com anterior e próximo e um calendário para ir direto a um dia; a estrela no topo da lista reúne as
-  mensagens favoritas; e Ctrl+K para pular para qualquer conversa.
+  mensagens favoritas; Ctrl+K para pular para qualquer conversa; e as mensagens de voz transcritas também entram na
+  busca.
 - **Mídia:** fotos em qualidade Padrão ou HD, vídeos, álbuns, GIFs, documentos, editor de imagem antes de enviar,
   câmera do PC, cortar vídeo (e tirar o som) antes de enviar e arrastar arquivos de e para o Explorador. No painel de
   mídia, PDFs mostram a primeira página. Texto muito grande colado pode ir como arquivo .txt. A conversa pode ser
-  salva em PDF, com fotos e datas.
-- **Tradução:** traduz mensagens no próprio computador, com um modelo baixado só se você ativar.
+  salva em PDF, com fotos e datas. Vídeos podem tocar numa janela flutuante, mensagens de voz podem ser salvas em MP3
+  e os participantes de um grupo saem numa planilha.
+- **Tradução:** traduz mensagens no próprio computador, com um modelo baixado só se você ativar, inclusive o que você
+  escreve, antes de enviar.
 - **Mensagens de voz:** pausar e retomar a gravação, ouvir antes de enviar, player que continua tocando ao trocar de
   conversa, velocidade 1×/1,5×/2×, a próxima tocando em seguida e transcrição feita no próprio computador. Também
   vídeo-mensagens circulares.
@@ -140,7 +146,8 @@ O Ponte procura versões novas uma vez por dia (dá para desligar em Configuraç
   pelo Windows (DPAPI) e presa à sua conta de usuário.
 - **Sem dados de uso:** o Ponte não envia estatísticas nem relatórios a ninguém. Fora os servidores do WhatsApp, ele
   só acessa o GitHub (atualizações), o Hugging Face (os modelos de transcrição e de tradução, se você ativar), o site de um link que
-  você recebe (para a prévia) e o OpenStreetMap (mapas de localização).
+  você recebe (para a prévia) e o OpenStreetMap (mapas de localização). A sua localização atual só é pedida ao
+  serviço de localização do Windows quando você escolhe enviá-la.
 - **Registros sem dados pessoais:** os logs locais nunca guardam conteúdo de mensagens, nomes nem números. O
   "Relatar problema" (Configurações › Ajuda e sobre) só junta esses registros num arquivo em Downloads, para você mandar se
   quiser; nada sai sozinho.
@@ -233,7 +240,11 @@ any account, Do not disturb on a schedule, starred messages, an unread divider, 
 menu with Do not disturb and Mark all as read, PDF previews, a separate message text size, speaker and microphone
 tests, a Classic palette with the official app's colors, a searchable Settings screen, on-device message translation,
 stickers with sound and sticker packs, chats saved as PDF, video trimming before sending, multi-select in the chat
-list, call quality bars, an always-on-top chat window, a presentation mode, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an encrypted local database, signed
+list, call quality bars, an always-on-top chat window, a presentation mode, a + attachment menu, location sharing, a
+formatting bar, one-click copy of Pix codes and bank slips, dates added to the Windows calendar, jump to mentions,
+reopening chats where you left off, search inside transcribed voice messages, translate before sending, a floating
+video window, voice messages saved as MP3, group members exported to a spreadsheet, hiding Ponte from screen
+captures, a battery mode, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an encrypted local database, signed
 automatic updates, and a Portuguese and English interface.
 
 - **Download:** [latest release](https://github.com/WEG0N/Ponte-Messenger/releases/latest) ·

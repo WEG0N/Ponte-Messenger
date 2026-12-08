@@ -136,10 +136,28 @@ fn target() -> &'static str {
     }
 }
 
-/// Traduz um texto (de qualquer língua) para a língua do Ponte. Nada é guardado: a interface mostra e esquece.
+/// Línguas para "traduzir antes de enviar" (0.1.14), pelos códigos que o modelo usa.
+pub const OUTGOING: [&str; 14] = [
+    "pt", "en", "es", "fr", "de", "it", "nl", "pl", "ru", "tr", "ar", "hi", "ja", "zh",
+];
+
+/// Traduz um texto (de qualquer língua) para a língua do Ponte, ou para `to` (uma de [`OUTGOING`], ao escrever).
+/// Nada é guardado: a interface mostra e esquece.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn translate_text(core: State<'_, Core>, text: String) -> Result<String, String> {
+pub(crate) async fn translate_text(
+    core: State<'_, Core>,
+    text: String,
+    to: Option<String>,
+) -> Result<String, String> {
+    let to: &'static str = match to.as_deref() {
+        None => target(),
+        Some(code) => OUTGOING
+            .iter()
+            .copied()
+            .find(|c| *c == code)
+            .ok_or("língua não disponível")?,
+    };
     let dir = models_dir(&core);
     if !ponte_translate::installed(&dir) {
         return Err("ative a tradução em Configurações para baixar o modelo".into());
@@ -152,7 +170,6 @@ pub(crate) async fn translate_text(core: State<'_, Core>, text: String) -> Resul
     }
     let _guard = BUSY.lock().await;
     CANCEL.store(false, Ordering::Relaxed);
-    let to = target();
     let out = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let mut slot = LOADED.lock().unwrap_or_else(|p| p.into_inner());
         if slot.is_none() {

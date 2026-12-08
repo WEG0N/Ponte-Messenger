@@ -5,7 +5,36 @@ Cada seção vira as notas da versão publicada e o texto que o atualizador most
 
 ## 0.1.14
 
-Tradução no computador, figurinhas com som, conversa em PDF, corte de vídeo e mais atalhos para o dia a dia.
+Campo de mensagem novo com o botão +, tradução no computador (inclusive antes de enviar), figurinhas com som, Pix e
+datas com um clique, conversa em PDF, corte de vídeo e mais atalhos para o dia a dia.
+
+- **Botão + no campo de mensagem:** como no app oficial, os anexos ficam num menu só (Documento, Fotos e vídeos,
+  Câmera, Contato, Enquete, Evento, Localização, Nova figurinha e Agendar mensagem), com o botão de emojis e
+  figurinhas logo ao lado.
+- **Enviar localização:** pelo menu +, use a localização atual do Windows ou cole coordenadas ou um link de mapa,
+  com nome e endereço opcionais. O Ponte não carrega mapa nenhum por conta própria; **Ver no mapa** abre o navegador
+  só se você pedir.
+- **Traduzir antes de enviar:** com a tradução ativada, o botão de tradução ao lado do enviar traduz o que você
+  escreveu para a língua escolhida (lembrada por conversa) e mostra o resultado para conferir antes de usar.
+- **Barra de formatação:** ao selecionar um trecho no campo, aparecem negrito, itálico, tachado, código,
+  monoespaçado, listas e citação. Ctrl+B, Ctrl+I e Ctrl+Shift+X também funcionam.
+- **Copiar Pix, boleto e afins:** mensagens com Pix copia e cola, chave Pix, linha digitável de boleto, CPF, CNPJ ou
+  CEP ganham um botão para copiar já no formato que o app do banco aceita.
+- **Data vira compromisso:** "amanhã às 15h", "12/12 às 9h30" ou "sexta às 10:00" numa mensagem ganham **Adicionar à
+  agenda**, que abre o compromisso no calendário do Windows para você conferir e salvar.
+- **Pular para as menções:** num grupo com mensagens novas que mencionam você (ou @todos), o botão **@** leva a cada
+  uma delas.
+- **Voltar onde parou:** quem sai de uma conversa no meio da leitura volta, na próxima vez, para o mesmo ponto.
+- **Buscar o que foi dito:** as mensagens de voz transcritas entram na busca.
+- **Vídeo em janela flutuante:** o botão no canto do vídeo abre uma janela pequena, sempre por cima, que continua de
+  onde você parou.
+- **Salvar como MP3:** no menu de uma mensagem de voz, salva o áudio em MP3 na pasta Downloads.
+- **Exportar participantes:** no painel do grupo, **Exportar para planilha** salva nome, telefone e papel de cada
+  participante num arquivo que abre no Excel.
+- **Esconder o Ponte em capturas:** em Configurações > Conversas, escolha esconder as janelas do Ponte de prints,
+  gravações e compartilhamentos de tela sempre ou só no modo apresentação (o padrão).
+- **Modo bateria:** com o notebook fora da tomada, o Ponte não baixa vídeos e documentos sozinho e desliga as
+  animações. Dá para desligar em Configurações > Conversas.
 
 - **Traduzir mensagens:** em Configurações > Conversas > Tradução, ative para baixar o modelo de tradução (cerca de
   1,7 GB, uma vez). Depois, **Traduzir** no menu de uma mensagem mostra a tradução logo abaixo dela, para a língua do
@@ -34,7 +63,35 @@ Tradução no computador, figurinhas com som, conversa em PDF, corte de vídeo e
 
 <!-- en -->
 
-On-device translation, stickers with sound, chats as PDF, video trimming and more everyday shortcuts.
+A new message box with the + button, on-device translation (also before sending), stickers with sound, one-click Pix
+and dates, chats as PDF, video trimming and more everyday shortcuts.
+
+- **+ button in the message box:** as in the official app, attachments live in a single menu (Document, Photos and
+  videos, Camera, Contact, Poll, Event, Location, New sticker and Schedule message), with the emoji and sticker button
+  right next to it.
+- **Send location:** from the + menu, use Windows' current location or paste coordinates or a map link, with an
+  optional name and address. Ponte loads no map on its own; **View on map** opens the browser only if you ask.
+- **Translate before sending:** with translation on, the translate button next to send translates what you wrote
+  into the chosen language (remembered per chat) and shows the result for you to check before using it.
+- **Formatting bar:** select part of the text to get bold, italic, strikethrough, code, monospace, lists and quote.
+  Ctrl+B, Ctrl+I and Ctrl+Shift+X work too.
+- **Copy Pix, bank slips and more:** messages with a Pix code, Pix key, bank slip number, CPF, CNPJ or CEP get a
+  button to copy them in the format banking apps accept.
+- **Dates become events:** "tomorrow at 3pm"-style dates in Portuguese ("amanhã às 15h", "12/12 às 9h30") get **Add to
+  calendar**, which opens the event in the Windows calendar for you to check and save.
+- **Jump to mentions:** in a group with new messages mentioning you (or @everyone), the **@** button takes you to each
+  of them.
+- **Back where you left off:** leave a chat mid-read and it reopens at the same spot next time.
+- **Search what was said:** transcribed voice messages are now found by search.
+- **Floating video window:** the button in the video's corner opens a small always-on-top window that continues where
+  you stopped.
+- **Save as MP3:** in a voice message's menu, saves the audio as MP3 in the Downloads folder.
+- **Export members:** in the group panel, **Export to spreadsheet** saves each member's name, phone and role in a file
+  that opens in Excel.
+- **Hide Ponte from captures:** in Settings > Chats, choose to hide Ponte's windows from screenshots, recordings and
+  screen sharing always or only in presentation mode (the default).
+- **Battery mode:** with the laptop unplugged, Ponte doesn't download videos and documents on its own and turns off
+  animations. You can turn it off in Settings > Chats.
 
 - **Translate messages:** in Settings > Chats > Translation, turn it on to download the translation model (about
   1.7 GB, once). Then **Translate** in a message's menu shows the translation right below it, in Ponte's language.

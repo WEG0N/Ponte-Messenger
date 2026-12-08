@@ -672,3 +672,7 @@ button {
   .anim-panel { animation: panel-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
   .anim-msg { animation: msg-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
 }
+/* Modo bateria (0.1.14): na bateria, nada se move (as animações custam GPU e acordam o processador). */
+/* Os indicadores de carregamento (giram ou pulsam) continuam: sem eles, parece que o app travou. */
+[data-saving] *:not(.animate-spin):not(.animate-pulse), [data-saving] *::before, [data-saving] *::after { animation: none !important; transition: none !important; }
+[data-saving] button:not(:disabled):active { scale: none; }

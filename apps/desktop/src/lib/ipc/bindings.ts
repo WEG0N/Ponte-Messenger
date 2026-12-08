@@ -50,8 +50,8 @@ export const commands = {
 	mediaUrl: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("media_url", { jid, id }, options),
 	/**  Salva uma cópia (decifrada) em Downloads e mostra no Explorador (D05). Devolve o caminho. */
 	saveMedia: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_media", { jid, id }, options),
-	/**  Escolher arquivos para anexar (seletor do Windows). */
-	pickFiles: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("pick_files", undefined, options),
+	/**  Escolher arquivos para anexar (seletor do Windows). `filter`: todos os arquivos, só fotos e vídeos, ou só imagens. */
+	pickFiles: (filter: PickFilter, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("pick_files", { filter }, options),
 	/**  Foto de perfil de uma pessoa ou grupo (E03), ou `null` se não há (ou ainda não dá para buscar). */
 	avatarUrl: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("avatar_url", { jid }, options),
 	/**  Presença desta conta conforme o uso da janela (foco), como o WhatsApp Web. */
@@ -316,6 +316,24 @@ export const commands = {
 	chatGallery: (chat: string, tab: GalleryTab, beforeMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GalleryEntry_Serialize[]>("chat_gallery", { chat, tab, beforeMs }, options),
 	/**  Compartilha contatos (C24): cada JID vira um cartão com o nome que aparece aqui e o número. */
 	sendContacts: (chat: string, jids: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("send_contacts", { chat, jids }, options),
+	/**  Pergunta a posição atual ao Windows (pode levar alguns segundos). */
+	currentLocation: (options?: InvokeOptions) => __TAURI_INVOKE<CurrentLocation>("current_location", undefined, options),
+	/**  Está na bateria agora? (notebook fora da tomada; desktop e "não sei" contam como tomada) */
+	onBattery: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("on_battery", undefined, options),
+	/**  Abre o compromisso no calendário do Windows. `start`/`end` em hora local ("AAAAMMDDTHHMMSS"). */
+	addToCalendar: (title: string, details: string, start: string, end: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_to_calendar", { title, details, start, end }, options),
+	/**
+	 *  Salva uma mensagem de voz (ou áudio em OGG/Opus) como MP3 na pasta Downloads e mostra no Explorador (0.1.14).
+	 *  Áudios que já vêm em outro formato (MP3, M4A…) são salvos como estão. Devolve o caminho.
+	 */
+	saveVoiceMp3: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_voice_mp3", { jid, id }, options),
+	/**
+	 *  Vídeo em janela flutuante (0.1.14): uma janela pequena, sempre por cima, que toca o vídeo de uma mensagem a partir
+	 *  de `at_secs`. O rótulo começa com "chat-" para contar como janela secundária (fechar não mexe na principal).
+	 */
+	openVideoWindow: (chat: string, id: string, atSecs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_video_window", { chat, id, atSecs }, options),
+	/**  Envia uma localização fixa para a conversa. */
+	sendLocation: (chat: string, lat: number | null, lng: number | null, name: string | null, address: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_location", { chat, lat, lng, name, address }, options),
 	/**  Cria e envia uma enquete; devolve o id da mensagem. */
 	sendPoll: (chat: string, question: string, options: string[], multiple: boolean, _options?: InvokeOptions) => __TAURI_INVOKE<string>("send_poll", { chat, question, options, multiple }, _options),
 	/**  Vota (ou muda o voto); lista vazia tira o voto. */
@@ -332,6 +350,8 @@ export const commands = {
 	chatTimer: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("chat_timer", { chat }, options),
 	/**  As fixadas ainda no prazo, da mais recente para a mais antiga (até três). */
 	pinnedMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<PinnedView_Serialize[]>("pinned_messages", { chat }, options),
+	/**  Menções a você (ou "@todos") entre as `unread` mensagens recebidas mais novas da conversa. */
+	unreadMentions: (chat: string, unread: number, options?: InvokeOptions) => __TAURI_INVOKE<UnreadMention[]>("unread_mentions", { chat, unread }, options),
 	/**
 	 *  Troca a foto do grupo (JPEG quadrado, recortado na interface) ou, com `None`, tira a foto (F05). A foto guardada é
 	 *  esquecida, para buscar a nova.
@@ -489,8 +509,11 @@ export const commands = {
 	enableTranslation: (options?: InvokeOptions) => __TAURI_INVOKE<null>("enable_translation", undefined, options),
 	/**  Desativa: cancela o download, descarrega e apaga o modelo. */
 	disableTranslation: (options?: InvokeOptions) => __TAURI_INVOKE<null>("disable_translation", undefined, options),
-	/**  Traduz um texto (de qualquer língua) para a língua do Ponte. Nada é guardado: a interface mostra e esquece. */
-	translateText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("translate_text", { text }, options),
+	/**
+	 *  Traduz um texto (de qualquer língua) para a língua do Ponte, ou para `to` (uma de [`OUTGOING`], ao escrever).
+	 *  Nada é guardado: a interface mostra e esquece.
+	 */
+	translateText: (text: string, to: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("translate_text", { text, to }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
@@ -1288,6 +1311,13 @@ export type CreatedGroup_Serialize = {
 	refused: RefusedMember[],
 };
 
+/**  Posição atual, em graus, com a precisão estimada em metros. */
+export type CurrentLocation = {
+	lat: number | null,
+	lng: number | null,
+	accuracy_m: number | null,
+};
+
 export type DeviceOption = {
 	id: string,
 	name: string,
@@ -1893,6 +1923,12 @@ export type Palette =
 /**  As cores do app oficial (0.1.13, a pedido do usuário). */
 "classico" | "oceano" | "ametista" | "terracota" | "grafite" | "rose";
 
+/**
+ *  Seletor de arquivos nativo do Windows (vários de uma vez). Lista vazia = cancelado.
+ *  O que o seletor de arquivos mostra.
+ */
+export type PickFilter = "all" | "media" | "images";
+
 /**  Mensagem fixada, para a faixa no topo da conversa. */
 export type PinnedView = PinnedView_Serialize | PinnedView_Deserialize;
 
@@ -2012,6 +2048,10 @@ export type Preferences_Deserialize = {
 	text_size?: number,
 	/**  Modo apresentação automático (0.1.14): ao compartilhar a tela, avisos sem prévia e modo discreto. */
 	presentation_auto?: boolean,
+	/**  Esconder o Ponte de capturas e compartilhamentos de tela (0.1.14): "never", "presenting" ou "always". */
+	capture_guard?: string,
+	/**  Modo bateria (0.1.14): na bateria, não baixa vídeos e documentos sozinho e corta as animações. */
+	battery_saver?: boolean,
 };
 
 export type Preferences_Serialize = {
@@ -2080,6 +2120,10 @@ export type Preferences_Serialize = {
 	text_size: number,
 	/**  Modo apresentação automático (0.1.14): ao compartilhar a tela, avisos sem prévia e modo discreto. */
 	presentation_auto: boolean,
+	/**  Esconder o Ponte de capturas e compartilhamentos de tela (0.1.14): "never", "presenting" ou "always". */
+	capture_guard: string,
+	/**  Modo bateria (0.1.14): na bateria, não baixa vídeos e documentos sozinho e corta as animações. */
+	battery_saver: boolean,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */
@@ -2523,6 +2567,12 @@ export type TranslationState_Serialize = {
 	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
 	size: number | null,
 	error: string | null,
+};
+
+/**  Uma menção a você ainda não lida (0.1.14): o botão "@" pula até ela. */
+export type UnreadMention = {
+	id: string,
+	ts_ms: number | null,
 };
 
 /**  Há versão nova (a interface mostra o aviso). */

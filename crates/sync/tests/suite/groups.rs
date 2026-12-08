@@ -475,6 +475,64 @@ fn mention_all_reaches_me() {
     assert_eq!(ms, [("all", "todos", true)]);
 }
 
+/// Botão "@" (0.1.14): só as menções a esta conta (e "@todos") entre as últimas recebidas, da mais antiga à mais nova.
+#[test]
+fn unread_mentions_point_to_me() {
+    let mut c = db();
+    names(&mut c);
+    let msg = |id: &str, ts: i64| {
+        SyncFact::Message(MessageRecord {
+            chat: G.into(),
+            id: id.into(),
+            sender: Some(ANA.into()),
+            from_me: false,
+            ts_ms: ts,
+            kind: MessageKind::Text,
+            text: Some("oi".into()),
+            quoted: None,
+        })
+    };
+    let to = |id: &str, jid: &str| SyncFact::Mentions {
+        chat: G.into(),
+        id: id.into(),
+        mentions: vec![Mention {
+            token: jid.split('@').next().unwrap_or(jid).into(),
+            jid: jid.into(),
+        }],
+    };
+    apply(
+        &mut c,
+        &[
+            snapshot(
+                1,
+                "G",
+                vec![member(ANA, GroupRole::Admin), member(ME, GroupRole::Member)],
+            ),
+            msg("A", 10),
+            to("A", ME),
+            msg("B", 20),
+            to("B", BIA),
+            msg("C", 30),
+            to("C", ponte_core_domain::chat::MENTION_ALL),
+            msg("D", 40),
+            msg("E", 50),
+            to("E", ME),
+        ],
+    )
+    .unwrap();
+    let mut ids = |n: i64| {
+        ponte_sync::unread_mentions(&mut c, G, n)
+            .unwrap()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(5), ["A", "C", "E"]);
+    assert_eq!(ids(3), ["C", "E"]);
+    assert_eq!(ids(1), ["E"]);
+    assert!(ids(0).is_empty());
+}
+
 /// Critério F09: grupo de 1 024 participantes (o máximo do WhatsApp) abre em menos de 300 ms.
 #[test]
 fn large_group_opens_fast() {

@@ -5,7 +5,7 @@ import { ChatSearch } from "./ChatSearch";
 import { useWallpaperImage } from "../../lib/wallpaper";
 import { onInfoRequest, takeInfoRequest } from "../../lib/infoRequest";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView, type SearchHit } from "../../lib/ipc/bindings";
+import { commands, events, type ChatSummary, type GroupView, type MessageView, type PinnedView, type SearchHit, type UnreadMention } from "../../lib/ipc/bindings";
 import { memberSummary, sendBlockedReason } from "../../lib/group";
 import { GroupPanel } from "../groups/GroupPanel";
 import { ContactPanel } from "./ContactPanel";
@@ -23,6 +23,7 @@ import { timerLabel, useChatTimer } from "./ChatTimer";
 import { errorText, plural, t } from "../../lib/i18n";
 import { hideKey, later, useHidden } from "../../lib/undo";
 import { firstUnread, onJumpRequest, takeJump } from "../../lib/unread";
+import { saveSpot, spotFor } from "../../lib/resume";
 import { nextVoiceAfter, setNextVoice } from "../../lib/voicePlayer";
 
 const PAGE = 60;
@@ -89,6 +90,7 @@ export function Conversation({
   // Divisória "N mensagens não lidas" (rodada 0.1.12): calculada uma vez, na primeira página, com a contagem de
   // quando a conversa abriu (ela zera logo em seguida, ao confirmar a leitura).
   const unreadAtOpen = useRef(chat.unread);
+  const markedAtOpen = useRef(chat.marked_unread);
   const dividerDone = useRef(false);
   const [divider, setDivider] = useState<{ id: string; n: number } | null>(null);
   const [seenDivider, setSeenDivider] = useState(false);
@@ -200,6 +202,16 @@ export function Conversation({
     showAt(idx, id, "center");
   }
 
+  /** Voltar onde parou (0.1.14): como `jumpTo`, mas sem destacar a mensagem e com ela no alto da tela. */
+  async function resumeAt(id: string, ts: number | null) {
+    const all =
+      ts != null
+        ? await loadOlderUntil((a) => (a[0]!.ts_ms ?? 0) >= ts && !a.some((x) => x.id === id), 500, 40)
+        : await loadOlderUntil((a) => !a.some((x) => x.id === id), PAGE, 5);
+    const idx = all.findIndex((x) => x.id === id);
+    if (idx >= 0) requestAnimationFrame(() => list.current?.scrollToIndex({ index: idx, align: "start" }));
+  }
+
   /** Ir para uma data: a primeira mensagem a partir de `ms` (ou a última, se a data é depois de todas). */
   async function jumpToTime(ms: number) {
     const all = await loadOlderUntil((a) => (a[0]!.ts_ms ?? 0) >= ms, 500, 400);
@@ -281,16 +293,61 @@ export function Conversation({
   // Pedido de mostrar uma mensagem vindo da busca global ou das favoritas: ao abrir e com a conversa já aberta.
   const jumpRef = useRef(jumpTo);
   jumpRef.current = jumpTo;
+  const resumeRef = useRef(resumeAt);
+  resumeRef.current = resumeAt;
   const loaded = msgs.length > 0;
   useEffect(() => {
     if (!loaded) return;
     const go = () => {
       const j = takeJump(chat.jid);
       if (j) void jumpRef.current(j.id, j.ts);
+      return !!j;
     };
-    go();
-    return onJumpRequest(go);
+    // Sem pedido de salto nem mensagem nova: volta para onde a leitura parou.
+    if (!go() && unreadAtOpen.current === 0 && !markedAtOpen.current) {
+      const s = spotFor(chat.jid);
+      if (s) void resumeRef.current(s.id, s.ts);
+    }
+    return onJumpRequest(() => void go());
   }, [loaded, chat.jid]);
+
+  // Guarda onde a leitura está: a primeira mensagem visível, ou nada quando está no fim. Gravado ao sair.
+  const spot = useRef<{ id: string; ts: number | null } | null>(null);
+  useEffect(() => {
+    if (!range || msgs.length === 0) return;
+    const top = msgs[range.startIndex - firstIndex];
+    spot.current = atBottom || !top ? null : { id: top.id, ts: top.ts_ms };
+  }, [range, atBottom, msgs, firstIndex]);
+  useEffect(() => {
+    const jid = chat.jid;
+    const flush = () => saveSpot(jid, spot.current);
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      flush();
+    };
+  }, [chat.jid]);
+
+  // Menções a você ainda não lidas (0.1.14): o botão "@" pula de uma em uma.
+  const [mentions, setMentions] = useState<UnreadMention[]>([]);
+  useEffect(() => {
+    setMentions([]);
+    if (!isGroup || unreadAtOpen.current === 0) return;
+    void commands
+      .unreadMentions(chat.jid, unreadAtOpen.current)
+      .then(setMentions)
+      .catch(() => {});
+  }, [chat.jid, isGroup]);
+  // Menção que apareceu na tela já foi vista.
+  useEffect(() => {
+    if (!range || mentions.length === 0) return;
+    const seen = new Set<string>();
+    for (let i = range.startIndex; i <= range.endIndex; i++) {
+      const m = msgs[i - firstIndex];
+      if (m) seen.add(m.id);
+    }
+    if (mentions.some((x) => seen.has(x.id))) setMentions((l) => l.filter((x) => !seen.has(x.id)));
+  }, [range, mentions, msgs, firstIndex]);
 
   const dividerIdx = divider ? msgs.findIndex((x) => x.id === divider.id) : -1;
   // A divisória apareceu na tela: o botão "não lidas" some.
@@ -524,8 +581,27 @@ export function Conversation({
           }}
         />
       )}
-      {(showUnreadJump || (!atBottom && msgs.length > 0)) && (
+      {(showUnreadJump || (!atBottom && msgs.length > 0) || mentions.length > 0) && (
         <div className="pointer-events-none relative h-0">
+          {mentions.length > 0 && (
+            <button
+              type="button"
+              aria-label={plural(mentions.length, "{n} menção a você", "{n} menções a você")}
+              title={plural(mentions.length, "{n} menção a você", "{n} menções a você")}
+              className={`pointer-events-auto absolute right-5 flex h-10 w-10 items-center justify-center rounded-full bg-surface text-accent shadow-md hover:bg-surface-2 ${!atBottom && msgs.length > 0 ? "bottom-16" : "bottom-3"}`}
+              onClick={() => {
+                const [next, ...rest] = mentions;
+                if (!next) return;
+                setMentions(rest);
+                void jumpTo(next.id, next.ts_ms);
+              }}
+            >
+              <Icon name="at" size={20} />
+              <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] font-semibold leading-[18px] text-on-accent">
+                {mentions.length}
+              </span>
+            </button>
+          )}
           {showUnreadJump && divider && (
             <button
               type="button"

@@ -36,6 +36,7 @@ fn emit(app: &AppHandle) {
     let on = active(&crate::prefs::load(&core.dir));
     let _ = PresentationEvent(on).emit(app);
     crate::tray::refresh(app);
+    crate::capture::apply(app);
 }
 
 /// A chamada começou ou parou de compartilhar a tela.

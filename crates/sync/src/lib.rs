@@ -61,6 +61,7 @@ mod status;
 pub use groups::{
     GROUP_TTL_MS, GroupView, MemberView, MentionView, ReactorView, ReceiptView, admin_groups,
     group_receipts, group_snapshot, group_view, mention_candidates, person_name, reactors,
+    unread_mentions,
 };
 pub use status::{
     STATUS_CHAT, StatusItem, StatusOverview, StatusPerson, address_book, record_status_sent,

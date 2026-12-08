@@ -13,6 +13,7 @@ import { PollBlock } from "./PollBlock";
 import { EventBlock } from "./EventBlock";
 import { CardBlock, ChoiceButtons, LinkPreview } from "./CardBlock";
 import { RichText } from "./RichText";
+import { SmartActions } from "./SmartActions";
 import { StatusIcon } from "./StatusIcon";
 import { errorText, plural, t } from "../../lib/i18n";
 import { rememberEmoji } from "../../lib/emojis";
@@ -121,7 +122,7 @@ export function Bubble({
     setMenu(null);
     setTranslating(true);
     commands
-      .translateText(m.body ?? m.transcript ?? "")
+      .translateText(m.body ?? m.transcript ?? "", null)
       .then(setTranslation)
       .catch((e: unknown) => onError(errorText(e)))
       .finally(() => setTranslating(false));
@@ -287,6 +288,7 @@ export function Bubble({
               )}
             </div>
           )}
+          {m.body && !m.revoked && m.kind !== "pending" && <SmartActions text={m.body} at={m.ts_ms} onError={onError} />}
           {m.card?.kind === "choices" && !m.revoked && <ChoiceButtons chat={chat} id={m.id} card={m.card} mine={m.from_me} onError={onError} />}
           <span
             className={`float-right ml-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] ${
@@ -387,7 +389,17 @@ export function Bubble({
                 }}
               />
             )}
-"            {translatable && translation == null && <MenuItem icon="translate" label={t("Traduzir")} onClick={translate} />}
+            {translatable && translation == null && <MenuItem icon="translate" label={t("Traduzir")} onClick={translate} />}
+            {m.media && (m.media.kind === "voice_note" || m.media.kind === "audio") && !m.revoked && (
+              <MenuItem
+                icon="download"
+                label={t("Salvar como MP3")}
+                onClick={() => {
+                  setMenu(null);
+                  void commands.saveVoiceMp3(chat, m.id).catch((e: unknown) => onError(errorText(e)));
+                }}
+              />
+            )}
             {can.reply && (m.body || m.media) && (
               <MenuItem icon="forward" label={t("Encaminhar")} onClick={() => (setMenu(null), setForwarding(true))} />
             )}

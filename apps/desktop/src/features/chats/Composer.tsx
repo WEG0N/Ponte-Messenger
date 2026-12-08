@@ -3,7 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { commands, type LinkCard, type MemberView, type MessageView, type PreparedMedia, type QuickReplyView } from "../../lib/ipc/bindings";
+import { commands, events, type LinkCard, type MemberView, type MessageView, type PickFilter, type PreparedMedia, type QuickReplyView } from "../../lib/ipc/bindings";
 import { matchQuickReplies, quickQuery } from "../../lib/quickReplies";
 import { firstLink } from "../../lib/gallery";
 import { ALL_TOKEN, insertMention, matchCandidates, matchesAll, mentionQuery } from "../../lib/mentions";
@@ -15,13 +15,16 @@ import { replaceEmojiShortcut } from "../../lib/emojiReplace";
 import { recordedMs, togglePauseClock, VoiceCapture, type RecordingClock } from "../../lib/voiceCapture";
 import { formatClock } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
-import { Icon } from "../../ui/Icon";
+import { applyFormat, formatForKey, type FormatKind } from "../../lib/formatBar";
+import { langName, OUTGOING_LANGS, rememberLang, rememberedLang } from "../../lib/outgoingLang";
+import { Icon, type IconName } from "../../ui/Icon";
 import { sendsOnKey, usePreferences } from "../../lib/prefs";
 import { insertAt, rememberEmoji } from "../../lib/emojis";
 import { currentLang, errorText, t } from "../../lib/i18n";
 import { isLongPaste, pasteFileName } from "../../lib/unread";
 
 // Janelas abertas sob demanda: ficam fora do carregamento inicial.
+const LocationDialog = lazy(() => import("./LocationDialog").then((m) => ({ default: m.LocationDialog })));
 const PollDialog = lazy(() => import("./PollDialog").then((m) => ({ default: m.PollDialog })));
 const ContactPickerDialog = lazy(() => import("./ContactPickerDialog").then((m) => ({ default: m.ContactPickerDialog })));
 const StickerMaker = lazy(() => import("./StickerMaker").then((m) => ({ default: m.StickerMaker })));
@@ -82,7 +85,7 @@ export function Composer({
   const [candidates, setCandidates] = useState<MemberView[] | null>(null);
   const [caret, setCaret] = useState(0);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  // Caixa estreita: câmera, enquete, evento e contato vão para o menu "Mais opções".
+  // Menu do botão + (como no app oficial): documento, fotos e vídeos, câmera, contato, enquete, evento etc.
   const [more, setMore] = useState(false);
   const [pick, setPick] = useState(0);
   const [mentionClosed, setMentionClosed] = useState(false);
@@ -169,6 +172,34 @@ export function Composer({
   const [eventOpen, setEventOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  // Traduzir antes de enviar (0.1.14): só com o modelo baixado; a língua escolhida fica lembrada por conversa.
+  const [canTranslate, setCanTranslate] = useState(false);
+  useEffect(() => {
+    void commands
+      .translationState()
+      .then((s) => setCanTranslate(s.installed))
+      .catch(() => {});
+    const un = events.translationStateEvent.listen((e) => setCanTranslate(e.payload.installed));
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
+  const [langMenu, setLangMenu] = useState(false);
+  const [outgoing, setOutgoing] = useState<{ lang: string; text: string | null; error?: string } | null>(null);
+  const translateOut = (lang: string) => {
+    setLangMenu(false);
+    rememberLang(chat, lang);
+    const source = text;
+    setOutgoing({ lang, text: null });
+    void commands
+      .translateText(source, lang)
+      .then((r) => setOutgoing((o) => (o && o.lang === lang ? { lang, text: r } : o)))
+      .catch((e: unknown) => setOutgoing((o) => (o && o.lang === lang ? { lang, text: null, error: errorText(e) } : o)));
+  };
+  useEffect(() => setOutgoing(null), [chat]);
+  // Barra de formatação (0.1.14): aparece com um trecho selecionado no campo.
+  const [selected, setSelected] = useState(false);
   // Mensagem de voz (D06).
   const capture = useRef<VoiceCapture | null>(null);
   const [recording, setRecording] = useState<RecordingClock | null>(null);
@@ -385,6 +416,47 @@ export function Composer({
     }
   }
 
+  const pickAndAttach = (filter: PickFilter) =>
+    void commands
+      .pickFiles(filter)
+      .then((p) => attach(p))
+      .catch((e: unknown) => setError(errorText(e)));
+  const attachMenu: { icon: IconName; label: string; tint: string; run: () => void }[] = [
+    { icon: "document", label: t("Documento"), tint: "text-[#7f66ff]", run: () => pickAndAttach("all") },
+    { icon: "image", label: t("Fotos e vídeos"), tint: "text-[#007bfc]", run: () => pickAndAttach("media") },
+    { icon: "camera", label: t("Câmera"), tint: "text-[#ff2e74]", run: () => setCamera(true) },
+    { icon: "contacts", label: t("Contato"), tint: "text-[#009de2]", run: () => setContactOpen(true) },
+    { icon: "poll", label: t("Enquete"), tint: "text-[#ffb938]", run: () => setPollOpen(true) },
+    ...(group ? [{ icon: "calendar" as const, label: t("Evento"), tint: "text-[#ff2e74]", run: () => setEventOpen(true) }] : []),
+    { icon: "location", label: t("Localização"), tint: "text-[#2fb36b]", run: () => setLocationOpen(true) },
+    { icon: "sticker", label: t("Nova figurinha"), tint: "text-[#00a884]", run: () => setStickerMaker(true) },
+    { icon: "clock", label: t("Agendar mensagem"), tint: "text-muted", run: () => setScheduleOpen(true) },
+  ];
+
+  const format = (kind: FormatKind) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = applyFormat(text, el.selectionStart ?? 0, el.selectionEnd ?? 0, kind);
+    setText(r.text);
+    setCaret(r.end);
+    if (!editing) latest.current = r.text;
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(r.start, r.end);
+      setSelected(r.end > r.start);
+    });
+  };
+  const formats: { kind: FormatKind; label: string; mark: string; className?: string }[] = [
+    { kind: "bold", label: t("Negrito (Ctrl+B)"), mark: "B", className: "font-bold" },
+    { kind: "italic", label: t("Itálico (Ctrl+I)"), mark: "I", className: "italic font-serif" },
+    { kind: "strike", label: t("Tachado (Ctrl+Shift+X)"), mark: "S", className: "line-through" },
+    { kind: "code", label: t("Código"), mark: "</>", className: "font-mono text-[11px]" },
+    { kind: "mono", label: t("Monoespaçado"), mark: "```", className: "font-mono text-[11px]" },
+    { kind: "list", label: t("Lista"), mark: "•" },
+    { kind: "numbered", label: t("Lista numerada"), mark: "1." },
+    { kind: "quote", label: t("Citação"), mark: "❝" },
+  ];
+
   const tooLong = text.length > MAX_CHARS;
   return (
     <footer className="shrink-0 px-[6%] pb-4 pt-2">
@@ -435,6 +507,16 @@ export function Composer({
             <Icon name="close" size={16} />
           </button>
         </div>
+      )}
+      {locationOpen && (
+        <Suspense fallback={null}><LocationDialog
+          chat={chat}
+          onClose={() => setLocationOpen(false)}
+          onSent={() => {
+            setLocationOpen(false);
+            onSent?.();
+          }}
+        /></Suspense>
       )}
       {pollOpen && <Suspense fallback={null}><PollDialog chat={chat} onClose={() => setPollOpen(false)} onSent={() => setPollOpen(false)} /></Suspense>}
       {eventOpen && (
@@ -608,6 +690,61 @@ export function Composer({
             ))}
           </ul>
         )}
+        {outgoing && (
+          <div className="absolute bottom-full left-0 right-0 z-20 mb-2 flex flex-col gap-2 rounded-xl border border-border bg-surface p-3 text-sm shadow-lg" aria-live="polite">
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <Icon name="translate" size={15} />
+              <span className="flex-1">{t("Tradução para {0}", { 0: langName(outgoing.lang) })}</span>
+              <button type="button" aria-label={t("Fechar")} className="rounded-full p-0.5 hover:bg-surface-2" onClick={() => setOutgoing(null)}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+            {outgoing.error ? (
+              <p className="m-0 text-xs text-danger">{outgoing.error}</p>
+            ) : outgoing.text == null ? (
+              <i className="text-muted">{t("Traduzindo…")}</i>
+            ) : (
+              <>
+                <p className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap">{outgoing.text}</p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="rounded-lg px-2.5 py-1 text-xs text-muted hover:bg-surface-2" onClick={() => setOutgoing(null)}>
+                    {t("Manter o original")}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:bg-accent-strong"
+                    onClick={() => {
+                      const r = outgoing.text ?? "";
+                      setText(r);
+                      if (!editing) latest.current = r;
+                      setOutgoing(null);
+                      requestAnimationFrame(() => ref.current?.focus());
+                    }}
+                  >
+                    {t("Usar a tradução")}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {selected && !recording && (
+          <div role="toolbar" aria-label={t("Formatação")} className="absolute bottom-full right-12 z-20 mb-2 flex gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-lg">
+            {formats.map((f) => (
+              <button
+                key={f.kind}
+                type="button"
+                title={f.label}
+                aria-label={f.label}
+                className={`flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-sm text-text hover:bg-surface-2 ${f.className ?? ""}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => format(f.kind)}
+              >
+                {f.mark}
+              </button>
+            ))}
+          </div>
+        )}
         {emojiOpen && (
           <Suspense fallback={null}><EmojiPicker
             onClose={() => setEmojiOpen(false)}
@@ -634,36 +771,9 @@ export function Composer({
             }}
           /></Suspense>
         )}
-        <button
-          type="button"
-          aria-label={t("Emojis")}
-          title={t("Emojis")}
-          aria-expanded={emojiOpen}
-          className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
-          onClick={() => setEmojiOpen((o) => !o)}
-        >
-          <Icon name="smile" size={20} />
-        </button>
-        {!editing && (
-          <button
-            type="button"
-            aria-label={t("Anexar arquivos")}
-            title={t("Anexar arquivos (ou arraste para a conversa)")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50"
-            disabled={preparing}
-            onClick={() =>
-              void commands
-                .pickFiles()
-                .then((p) => attach(p))
-                .catch((e: unknown) => setError(errorText(e)))
-            }
-          >
-            {preparing ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="attach" size={20} />}
-          </button>
-        )}
         {!editing && (
           <span
-            className="relative hidden shrink-0 @max-[30rem]:flex"
+            className="relative flex shrink-0"
             onBlur={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMore(false);
             }}
@@ -676,35 +786,30 @@ export function Composer({
           >
             <button
               type="button"
-              aria-label={t("Mais opções")}
-              title={t("Mais opções")}
+              aria-label={t("Anexar")}
+              title={t("Anexar (ou arraste arquivos para a conversa)")}
               aria-haspopup="menu"
               aria-expanded={more}
-              className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+              disabled={preparing}
+              className={`-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-transform hover:bg-surface-2 hover:text-text disabled:opacity-50 ${more ? "rotate-45 bg-surface-2 text-text" : ""}`}
               onClick={() => setMore((o) => !o)}
             >
-              <Icon name="plus" size={20} />
+              {preparing ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="plus" size={22} />}
             </button>
             {more && (
-              <div role="menu" aria-label={t("Mais opções")} className="absolute bottom-full left-0 z-30 mb-2 w-52 rounded-xl border border-border bg-surface p-1 shadow-xl">
-                {[
-                  { icon: "camera" as const, label: t("Câmera"), run: () => setCamera(true) },
-                  { icon: "poll" as const, label: t("Criar enquete"), run: () => setPollOpen(true) },
-                  ...(group ? [{ icon: "calendar" as const, label: t("Criar evento"), run: () => setEventOpen(true) }] : []),
-                  { icon: "contacts" as const, label: t("Enviar contato"), run: () => setContactOpen(true) },
-                  { icon: "clock" as const, label: t("Agendar mensagem"), run: () => setScheduleOpen(true) },
-                ].map((o) => (
+              <div role="menu" aria-label={t("Anexar")} className="absolute bottom-full left-0 z-30 mb-2 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl">
+                {attachMenu.map((o) => (
                   <button
                     key={o.label}
                     type="button"
                     role="menuitem"
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-text hover:bg-surface-2"
+                    className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm text-text hover:bg-surface-2"
                     onClick={() => {
                       setMore(false);
                       o.run();
                     }}
                   >
-                    <Icon name={o.icon} size={18} className="text-muted" />
+                    <Icon name={o.icon} size={19} className={o.tint} />
                     {o.label}
                   </button>
                 ))}
@@ -712,61 +817,16 @@ export function Composer({
             )}
           </span>
         )}
-        {!editing && (
-          <button
-            type="button"
-            aria-label={t("Câmera")}
-            title={t("Tirar foto ou gravar vídeo pela câmera")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
-            onClick={() => setCamera(true)}
-          >
-            <Icon name="camera" size={20} />
-          </button>
-        )}
-        {!editing && (
-          <button
-            type="button"
-            aria-label={t("Criar enquete")}
-            title={t("Criar enquete")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
-            onClick={() => setPollOpen(true)}
-          >
-            <Icon name="poll" size={20} />
-          </button>
-        )}
-        {!editing && group && (
-          <button
-            type="button"
-            aria-label={t("Criar evento")}
-            title={t("Criar evento")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
-            onClick={() => setEventOpen(true)}
-          >
-            <Icon name="calendar" size={20} />
-          </button>
-        )}
-        {!editing && (
-          <button
-            type="button"
-            aria-label={t("Enviar contato")}
-            title={t("Enviar contato")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
-            onClick={() => setContactOpen(true)}
-          >
-            <Icon name="contacts" size={20} />
-          </button>
-        )}
-        {!editing && (
-          <button
-            type="button"
-            aria-label={t("Agendar mensagem")}
-            title={t("Agendar mensagem")}
-            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text @max-[30rem]:hidden"
-            onClick={() => setScheduleOpen(true)}
-          >
-            <Icon name="clock" size={20} />
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label={t("Emojis e figurinhas")}
+          title={t("Emojis e figurinhas")}
+          aria-expanded={emojiOpen}
+          className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+          onClick={() => setEmojiOpen((o) => !o)}
+        >
+          <Icon name="smile" size={20} />
+        </button>
         <textarea
           ref={ref}
           rows={1}
@@ -812,8 +872,19 @@ export function Composer({
               .catch((err: unknown) => setError(String(err)))
               .finally(() => setPreparing(false));
           }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+          onSelect={(e) => {
+            setCaret(e.currentTarget.selectionStart ?? 0);
+            setSelected((e.currentTarget.selectionEnd ?? 0) > (e.currentTarget.selectionStart ?? 0));
+          }}
+          onBlur={() => setSelected(false)}
           onKeyDown={(e) => {
+            const fk = formatForKey(e);
+            if (fk) {
+              e.preventDefault();
+              e.stopPropagation();
+              format(fk);
+              return;
+            }
             if (quickHits.length > 0) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
@@ -860,6 +931,41 @@ export function Composer({
             }
           }}
         />
+        {canTranslate && text.trim() && (
+          <span
+            className="relative flex shrink-0"
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setLangMenu(false);
+            }}
+          >
+            <button
+              type="button"
+              aria-label={t("Traduzir antes de enviar")}
+              title={t("Traduzir antes de enviar")}
+              aria-haspopup="menu"
+              aria-expanded={langMenu}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+              onClick={() => setLangMenu((o) => !o)}
+            >
+              <Icon name="translate" size={19} />
+            </button>
+            {langMenu && (
+              <div role="menu" aria-label={t("Traduzir para")} className="absolute bottom-full right-0 z-30 mb-2 max-h-80 w-48 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
+                {[...new Set([rememberedLang(chat), ...OUTGOING_LANGS].filter((l): l is string => !!l))].map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm text-text hover:bg-surface-2"
+                    onClick={() => translateOut(l)}
+                  >
+                    {langName(l)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </span>
+        )}
         {!editing && !text.trim() ? (
           <button
             type="button"

@@ -3148,6 +3148,38 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(id)
     }
 
+    async fn send_location(
+        &self,
+        chat: &str,
+        location: &ponte_core_domain::card::LocationCard,
+    ) -> Result<String, EngineError> {
+        use waproto::protobuf::MessageField;
+        use waproto::whatsapp as wa;
+        crate::check_location(location)?;
+        let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
+        let client = self.online().await?;
+        let id = client.generate_message_id().into_string();
+        let mid =
+            whatsapp_rust::MessageId::new(&id).map_err(|e| EngineError::Rejected(e.to_string()))?;
+        let mut l = wa::message::LocationMessage::default();
+        l.degrees_latitude = Some(f64::from(location.lat_e6) / 1e6);
+        l.degrees_longitude = Some(f64::from(location.lng_e6) / 1e6);
+        l.name = location.name.clone();
+        l.address = location.address.clone();
+        let mut msg = wa::Message::default();
+        msg.location_message = MessageField::some(l);
+        let req = whatsapp_rust::SendRequest::new(&jid, msg)
+            .with_options(send_options(&self.sink, chat, &id, mid).await);
+        client.send(req).await.map_err(send_error)?;
+        apply_blocking(
+            self.sink.clone(),
+            crate::facts_for_location(chat, &id, location, now_ms()),
+        )
+        .await?;
+        let _ = self.tx.send(DomainEvent::ChatsChanged);
+        Ok(id)
+    }
+
     async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError> {
         if !ponte_core_domain::privacy::valid_timer(secs) {
             return Err(EngineError::Rejected("temporizador inválido".into()));

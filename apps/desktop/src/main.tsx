@@ -16,6 +16,7 @@ import { ShortcutsDialog } from "./features/shortcuts/ShortcutsDialog";
 import { QuickSwitcher } from "./features/chats/QuickSwitcher";
 import { CrashBanner } from "./features/settings/ReportProblem";
 import { ChatWindow, popoutChat } from "./features/chats/ChatWindow";
+import { popoutVideo, VideoWindow } from "./features/chats/VideoWindow";
 import { NowPlaying } from "./features/chats/NowPlaying";
 import { runSnapshots } from "./lib/snapshots";
 import { actionFor, chatOrder, listedChat, neighbor, nextZoom } from "./lib/shortcuts";
@@ -657,8 +658,10 @@ function Root() {
 
 // Janela separada de uma conversa (popout.rs): só a conversa; a janela principal monta o app inteiro.
 const popout = popoutChat();
+// Vídeo em janela flutuante (0.1.14): só o player.
+const floating = popoutVideo();
 // A fonte de emoji própria só entra no texto se desenhar neste computador (emojiFont.ts).
 void checkEmojiFont();
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{popout ? <ChatWindow jid={popout} /> : <Root />}</StrictMode>,
+  <StrictMode>{floating ? <VideoWindow {...floating} /> : popout ? <ChatWindow jid={popout} /> : <Root />}</StrictMode>,
 );

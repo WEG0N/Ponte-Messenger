@@ -58,7 +58,7 @@ export function StatusComposer({ mode, onDone, onCancel }: { mode: "text" | "med
     if (mode !== "media") return;
     let alive = true;
     void commands
-      .pickFiles()
+      .pickFiles("media")
       .then(async (paths) => {
         const p = paths[0];
         if (!p) return alive && onCancel();

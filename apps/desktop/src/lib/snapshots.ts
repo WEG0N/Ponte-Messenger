@@ -33,9 +33,9 @@ export async function runSnapshots() {
     await wait(1500);
     await shot("01-lista");
     (await waitFor("[data-chat-row]", 2_000)).click();
-    await waitFor(byLabel(t("Emojis")), 5_000);
+    await waitFor(byLabel(t("Emojis e figurinhas")), 5_000);
     await shot("02-conversa");
-    (await waitFor(byLabel(t("Emojis")), 2_000)).click();
+    (await waitFor(byLabel(t("Emojis e figurinhas")), 2_000)).click();
     await shot("03-emojis");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await wait(300);

@@ -76,3 +76,38 @@ fn transcript_shows_and_goes_away_with_the_message() {
             .all(|m| m.transcript.is_none())
     );
 }
+
+/// 0.1.14: a busca acha o que foi dito; a transcrição trocada substitui a anterior e some com a mensagem.
+#[test]
+fn search_finds_what_was_said() {
+    let mut c = db();
+    apply(&mut c, &[voice("V1", 10), voice("V2", 20)]).unwrap();
+    let hits = |c: &mut SqliteConnection, q: &str| {
+        ponte_sync::search_messages(c, q, None, 10)
+            .unwrap()
+            .into_iter()
+            .map(|h| h.id)
+            .collect::<Vec<_>>()
+    };
+    assert!(hits(&mut c, "endereço").is_empty());
+    assert!(set_transcript(&mut c, A, "V1", "o endereço é rua das flores", 30).unwrap());
+    assert_eq!(hits(&mut c, "endereco"), ["V1"]);
+    // Trocada: só o texto novo vale.
+    assert!(set_transcript(&mut c, A, "V1", "o número é 42", 31).unwrap());
+    assert!(hits(&mut c, "flores").is_empty());
+    assert_eq!(hits(&mut c, "número"), ["V1"]);
+    // A mesma mensagem chegando de novo não tira a transcrição da busca.
+    apply(&mut c, &[voice("V1", 10)]).unwrap();
+    assert_eq!(hits(&mut c, "número"), ["V1"]);
+    // Apagada para todos: sai da busca.
+    apply(
+        &mut c,
+        &[SyncFact::Revoked {
+            chat: A.into(),
+            id: "V1".into(),
+            at_ms: 40,
+        }],
+    )
+    .unwrap();
+    assert!(hits(&mut c, "número").is_empty());
+}

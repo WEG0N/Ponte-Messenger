@@ -196,3 +196,67 @@ pub(crate) async fn transcribe_message(
     let _ = ChatsChangedEvent.emit(&app);
     Ok(text)
 }
+
+/// Salva uma mensagem de voz (ou áudio em OGG/Opus) como MP3 na pasta Downloads e mostra no Explorador (0.1.14).
+/// Áudios que já vêm em outro formato (MP3, M4A…) são salvos como estão. Devolve o caminho.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_voice_mp3(
+    app: AppHandle,
+    core: State<'_, Core>,
+    jid: String,
+    id: String,
+) -> Result<String, String> {
+    let (j, i) = (jid.clone(), id.clone());
+    let (media, _) = with_db(&core, move |c| ponte_sync::media_ref(c, &j, &i))
+        .await?
+        .ok_or("esta mensagem não tem áudio")?;
+    if !matches!(
+        media.kind,
+        ponte_core_domain::chat::MessageKind::VoiceNote
+            | ponte_core_domain::chat::MessageKind::Audio
+    ) {
+        return Err("esta mensagem não é um áudio".into());
+    }
+    let file = crate::media::ensure_downloaded(&core, &jid, &id).await?;
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave indisponível")?;
+    let path = crate::media::media_dir(&core).join(&file);
+    let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+    let stamp = id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect::<String>();
+    let out =
+        tauri::async_runtime::spawn_blocking(move || -> Result<std::path::PathBuf, String> {
+            let mut f = ponte_security::media_file::EncFile::open(&path, &key, &file)
+                .map_err(|e| e.to_string())?;
+            let mut bytes = Vec::new();
+            f.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+            if !bytes.starts_with(b"OggS") {
+                return Err("este áudio já está num formato comum: use Salvar".into());
+            }
+            // 48 kHz, até 3 horas.
+            let pcm = ponte_transcribe::decode_opus(&bytes, 48_000, 3 * 3600)
+                .map_err(|e| e.to_string())?;
+            #[allow(clippy::cast_possible_truncation)]
+            let pcm: Vec<i16> = pcm
+                .iter()
+                .map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16)
+                .collect();
+            let out = crate::reports::unique(&downloads, &format!("Mensagem de voz {stamp}.mp3"));
+            #[cfg(windows)]
+            ponte_video::mp3::write_mp3(&pcm, 48_000, &out).map_err(|e| e.to_string())?;
+            Ok(out)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+    crate::reports::reveal(&out);
+    Ok(out.display().to_string())
+}

@@ -107,6 +107,15 @@ pub fn cpu_supported() -> bool {
 
 /// Mensagem de voz do WhatsApp (OGG/Opus) → PCM mono 16 kHz em `f32`, como o Whisper espera.
 pub fn decode_voice(ogg_bytes: &[u8]) -> Result<Vec<f32>, Error> {
+    decode_opus(ogg_bytes, RATE, MAX_SECS)
+}
+
+/// OGG/Opus → PCM mono a `rate` Hz (8, 12, 16, 24 ou 48 kHz), com até `max_secs` segundos (0.1.14: também para salvar a
+/// mensagem de voz em MP3, a 48 kHz).
+pub fn decode_opus(ogg_bytes: &[u8], rate: u32, max_secs: usize) -> Result<Vec<f32>, Error> {
+    if ![8_000, 12_000, 16_000, 24_000, 48_000].contains(&rate) {
+        return Err(Error::Format(format!("taxa {rate}")));
+    }
     let mut rd = ogg::reading::PacketReader::new(std::io::Cursor::new(ogg_bytes));
     let fmt = |e: &dyn std::fmt::Display| Error::Format(e.to_string());
     let head = rd
@@ -127,10 +136,10 @@ pub fn decode_voice(ogg_bytes: &[u8]) -> Result<Vec<f32>, Error> {
     } else {
         2
     };
-    // O "pre-skip" vem em amostras a 48 kHz; aqui o decodificador trabalha a 16 kHz.
-    let pre_skip = usize::from(u16::from_le_bytes([h[10], h[11]])) / 3;
-    let mut dec = opus::Decoder::new(RATE, channels).map_err(|e| fmt(&e))?;
-    let max_frame = (RATE as usize / 1000) * 120; // pacote de até 120 ms
+    // O "pre-skip" vem em amostras a 48 kHz; o decodificador trabalha a `rate`.
+    let pre_skip = usize::from(u16::from_le_bytes([h[10], h[11]])) / (48_000 / rate as usize);
+    let mut dec = opus::Decoder::new(rate, channels).map_err(|e| fmt(&e))?;
+    let max_frame = (rate as usize / 1000) * 120; // pacote de até 120 ms
     let mut buf = vec![0f32; max_frame * n_ch];
     let mut out: Vec<f32> = Vec::new();
     let mut first_audio = true;
@@ -154,7 +163,7 @@ pub fn decode_voice(ogg_bytes: &[u8]) -> Result<Vec<f32>, Error> {
                     .map(|[a, b]| (a + b) * 0.5),
             );
         }
-        if out.len() > MAX_SECS * RATE as usize + pre_skip {
+        if out.len() > max_secs * rate as usize + pre_skip {
             return Err(Error::TooLong);
         }
     }

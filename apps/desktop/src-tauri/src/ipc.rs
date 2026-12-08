@@ -774,17 +774,20 @@ async fn take_pending_open(core: State<'_, Core>) -> Result<Option<String>, Stri
     Ok(core.pending_open.lock().map_err(|e| e.to_string())?.take())
 }
 
-/// Escolher arquivos para anexar (seletor do Windows).
+/// Escolher arquivos para anexar (seletor do Windows). `filter`: todos os arquivos, só fotos e vídeos, ou só imagens.
 #[tauri::command]
 #[specta::specta]
-async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
+async fn pick_files(
+    app: AppHandle,
+    filter: crate::media::PickFilter,
+) -> Result<Vec<String>, String> {
     use tauri::Manager;
     let owner = app
         .get_webview_window("main")
         .and_then(|w| w.hwnd().ok())
         .map(|h| h.0 as isize);
     tauri::async_runtime::spawn_blocking(move || {
-        std::thread::spawn(move || crate::media::pick_files_blocking(owner))
+        std::thread::spawn(move || crate::media::pick_files_blocking(owner, filter))
             .join()
             .map_err(|_| "o seletor de arquivos falhou".to_owned())?
     })
@@ -1902,6 +1905,12 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::contact::contact_info,
             crate::contact::chat_gallery,
             crate::contact::send_contacts,
+            crate::location::current_location,
+            crate::capture::on_battery,
+            crate::calendar::add_to_calendar,
+            crate::transcribe::save_voice_mp3,
+            crate::popout::open_video_window,
+            crate::location::send_location,
             crate::polls::send_poll,
             crate::polls::vote_poll,
             crate::polls::poll_view,
@@ -1910,6 +1919,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::polls::event_view,
             crate::timers::chat_timer,
             crate::pins::pinned_messages,
+            crate::pins::unread_mentions,
             crate::groups::set_group_photo,
             crate::link_preview::link_preview,
             request_older_history,

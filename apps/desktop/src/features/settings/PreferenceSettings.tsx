@@ -268,6 +268,17 @@ export function ChatSettings() {
         p={p}
         save={save}
       />
+      <label className="flex items-center justify-between gap-3">
+        <span className="flex flex-col">
+          <span>{t("Esconder o Ponte em capturas de tela")}</span>
+          <span className="text-xs text-muted">{t("Prints, gravações e compartilhamentos de tela mostram a janela do Ponte vazia.")}</span>
+        </span>
+        <select className="rounded-lg bg-surface px-2 py-1.5" value={p.capture_guard} onChange={(e) => saveAll({ ...p, capture_guard: e.target.value })}>
+          <option value="never">{t("Nunca")}</option>
+          <option value="presenting">{t("No modo apresentação")}</option>
+          <option value="always">{t("Sempre")}</option>
+        </select>
+      </label>
       <Toggle label={t("Enter envia a mensagem")} hint={p.enter_sends ? t("Shift+Enter quebra a linha.") : t("Ctrl+Enter envia; Enter quebra a linha.")} k="enter_sends" p={p} save={save} />
       <Toggle label={t("Corretor ortográfico")} k="spellcheck" p={p} save={save} />
       <Toggle label={t("Trocar texto por emoji")} hint={t("Ao digitar, \":)\" e espaço vira 🙂.")} k="emoji_replace" p={p} save={save} />
@@ -318,6 +329,13 @@ export function ChatSettings() {
       <Toggle label={t("Áudios")} k="auto_audio" p={p} save={save} />
       <Toggle label={t("Vídeos")} hint={t("Até 16 MB.")} k="auto_video" p={p} save={save} />
       <Toggle label={t("Documentos")} hint={t("Até 8 MB.")} k="auto_documents" p={p} save={save} />
+      <Toggle
+        label={t("Modo bateria")}
+        hint={t("Com o notebook fora da tomada, não baixa vídeos e documentos sozinho e desliga as animações.")}
+        k="battery_saver"
+        p={p}
+        save={save}
+      />
       <DeviceTest />
       <button type="button" className="self-start rounded-lg px-2 py-1 text-xs hover:bg-surface" onClick={() => setKeys(true)}>
         {t("Ver atalhos de teclado (Ctrl+/)")}

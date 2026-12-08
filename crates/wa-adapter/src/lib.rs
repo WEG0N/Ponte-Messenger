@@ -476,6 +476,12 @@ pub trait WaEngine: Send + Sync + 'static {
         chat: &str,
         contacts: &[ponte_core_domain::card::ContactCard],
     ) -> Result<String, EngineError>;
+    /// Envia uma localização fixa (0.1.14), com nome e endereço opcionais, e grava a mensagem localmente.
+    async fn send_location(
+        &self,
+        chat: &str,
+        location: &ponte_core_domain::card::LocationCard,
+    ) -> Result<String, EngineError>;
     /// Liga ou desliga as mensagens temporárias da conversa (C15): `secs` é um de
     /// [`ponte_core_domain::privacy::TIMERS`] (0 desliga). Em grupos com dados travados, só admins.
     async fn set_chat_timer(&self, chat: &str, secs: u32) -> Result<(), EngineError>;
@@ -939,6 +945,53 @@ pub fn facts_for_contacts(
             },
         },
     ]
+}
+
+/// Fatos locais de uma localização enviada por mim.
+pub fn facts_for_location(
+    chat: &str,
+    id: &str,
+    location: &ponte_core_domain::card::LocationCard,
+    at_ms: i64,
+) -> Vec<SyncFact> {
+    use ponte_core_domain::chat::{MessageKind, MessageRecord, MessageStatus};
+    vec![
+        SyncFact::Message(MessageRecord {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            sender: None,
+            from_me: true,
+            ts_ms: at_ms,
+            kind: MessageKind::Location,
+            text: None,
+            quoted: None,
+        }),
+        SyncFact::Status {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            status: MessageStatus::Sent,
+        },
+        SyncFact::Card {
+            chat: chat.to_owned(),
+            id: id.to_owned(),
+            card: ponte_core_domain::card::Card::Location(location.clone()),
+        },
+    ]
+}
+
+/// Confere a localização a enviar: coordenadas válidas, fixa (não em tempo real) e textos curtos.
+pub fn check_location(location: &ponte_core_domain::card::LocationCard) -> Result<(), EngineError> {
+    let ok = location.lat_e6.abs() <= 90_000_000
+        && location.lng_e6.abs() <= 180_000_000
+        && !location.live
+        && [&location.name, &location.address]
+            .iter()
+            .all(|t| t.as_ref().is_none_or(|t| t.chars().count() <= 200));
+    if ok {
+        Ok(())
+    } else {
+        Err(EngineError::Rejected("localização inválida".into()))
+    }
 }
 
 /// Confere os contatos a compartilhar: de 1 a 50, cada um com nome e ao menos um telefone.

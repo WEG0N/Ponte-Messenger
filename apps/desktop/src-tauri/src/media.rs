@@ -493,12 +493,25 @@ fn prepare_bytes_file(
 
 /// Seletor de arquivos nativo do Windows (vários de uma vez). Lista vazia = cancelado.
 #[cfg(windows)]
-pub fn pick_files_blocking(owner: Option<isize>) -> Result<Vec<String>, String> {
+/// O que o seletor de arquivos mostra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PickFilter {
+    All,
+    Media,
+    Images,
+}
+
+pub fn pick_files_blocking(
+    owner: Option<isize>,
+    filter: PickFilter,
+) -> Result<Vec<String>, String> {
     use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
         CoInitializeEx, CoTaskMemFree, CoUninitialize,
     };
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
     use windows::Win32::UI::Shell::{
         FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog,
         IFileOpenDialog, SIGDN_FILESYSPATH,
@@ -516,6 +529,24 @@ pub fn pick_files_blocking(owner: Option<isize>) -> Result<Vec<String>, String> 
             dlg.SetOptions(opts | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
                 .map_err(s)?;
             let _ = dlg.SetTitle(w!("Anexar arquivos"));
+            let images = w!("*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.heic");
+            let media = w!(
+                "*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.heic;*.mp4;*.mov;*.m4v;*.webm;*.avi;*.mkv;*.3gp"
+            );
+            let spec = match filter {
+                PickFilter::All => None,
+                PickFilter::Media => Some(COMDLG_FILTERSPEC {
+                    pszName: w!("Fotos e vídeos"),
+                    pszSpec: media,
+                }),
+                PickFilter::Images => Some(COMDLG_FILTERSPEC {
+                    pszName: w!("Imagens"),
+                    pszSpec: images,
+                }),
+            };
+            if let Some(spec) = spec {
+                dlg.SetFileTypes(&[spec]).map_err(s)?;
+            }
             let hwnd = owner.map(|h| HWND(h as *mut core::ffi::c_void));
             if let Err(e) = dlg.Show(hwnd) {
                 if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {

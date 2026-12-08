@@ -141,7 +141,7 @@ export function StickerMaker({
   useEffect(() => {
     let alive = true;
     void commands
-      .pickFiles()
+      .pickFiles("images")
       .then(async (paths) => {
         const p = paths[0];
         if (!p) return alive && onClose();

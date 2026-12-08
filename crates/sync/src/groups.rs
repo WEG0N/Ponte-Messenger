@@ -594,3 +594,37 @@ pub fn admin_groups(c: &mut SqliteConnection) -> R<Vec<(String, String)>> {
         .map(|(n, j)| (j, n))
         .collect())
 }
+
+/// Menções a esta conta (ou "@todos") entre as `last_incoming` mensagens recebidas mais novas da conversa, da mais
+/// antiga para a mais nova (0.1.14: o botão "@" pula de uma em uma). Devolve (id, horário).
+pub fn unread_mentions(
+    c: &mut SqliteConnection,
+    chat: &str,
+    last_incoming: i64,
+) -> R<Vec<(String, i64)>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        id: String,
+        #[diesel(sql_type = BigInt)]
+        ts: i64,
+    }
+    if last_incoming <= 0 {
+        return Ok(vec![]);
+    }
+    let rows: Vec<Row> = diesel::sql_query(
+        "SELECT m.id, m.ts FROM messages m
+         WHERE m.chat = ?1 AND m.from_me = 0
+           AND m.ts >= (SELECT MIN(ts) FROM (SELECT ts FROM messages WHERE chat = ?1 AND from_me = 0
+                                             ORDER BY ts DESC LIMIT ?2))
+           AND EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.chat = m.chat AND mm.id = m.id
+                       AND (mm.jid = ?3 OR EXISTS (SELECT 1 FROM group_members gm
+                                                   WHERE gm.grp = mm.chat AND gm.jid = mm.jid AND gm.me = 1)))
+         ORDER BY m.ts, m.id",
+    )
+    .bind::<Text, _>(chat)
+    .bind::<BigInt, _>(last_incoming.min(5000))
+    .bind::<Text, _>(ponte_core_domain::chat::MENTION_ALL)
+    .load(c)?;
+    Ok(rows.into_iter().map(|r| (r.id, r.ts)).collect())
+}

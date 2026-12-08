@@ -5,7 +5,9 @@
 
 mod appearance;
 mod applock;
+mod calendar;
 mod calls;
+mod capture;
 mod channels;
 mod communities;
 mod contact;
@@ -21,6 +23,7 @@ mod ipc;
 mod jumplist;
 mod limits;
 mod link_preview;
+mod location;
 mod media;
 mod notify;
 mod outbox;
@@ -748,10 +751,14 @@ pub(crate) fn open_window(app: &AppHandle) {
             }
             ok
         })
-        .on_page_load(|_w, p| {
+        .on_page_load(|w, p| {
             let fase = match p.event() {
                 tauri::webview::PageLoadEvent::Started => "página iniciada",
-                tauri::webview::PageLoadEvent::Finished => "página carregada",
+                tauri::webview::PageLoadEvent::Finished => {
+                    // Janela nova (principal ou conversa separada): segue a proteção contra capturas.
+                    crate::capture::apply(w.app_handle());
+                    "página carregada"
+                }
             };
             tracing::info!(ms = uptime_ms(), "marco: {fase}");
         })
