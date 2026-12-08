@@ -28,6 +28,7 @@ mod pins;
 mod polls;
 mod popout;
 mod prefs;
+mod presentation;
 mod privacy;
 mod profile;
 mod profiles;
@@ -41,6 +42,7 @@ mod stickers;
 mod storage;
 mod timers;
 mod transcribe;
+mod translate;
 mod tray;
 mod ui_lang;
 mod updater;
@@ -338,6 +340,9 @@ async fn start_engine_inner(
                         &call_id,
                         participant.map(|j| j.expose().to_owned()),
                     );
+                }
+                DomainEvent::CallQuality { call_id, level } => {
+                    calls::on_quality(&handle, &call_id, level);
                 }
                 DomainEvent::CallHand {
                     call_id,

@@ -28,6 +28,7 @@ ponte-core-domain = { workspace = true, features = ["specta"] }
 ponte-telemetry.workspace = true
 ponte-security.workspace = true
 ponte-transcribe.workspace = true
+ponte-translate.workspace = true
 ponte-audio.workspace = true
 ponte-video.workspace = true
 async-channel = "2"

@@ -1723,6 +1723,8 @@ pub struct MessageView {
     pub gif: bool,
     /// Vídeo-mensagem circular (D09).
     pub round: bool,
+    /// Figurinha com som: o áudio fica na mídia `{id}#audio` (0.1.14).
+    pub sticker_audio: bool,
     /// Álbum de que a foto ou o vídeo faz parte (D02).
     pub album: Option<String>,
     /// Etiqueta de quem mandou, no grupo (F11).
@@ -1849,6 +1851,8 @@ struct MsgRow {
     gif: i64,
     #[diesel(sql_type = BigInt)]
     round: i64,
+    #[diesel(sql_type = BigInt)]
+    sticker_audio: i64,
     #[diesel(sql_type = Nullable<Text>)]
     album: Option<String>,
     #[diesel(sql_type = Nullable<Text>)]
@@ -1993,7 +1997,9 @@ pub fn messages(
                 md.kind AS md_kind, md.mimetype AS md_mime, md.file_name AS md_name, md.length AS md_len,
                 md.width AS md_w, md.height AS md_h, md.duration AS md_dur, md.thumb AS md_thumb,
                 md.waveform AS md_wave, (md.local_file IS NOT NULL) AS md_local,
-                COALESCE(fw.score, 0) AS fwd, (vo.id IS NOT NULL) AS vo, (gf.id IS NOT NULL) AS gif, (rv.id IS NOT NULL) AS round, al.album, cd.card,
+                COALESCE(fw.score, 0) AS fwd, (vo.id IS NOT NULL) AS vo, (gf.id IS NOT NULL) AS gif, (rv.id IS NOT NULL) AS round,
+                EXISTS (SELECT 1 FROM media sa WHERE sa.chat = m.chat AND sa.id = m.id || '#audio') AS sticker_audio,
+                al.album, cd.card,
                 CASE WHEN ar.admin = 'me' THEN 'me'
                      ELSE COALESCE(ac.full_name, ac.first_name, ac.push_name, ar.admin) END AS revoked_by
          FROM messages m
@@ -2146,6 +2152,7 @@ pub fn messages(
                 view_once: r.vo == 1,
                 gif: r.gif == 1,
                 round: r.round == 1,
+                sticker_audio: r.sticker_audio == 1,
                 album: r.album,
                 sender_label: r.sender_label,
                 card: if revoked {
@@ -3053,6 +3060,33 @@ pub fn take_media_trash(c: &mut SqliteConnection) -> R<Vec<String>> {
 
 /// Mídia a enviar (D01, D03, D05): grava a mensagem pendente, a mídia (o original já cifrado em `local_file`) e o
 /// item da fila de saída, numa transação. O upload acontece na fila, uma vez só.
+#[allow(clippy::too_many_arguments)]
+/// Guarda uma mídia extra de uma mensagem, com o arquivo local já cifrado (o som de uma figurinha, 0.1.14).
+pub fn attach_local_media(
+    c: &mut SqliteConnection,
+    chat: &str,
+    id: &str,
+    media: MediaRef,
+    local_file: &str,
+) -> R<()> {
+    c.immediate_transaction(|c| {
+        apply_one(
+            c,
+            &SyncFact::Media {
+                chat: chat.to_owned(),
+                id: id.to_owned(),
+                media,
+            },
+        )?;
+        fixed("UPDATE media SET local_file = ? WHERE chat = ? AND id = ?")
+            .bind::<Text, _>(local_file)
+            .bind::<Text, _>(chat)
+            .bind::<Text, _>(id)
+            .execute(c)?;
+        Ok(())
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn enqueue_media(
     c: &mut SqliteConnection,

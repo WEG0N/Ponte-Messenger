@@ -57,6 +57,16 @@ pub(crate) async fn open_chat_window(
     .map_err(|e| e.to_string())
 }
 
+/// Janela da conversa sempre por cima das outras (0.1.14). Só vale para as janelas separadas, não para a principal.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn set_window_on_top(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    if !is_chat_window(window.label()) {
+        return Err("só a janela separada de uma conversa fica sempre por cima".into());
+    }
+    window.set_always_on_top(on).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,46 @@
+diff --git a/src/client/node_io.rs b/src/client/node_io.rs
+index ba2ad286..700055e5 100644
+--- a/src/client/node_io.rs
++++ b/src/client/node_io.rs
+@@ -1819,6 +1819,41 @@ impl Client {
+             // The server sends <ib><offline count="X"/></ib> after we exit passive mode.
+             #[cfg(feature = "bench-harness")]
+             _startup_task.finish_before_offline();
++            // Ponte patch: right after a fresh pairing the server has nothing queued for
++            // the new companion and never sends the end-of-offline marker, so this wait
++            // used to run the full 60 s timeout before the critical sync and `Connected`
++            // (the app sat on "connecting" for a minute after the QR code, and sends
++            // waited too). Give the offline preview a short grace instead; if a drain
++            // was armed in it, the normal wait below still applies.
++            if needs_pushname_from_sync {
++                const FRESH_PAIRING_OFFLINE_GRACE: Duration = Duration::from_secs(6);
++                let drain_armed = |c: &Self| {
++                    c.offline_sync_metrics.active.load(Ordering::Acquire)
++                        || c.offline_sync_metrics.total_messages.load(Ordering::Acquire) > 0
++                };
++                let grace_end = client_clone.runtime.monotonic_time() + FRESH_PAIRING_OFFLINE_GRACE;
++                while !client_clone.offline_sync_completed.load(Ordering::Acquire)
++                    && !drain_armed(&client_clone)
++                    && client_clone.runtime.monotonic_time() < grace_end
++                {
++                    client_clone.runtime.sleep(Duration::from_millis(250)).await;
++                    check_generation!();
++                }
++                if !client_clone.offline_sync_completed.load(Ordering::Acquire)
++                    && !drain_armed(&client_clone)
++                {
++                    info!(
++                        target: "Client/OfflineSync",
++                        "Fresh pairing: nothing queued offline after {:?}; not waiting for the marker",
++                        FRESH_PAIRING_OFFLINE_GRACE
++                    );
++                    // Times out at once and completes the sync through the usual path,
++                    // with its generation guard.
++                    client_clone
++                        .wait_for_offline_delivery_end_with_timeout(Duration::from_millis(1))
++                        .await;
++                }
++            }
+             client_clone.wait_for_offline_delivery_end().await;
+ 
+             // Check if connection was replaced while waiting

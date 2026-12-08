@@ -41,6 +41,7 @@ const CallHistory = lazy(() => import("./features/calls/CallHistory").then((m) =
 const Contacts = lazy(() => import("./features/chats/Contacts").then((m) => ({ default: m.Contacts })));
 const Settings = lazy(() => import("./features/settings/Settings").then((m) => ({ default: m.Settings })));
 import { BrandMark } from "./ui/Brand";
+import { Avatar } from "./features/chats/Avatar";
 import { Icon, type IconName } from "./ui/Icon";
 import { TitleBar } from "./ui/TitleBar";
 import { currentLang, errorText, setLangChoice, t, type Lang } from "./lib/i18n";
@@ -226,19 +227,73 @@ function Welcome({ appearance, onDone }: { appearance: ReturnType<typeof useAppe
 
 type Pane = "chats" | "status" | "calls" | "communities" | "contacts" | "settings";
 
-function RailButton({ icon, label, active, onClick }: { icon: IconName; label: string; active: boolean; onClick: () => void }) {
+function RailButton({ icon, label, active, onClick, count, dot }: { icon: IconName; label: string; active: boolean; onClick: () => void; count?: number; dot?: boolean }) {
+  // Contador de não lidas ou ponto de novidade no canto do ícone (0.1.14), como no app oficial.
+  const full = count && count > 0 ? `${label} (${count})` : dot ? `${label} (${t("novidades")})` : label;
   return (
     <button
       type="button"
-      aria-label={label}
-      title={label}
+      aria-label={full}
+      title={full}
       aria-current={active ? "page" : undefined}
-      className={`flex h-12 w-12 items-center justify-center rounded-xl transition-colors ${
+      className={`relative flex h-12 w-12 items-center justify-center rounded-xl transition-colors ${
         active ? "bg-rail-active-bg text-rail-active" : "text-rail-fg hover:bg-rail-active-bg/60 hover:text-rail-active"
       }`}
       onClick={onClick}
     >
       <Icon name={icon} size={26} />
+      {count != null && count > 0 && (
+        <span className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] font-semibold leading-[18px] text-on-accent ring-2 ring-rail" aria-hidden>
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+      {!count && dot && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-rail" aria-hidden />}
+    </button>
+  );
+}
+
+/** Contadores da barra lateral: conversas não lidas e status ainda não vistos. Atualiza com as conversas. */
+function useRailBadges(): { unread: number; status: boolean } {
+  const [b, setB] = useState({ unread: 0, status: false });
+  useEffect(() => {
+    let timer: number | undefined;
+    const load = () => {
+      void Promise.all([
+        commands.listChats("all", null, 1, null).then((d) => (d as { unread_chats: number }).unread_chats).catch(() => 0),
+        commands
+          .statusOverview()
+          .then((o) => (o as { people: { all_viewed: boolean; muted: boolean }[] }).people.some((p) => !p.all_viewed && !p.muted))
+          .catch(() => false),
+      ]).then(([unread, status]) => setB({ unread, status }));
+    };
+    load();
+    // Muitas mudanças seguidas (sincronização) viram uma leitura só.
+    const un = events.chatsChangedEvent.listen(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(load, 400);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      void un.then((f) => f());
+    };
+  }, []);
+  return b;
+}
+
+/** Sua foto no pé da barra lateral (0.1.14): abre o perfil. Sem conexão, as iniciais. */
+function RailProfile({ connected, onOpen }: { connected: boolean; onOpen: () => void }) {
+  const [me, setMe] = useState<{ jid: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!connected || me) return;
+    void commands
+      .ownProfile()
+      .then((p) => setMe({ jid: p.jid, name: p.name }))
+      .catch(() => {});
+  }, [connected, me]);
+  if (!me) return null;
+  return (
+    <button type="button" aria-label={t("Perfil")} title={t("Perfil")} className="mt-1 rounded-full ring-rail-active-bg transition hover:ring-4" onClick={onOpen}>
+      <Avatar id={me.jid} name={me.name} size={34} />
     </button>
   );
 }
@@ -273,6 +328,10 @@ function Workspace({
   appearance: ReturnType<typeof useAppearance>;
 }) {
   const [pane, setPane] = useState<Pane>("chats");
+  // Configurações abertas pela foto na barra lateral começam no perfil.
+  const [settingsStart, setSettingsStart] = useState<"profile" | null>(null);
+  const [settingsKey, setSettingsKey] = useState(0);
+  const badges = useRailBadges();
   const [statusTarget, setStatusTarget] = useState<StatusTarget | null>(null);
   const [community, setCommunity] = useState<string | null>(null);
   // "Enviar para" do Windows (M06): arquivos esperando a escolha da conversa.
@@ -390,6 +449,11 @@ function Workspace({
           return setSwitcher((v) => !v);
         case "discreet":
           return void savePrefs({ ...prefs, discreet: !prefs.discreet }).catch(() => {});
+        case "presentation":
+          return void commands
+            .presentationState()
+            .then((on) => commands.setPresentation(!on))
+            .catch(() => {});
       }
     };
     window.addEventListener("keydown", onKey);
@@ -412,13 +476,22 @@ function Workspace({
     // o canto de dentro arredondado (como no app oficial).
     <div className="grid h-full grid-cols-[72px_1fr] overflow-hidden bg-rail">
       <nav className="flex flex-col items-center gap-2 bg-rail pb-3 pt-1" aria-label={t("Navegação")}>
-        <RailButton icon="chats" label={t("Conversas")} active={pane === "chats"} onClick={() => setPane("chats")} />
-        <RailButton icon="status" label={t("Status")} active={pane === "status"} onClick={() => setPane("status")} />
+        <RailButton icon="chats" label={t("Conversas")} active={pane === "chats"} onClick={() => setPane("chats")} count={badges.unread} />
+        <RailButton icon="status" label={t("Status")} active={pane === "status"} onClick={() => setPane("status")} dot={badges.status} />
         <RailButton icon="phone" label={t("Chamadas")} active={pane === "calls"} onClick={() => setPane("calls")} />
         <RailButton icon="community" label={t("Comunidades")} active={pane === "communities"} onClick={() => setPane("communities")} />
         <RailButton icon="contacts" label={t("Contatos")} active={pane === "contacts"} onClick={() => setPane("contacts")} />
         <div className="flex-1" />
-        <RailButton icon="settings" label={t("Configurações")} active={pane === "settings"} onClick={() => setPane("settings")} />
+        <RailButton icon="settings" label={t("Configurações")} active={pane === "settings" && settingsStart !== "profile"} onClick={() => {
+          setSettingsStart(null);
+          setSettingsKey((k) => k + 1);
+          setPane("settings");
+        }} />
+        <RailProfile connected={status.connection.kind === "connected"} onOpen={() => {
+          setSettingsStart("profile");
+          setSettingsKey((k) => k + 1);
+          setPane("settings");
+        }} />
         <span className={`mb-1 mt-2 h-2.5 w-2.5 rounded-full ring-2 ring-rail ${toneClass[label.tone]}`} title={label.text} aria-label={label.text} role="status" />
       </nav>
 
@@ -442,7 +515,7 @@ function Workspace({
           {pane === "calls" && <CallHistory onOpenChat={(j) => void openByJid(j)} />}
           {pane === "communities" && <CommunityList selected={community} onSelect={setCommunity} />}
           {pane === "contacts" && <Contacts onOpenChat={(j) => void openByJid(j)} />}
-          {pane === "settings" && <Settings status={status} appearance={appearance[0]} onAppearance={appearance[1]} />}
+          {pane === "settings" && <Settings key={settingsKey} start={settingsStart} status={status} appearance={appearance[0]} onAppearance={appearance[1]} />}
           </Suspense>
         </div>
       </aside>

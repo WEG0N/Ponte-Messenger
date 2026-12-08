@@ -60,6 +60,8 @@ pub struct ActiveCall {
     pub waiting: Vec<CallParticipant>,
     /// Entrando por link: aguardando a aprovação de quem administra.
     pub awaiting_admission: bool,
+    /// Qualidade da conexão (0.1.14); `None` até haver medida.
+    pub quality: Option<ponte_core_domain::call::CallQuality>,
 }
 
 /// Participante de uma chamada em grupo.
@@ -220,6 +222,7 @@ fn blank(call_id: String, peer: String, name: String, from_me: bool, video: bool
         approval: false,
         waiting: vec![],
         awaiting_admission: false,
+        quality: None,
     }
 }
 
@@ -295,7 +298,14 @@ fn snapshot() -> Option<ActiveCall> {
 }
 
 fn emit(app: &AppHandle) {
-    let _ = CallStateEvent(snapshot()).emit(app);
+    let snap = snapshot();
+    // Modo apresentação (0.1.14) enquanto esta conta compartilha a tela.
+    crate::presentation::set_sharing(
+        app,
+        snap.as_ref()
+            .is_some_and(|c| c.screen_on && !matches!(c.phase, CallPhase::Ended { .. })),
+    );
+    let _ = CallStateEvent(snap).emit(app);
 }
 
 async fn name_of(core: &Core, jid: &str) -> String {
@@ -518,6 +528,26 @@ pub(crate) fn on_speaker(app: &AppHandle, call_id: &str, jid: Option<String>) {
             changed |= p.speaking != now;
             p.speaking = now;
         }
+        changed
+    };
+    if changed {
+        emit(app);
+    }
+}
+
+/// A qualidade da conexão mudou (0.1.14).
+pub(crate) fn on_quality(
+    app: &AppHandle,
+    call_id: &str,
+    level: ponte_core_domain::call::CallQuality,
+) {
+    let changed = {
+        let mut g = current();
+        let Some(c) = this_call(&mut g, call_id) else {
+            return;
+        };
+        let changed = c.view.quality != Some(level);
+        c.view.quality = Some(level);
         changed
     };
     if changed {

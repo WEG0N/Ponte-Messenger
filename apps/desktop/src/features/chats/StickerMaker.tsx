@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { commands, type PreparedMedia } from "../../lib/ipc/bindings";
 import { Icon } from "../../ui/Icon";
 import { errorText, t } from "../../lib/i18n";
+import { VoiceCapture } from "../../lib/voiceCapture";
+
+/** Som da figurinha (0.1.14): até 15 s, gravado como as mensagens de voz. */
+export const STICKER_SOUND_MAX = 15;
 
 const SIZE = 512;
 /** Limite do WhatsApp para figurinha estática. */
@@ -73,6 +77,65 @@ export function StickerMaker({
   const [error, setError] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
+  // Som opcional: "rec" gravando, "ready" gravado (dá para ouvir, refazer ou tirar).
+  const cap = useRef<VoiceCapture | null>(null);
+  const [sound, setSound] = useState<"none" | "rec" | "ready">("none");
+  const [soundSecs, setSoundSecs] = useState(0);
+  const [hearing, setHearing] = useState(false);
+  // Emojis gravados na figurinha (0.1.14): acham a figurinha na busca, aqui e no celular.
+  const [tags, setTags] = useState("");
+
+  const dropSound = async () => {
+    const c = cap.current;
+    cap.current = null;
+    setSound("none");
+    setSoundSecs(0);
+    setHearing(false);
+    if (c) {
+      await c.stop().catch(() => {});
+      await commands.voiceCancel().catch(() => {});
+    }
+  };
+  const startSound = async () => {
+    await dropSound();
+    setError(null);
+    const c = new VoiceCapture();
+    try {
+      await c.start();
+    } catch (e) {
+      await c.stop().catch(() => {});
+      await commands.voiceCancel().catch(() => {});
+      setError(errorText(e));
+      return;
+    }
+    cap.current = c;
+    setSound("rec");
+    setSoundSecs(0);
+  };
+  const stopSound = () => {
+    cap.current?.pause();
+    setSound("ready");
+  };
+  // Relógio da gravação; para sozinho no limite.
+  useEffect(() => {
+    if (sound !== "rec") return;
+    const started = Date.now();
+    const id = window.setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      setSoundSecs(s);
+      if (s >= STICKER_SOUND_MAX) stopSound();
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [sound]);
+  // Fechou sem enviar: a gravação é descartada.
+  useEffect(
+    () => () => {
+      const c = cap.current;
+      cap.current = null;
+      if (c) void c.stop().catch(() => {}).then(() => commands.voiceCancel().catch(() => {}));
+    },
+    [],
+  );
 
   // Escolhe a imagem logo ao abrir.
   useEffect(() => {
@@ -176,7 +239,14 @@ export function StickerMaker({
       }
       if (!blob || blob.type !== "image/webp" || blob.size > MAX_BYTES) throw new Error(t("A figurinha ficou grande demais. Tente outra imagem."));
       const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
-      await commands.sendNewSticker(chat, bytes, replyTo, replyChat);
+      const withAudio = sound === "ready" && cap.current != null;
+      if (withAudio) {
+        // Todo o áudio chega ao núcleo antes de enviar; o microfone fecha.
+        await cap.current!.stop();
+        cap.current = null;
+      }
+      await commands.sendNewSticker(chat, bytes, replyTo, replyChat, withAudio, emojisIn(tags));
+      setSound("none");
       onSent();
     } catch (e) {
       setError(errorText(e));
@@ -229,16 +299,76 @@ export function StickerMaker({
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+        <input
+          aria-label={t("Emojis da figurinha (para achar depois)")}
+          placeholder={t("Emojis da figurinha (até 3, para achar depois)")}
+          className="rounded-lg border border-border bg-surface-2 px-3 py-2 outline-none focus:border-accent"
+          value={tags}
+          onChange={(e) => setTags(emojisIn(e.target.value).join(""))}
+        />
+        <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2">
+          <Icon name="volume" size={18} className="shrink-0 text-muted" />
+          {sound === "none" && (
+            <>
+              <span className="flex-1 text-xs text-muted">{t("Som (opcional, até 15 s)")}</span>
+              <button type="button" disabled={busy} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium hover:bg-surface" onClick={() => void startSound()}>
+                <Icon name="mic" size={14} /> {t("Gravar som")}
+              </button>
+            </>
+          )}
+          {sound === "rec" && (
+            <>
+              <span className="flex flex-1 items-center gap-2 text-xs">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-danger" aria-hidden />
+                {t("Gravando…")} {soundSecs}s / {STICKER_SOUND_MAX}s
+              </span>
+              <button type="button" className="rounded-lg bg-accent px-2 py-1 text-xs font-medium text-on-accent" onClick={stopSound}>
+                {t("Parar")}
+              </button>
+            </>
+          )}
+          {sound === "ready" && (
+            <>
+              <span className="flex-1 text-xs">{t("Som gravado")} · {soundSecs}s</span>
+              {cap.current?.canPreview && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="rounded-lg px-2 py-1 text-xs hover:bg-surface"
+                  onClick={() => {
+                    if (hearing) {
+                      cap.current?.stopPreview();
+                      setHearing(false);
+                    } else {
+                      setHearing(true);
+                      cap.current?.preview(() => setHearing(false));
+                    }
+                  }}
+                >
+                  {hearing ? t("Parar") : t("Ouvir")}
+                </button>
+              )}
+              <button type="button" disabled={busy} className="rounded-lg px-2 py-1 text-xs text-danger hover:bg-surface" onClick={() => void dropSound()}>
+                {t("Tirar")}
+              </button>
+            </>
+          )}
+        </div>
         {error && <p className="m-0 text-danger">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="rounded-lg px-3 py-1.5 hover:bg-surface-2" onClick={onClose} disabled={busy}>
             {t("Cancelar")}
           </button>
-          <button type="button" disabled={busy || !img || cutting} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50" onClick={() => void send()}>
+          <button type="button" disabled={busy || !img || cutting || sound === "rec"} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50" onClick={() => void send()}>
             <Icon name="send" size={16} /> {t("Enviar figurinha")}
           </button>
         </div>
       </div>
     </div>
   );
+}
+
+/** Os emojis de um texto (até 3), na ordem, sem o resto. */
+export function emojisIn(text: string): string[] {
+  return (text.match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu) ?? []).slice(0, 3);
 }

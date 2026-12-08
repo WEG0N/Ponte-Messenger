@@ -63,23 +63,28 @@ para o Explorador.
 
 - **Conversas:** vinculação por QR ou por código no número, conversas e contatos sincronizados, respostas,
   encaminhamento, edição, apagar, reações, menções, enquetes, eventos, mensagens temporárias, fixar, favoritas, listas,
-  conversas trancadas, mensagens agendadas e conversa em outra janela. Ao abrir, a divisória "N mensagens não lidas"
+  conversas trancadas, mensagens agendadas e conversa em outra janela (que pode ficar sempre por cima). Ctrl+clique ou
+  Shift+clique marca várias conversas para ler, silenciar ou arquivar de uma vez. Ao abrir, a divisória "N mensagens não lidas"
   mostra onde você parou, e arquivar, apagar para mim ou sair de um grupo tem **Desfazer** por alguns segundos.
 - **Busca:** global, com filtros por tipo, data e conversa, e o resultado abre a conversa já na mensagem; dentro da
   conversa, com anterior e próximo e um calendário para ir direto a um dia; a estrela no topo da lista reúne as
   mensagens favoritas; e Ctrl+K para pular para qualquer conversa.
 - **Mídia:** fotos em qualidade Padrão ou HD, vídeos, álbuns, GIFs, documentos, editor de imagem antes de enviar,
-  câmera do PC e arrastar arquivos de e para o Explorador. No painel de mídia, PDFs mostram a primeira página. Texto
-  muito grande colado pode ir como arquivo .txt.
+  câmera do PC, cortar vídeo (e tirar o som) antes de enviar e arrastar arquivos de e para o Explorador. No painel de
+  mídia, PDFs mostram a primeira página. Texto muito grande colado pode ir como arquivo .txt. A conversa pode ser
+  salva em PDF, com fotos e datas.
+- **Tradução:** traduz mensagens no próprio computador, com um modelo baixado só se você ativar.
 - **Mensagens de voz:** pausar e retomar a gravação, ouvir antes de enviar, player que continua tocando ao trocar de
-  conversa, velocidade 1×/1,5×/2× e transcrição feita no próprio computador. Também vídeo-mensagens circulares.
-- **Figurinhas:** criador de figurinhas com texto e com o fundo recortado sozinho (só a pessoa da foto), feito no
-  computador.
+  conversa, velocidade 1×/1,5×/2×, a próxima tocando em seguida e transcrição feita no próprio computador. Também
+  vídeo-mensagens circulares.
+- **Figurinhas:** criador de figurinhas com texto, com o fundo recortado sozinho (só a pessoa da foto) e com som,
+  feito no computador; figurinhas com som tocam ao clicar; coleções e busca por emoji.
 - **Respostas prontas:** digite `/` no começo da mensagem. Na conta Business são as do celular; na conta comum ficam
   só neste computador.
 - **Grupos, comunidades, canais** (seguir, buscar, criar e publicar) **e status.**
 - **Chamadas:** voz e vídeo, individuais e em grupo, compartilhar a tela, reações, mão levantada, destaque de quem
-  está falando, links de chamada, redução de ruído do microfone e desfoque do fundo da câmera. Vídeo de celular em pé
+  está falando, indicador de qualidade da conexão, links de chamada, redução de ruído do microfone e desfoque do fundo
+  da câmera. Vídeo de celular em pé
   aparece em pé, e as configurações têm teste de alto-falante e de microfone.
 - **WhatsApp Business:** etiquetas, respostas rápidas e mensagens com botões.
 - **Avisos:** resposta direta pelo aviso do Windows, Não perturbe por um tempo ou todo dia num horário (com conversas
@@ -87,7 +92,8 @@ para o Explorador.
   perturbe por 1 hora" e "Marcar tudo como lido".
 - **Privacidade:** controles da conta (visto por último, foto, recado, confirmação de leitura), contatos bloqueados,
   bloqueio do app com Windows Hello ou senha e modo discreto (Ctrl+Shift+D), que borra a lista e as mensagens até
-  você passar o mouse.
+  você passar o mouse. O modo apresentação (Ctrl+Shift+A, e sozinho ao compartilhar a tela) esconde o texto dos
+  avisos e liga o modo discreto.
 - **Aparência:** paletas próprias em verde e outras cores, a paleta Clássico com as cores clássicas do app oficial,
   tema claro e escuro, papel de parede com desenhos próprios, zoom, tamanho do texto das mensagens à parte e interface
   em português e inglês. As Configurações abrem com o seu perfil, uma busca e a lista de seções.
@@ -133,7 +139,7 @@ O Ponte procura versões novas uma vez por dia (dá para desligar em Configuraç
 - **Dados neste computador:** conversas, contatos e mídia ficam num banco cifrado (SQLCipher), com a chave protegida
   pelo Windows (DPAPI) e presa à sua conta de usuário.
 - **Sem dados de uso:** o Ponte não envia estatísticas nem relatórios a ninguém. Fora os servidores do WhatsApp, ele
-  só acessa o GitHub (atualizações), o Hugging Face (o modelo de transcrição, se você ativar), o site de um link que
+  só acessa o GitHub (atualizações), o Hugging Face (os modelos de transcrição e de tradução, se você ativar), o site de um link que
   você recebe (para a prévia) e o OpenStreetMap (mapas de localização).
 - **Registros sem dados pessoais:** os logs locais nunca guardam conteúdo de mensagens, nomes nem números. O
   "Relatar problema" (Configurações › Ajuda e sobre) só junta esses registros num arquivo em Downloads, para você mandar se
@@ -191,6 +197,7 @@ crates/
   audio/           captura, reprodução e processamento de áudio das chamadas
   video/           câmera, codificação e compartilhamento de tela
   transcribe/      transcrição de áudio no próprio computador
+  translate/       tradução de mensagens no próprio computador
 apps/desktop/      app Tauri 2 (src-tauri/) e React (src/)
 tools/             ambiente, pipeline, teste de fumaça, revisão visual, versão e pacote de código-fonte
 vendor/            whatsapp-rust no commit de vendor/WHATSAPP_RUST_REV, com as modificações do Ponte em vendor/patches/
@@ -224,7 +231,9 @@ background blur), scheduled messages, search with filters and inside a chat (wit
 can pause and preview before sending, a sticker maker that removes the background on your computer, quick replies on
 any account, Do not disturb on a schedule, starred messages, an unread divider, Undo for archive and delete, a tray
 menu with Do not disturb and Mark all as read, PDF previews, a separate message text size, speaker and microphone
-tests, a Classic palette with the official app's colors, a searchable Settings screen, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an encrypted local database, signed
+tests, a Classic palette with the official app's colors, a searchable Settings screen, on-device message translation,
+stickers with sound and sticker packs, chats saved as PDF, video trimming before sending, multi-select in the chat
+list, call quality bars, an always-on-top chat window, a presentation mode, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an encrypted local database, signed
 automatic updates, and a Portuguese and English interface.
 
 - **Download:** [latest release](https://github.com/WEG0N/Ponte-Messenger/releases/latest) ·

@@ -3,6 +3,63 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.14
+
+Tradução no computador, figurinhas com som, conversa em PDF, corte de vídeo e mais atalhos para o dia a dia.
+
+- **Traduzir mensagens:** em Configurações > Conversas > Tradução, ative para baixar o modelo de tradução (cerca de
+  1,7 GB, uma vez). Depois, **Traduzir** no menu de uma mensagem mostra a tradução logo abaixo dela, para a língua do
+  Ponte. Roda neste computador: o texto não sai daqui.
+- **Figurinhas com som:** as figurinhas com áudio tocam ao clicar, com um selo de som no canto. Ao criar uma
+  figurinha, dá para gravar um som de até 15 segundos.
+- **Coleções de figurinhas:** o seletor separa as figurinhas pelas coleções a que pertencem e tem busca por emoji
+  ou pelo nome da coleção. Nas que você cria, escolha até 3 emojis para achá-las depois.
+- **Conversa em PDF:** no menu da conversa, **Salvar conversa em PDF** gera um arquivo com os balões, as datas e as
+  fotos e figurinhas já baixadas, na pasta Downloads.
+- **Cortar vídeo:** na prévia antes de enviar, **Cortar** escolhe o trecho do vídeo e tem a opção de tirar o som.
+- **Várias conversas de uma vez:** Ctrl+clique ou Shift+clique marca conversas na lista para marcar como lidas,
+  silenciar por 8 horas ou arquivar.
+- **Barra lateral:** o número de conversas não lidas aparece em Conversas e um ponto aparece em Status quando há
+  novidades. A sua foto, no pé da barra, abre o Perfil.
+- **Mensagens de voz em sequência:** ao terminar uma mensagem de voz, a seguinte da mesma pessoa começa sozinha.
+- **Qualidade da chamada:** três barrinhas ao lado do tempo da chamada mostram se a conexão está boa, instável ou
+  ruim.
+- **Janela sempre por cima:** a janela separada de uma conversa tem o botão **Sempre por cima**, lembrado por
+  conversa.
+- **Modo apresentação:** ao compartilhar a tela numa chamada, os avisos saem sem o texto das mensagens e o modo
+  discreto liga. Para apresentar em outro programa, ligue pela bandeja ou com Ctrl+Shift+A.
+- **Conectando depois de vincular:** logo depois de ler o QR code ou digitar o código, o Ponte ficava cerca de um
+  minuto em "Sem conexão · Conectando ao WhatsApp…". A biblioteca do WhatsApp esperava um sinal que o servidor não
+  manda numa vinculação nova. Agora espera só alguns segundos, e a faixa diz "Conectando" em vez de "Sem conexão".
+
+<!-- en -->
+
+On-device translation, stickers with sound, chats as PDF, video trimming and more everyday shortcuts.
+
+- **Translate messages:** in Settings > Chats > Translation, turn it on to download the translation model (about
+  1.7 GB, once). Then **Translate** in a message's menu shows the translation right below it, in Ponte's language.
+  It runs on this computer: the text never leaves it.
+- **Stickers with sound:** stickers with audio play when clicked, with a sound badge in the corner. When making a
+  sticker, you can record a sound of up to 15 seconds.
+- **Sticker packs:** the picker groups stickers by the pack they belong to and searches by emoji or pack name. On
+  the ones you make, pick up to 3 emojis to find them later.
+- **Chat as PDF:** in the chat menu, **Save chat as PDF** creates a file with the bubbles, dates and the photos and
+  stickers already downloaded, in the Downloads folder.
+- **Trim video:** in the preview before sending, **Trim** picks the part of the video to send, with an option to
+  remove the sound.
+- **Several chats at once:** Ctrl+click or Shift+click selects chats in the list to mark as read, mute for 8 hours
+  or archive.
+- **Sidebar:** the number of unread chats shows on Chats and a dot shows on Status when there is something new. Your
+  photo, at the bottom of the bar, opens your Profile.
+- **Voice messages in a row:** when a voice message ends, the next one from the same person starts on its own.
+- **Call quality:** three small bars next to the call timer show whether the connection is good, unstable or poor.
+- **Always on top:** a chat's separate window has an **Always on top** button, remembered per chat.
+- **Presentation mode:** while you share your screen in a call, notifications hide the message text and discreet
+  mode turns on. To present in another program, turn it on from the tray or with Ctrl+Shift+A.
+- **Connecting after linking:** right after scanning the QR code or entering the code, Ponte sat for about a minute on
+  "Offline · Connecting to WhatsApp…". The WhatsApp library waited for a signal the server does not send for a new
+  link. It now waits only a few seconds, and the banner says "Connecting" instead of "Offline".
+
 ## 0.1.13
 
 Som das chamadas corrigido, Configurações de cara nova e uma paleta com as cores clássicas.

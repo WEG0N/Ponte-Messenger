@@ -1,5 +1,5 @@
 // Chamadas (Fase 10): textos de estado, resultado e duração. Sem IO (testado em calls.test.ts).
-import type { ActiveCall, CallEndReason, CallParticipant, CallView } from "./ipc/bindings";
+import type { ActiveCall, CallEndReason, CallParticipant, CallQuality, CallView } from "./ipc/bindings";
 import { t } from "./i18n";
 
 const END: Record<CallEndReason, string> = {
@@ -32,6 +32,19 @@ export function phaseLabel(c: ActiveCall, now: number): string {
       return c.live_since != null ? formatDuration((now - c.live_since) / 1000) : t("Em chamada");
     case "ended":
       return END[c.phase.reason];
+  }
+}
+
+/** Qualidade da conexão (0.1.14): rótulo e quantas barras acender (de 3). Só durante a chamada. */
+export function qualityInfo(c: ActiveCall): { label: string; bars: number; level: CallQuality } | null {
+  if (c.phase.kind !== "live" || !c.quality) return null;
+  switch (c.quality) {
+    case "good":
+      return { label: t("Conexão boa"), bars: 3, level: "good" };
+    case "unstable":
+      return { label: t("Conexão instável"), bars: 2, level: "unstable" };
+    case "poor":
+      return { label: t("Conexão ruim"), bars: 1, level: "poor" };
   }
 }
 

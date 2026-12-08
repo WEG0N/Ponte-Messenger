@@ -81,6 +81,15 @@ impl SyncSink for DbSink {
         ponte_sync::album_of(&mut conn, chat, id).ok()?
     }
 
+    fn sticker_audio(&self, chat: &str, id: &str) -> Option<ponte_core_domain::chat::MediaRef> {
+        let mut conn = self.0.conn().ok()?;
+        let audio = format!("{id}{}", ponte_wa_adapter::STICKER_AUDIO_SUFFIX);
+        ponte_sync::media_ref(&mut conn, chat, &audio)
+            .ok()?
+            .map(|(m, _)| m)
+            .filter(ponte_core_domain::chat::MediaRef::uploaded)
+    }
+
     fn is_gif(&self, chat: &str, id: &str) -> bool {
         let Ok(mut conn) = self.0.conn() else {
             return false;

@@ -1,5 +1,5 @@
 //! Menu da bandeja: o estado da conexão (só leitura), "Não perturbe por 1 hora" (ou desligar), "Marcar tudo como
-//! lido", mostrar a janela e sair. Os textos seguem o idioma da interface e o estado atual.
+//! lido", o modo apresentação (0.1.14), mostrar a janela e sair. Os textos seguem o idioma da interface e o estado atual.
 
 use std::sync::Mutex;
 
@@ -16,6 +16,7 @@ pub struct TrayItems {
     status: MenuItem<Wry>,
     dnd: MenuItem<Wry>,
     read_all: MenuItem<Wry>,
+    present: MenuItem<Wry>,
     show: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
@@ -54,6 +55,13 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         status: MenuItem::with_id(app, "status", "Conectando…", false, None::<&str>)?,
         dnd: MenuItem::with_id(app, "dnd", "Não perturbe por 1 hora", true, None::<&str>)?,
         read_all: MenuItem::with_id(app, "read_all", "Marcar tudo como lido", true, None::<&str>)?,
+        present: MenuItem::with_id(
+            app,
+            "present",
+            "Ligar o modo apresentação",
+            true,
+            None::<&str>,
+        )?,
         show: MenuItem::with_id(app, "show", "Mostrar o Ponte Messenger", true, None::<&str>)?,
         quit: MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?,
     };
@@ -66,6 +74,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &sep1,
             &items.dnd,
             &items.read_all,
+            &items.present,
             &sep2,
             &items.show,
             &items.quit,
@@ -82,6 +91,7 @@ pub fn on_event(app: &AppHandle, id: &str) {
         "show" => crate::open_window(app),
         "quit" => app.exit(0),
         "dnd" => toggle_dnd(app),
+        "present" => crate::presentation::set_manual(app, !crate::presentation::manual()),
         "read_all" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move { mark_all_read(&app).await });
@@ -119,6 +129,14 @@ pub fn refresh(app: &AppHandle) {
     } else {
         "Marcar tudo como lido"
     });
+    let _ = items
+        .present
+        .set_text(match (crate::presentation::manual(), en) {
+            (true, false) => "Desligar o modo apresentação",
+            (true, true) => "Turn off presentation mode",
+            (false, false) => "Ligar o modo apresentação",
+            (false, true) => "Turn on presentation mode",
+        });
     let _ = items.show.set_text(if en {
         "Show Ponte Messenger"
     } else {

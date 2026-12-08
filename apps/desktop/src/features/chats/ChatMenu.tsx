@@ -189,7 +189,7 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
           <button type="button" role="menuitem" className={item} disabled={busy} onClick={() => void run({ kind: "mark_read", read: unread })}>
             {unread ? t("Marcar como lida") : t("Marcar como não lida")}
           </button>
-          {(["txt", "html"] as const).map((f) => (
+          {(["txt", "html", "pdf"] as const).map((f) => (
             <button
               key={f}
               type="button"
@@ -203,7 +203,7 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
                   .finally(onClose);
               }}
             >
-              {f === "txt" ? t("Exportar conversa (texto)") : t("Exportar conversa (página)")}
+              {f === "txt" ? t("Exportar conversa (texto)") : f === "html" ? t("Exportar conversa (página)") : t("Salvar conversa em PDF")}
             </button>
           ))}
           <button

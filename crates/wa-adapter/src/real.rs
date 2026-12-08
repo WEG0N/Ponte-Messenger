@@ -365,9 +365,30 @@ fn watch_call(
     let events = handle.take_events();
     tokio::spawn(async move {
         if let Some(mut events) = events {
+            // Qualidade (0.1.14): a cada 2 s, quanto do que chegou se perdeu; só avisa quando muda.
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut last_stats = handle.media_stats();
+            let mut last_quality = None;
             loop {
                 tokio::select! {
                     () = handle.wait_ended() => break,
+                    _ = tick.tick() => {
+                        let now = handle.media_stats();
+                        let w = ponte_core_domain::call::QualityWindow {
+                            audio_decoded: now.audio_frames_decoded.saturating_sub(last_stats.audio_frames_decoded),
+                            audio_concealed: now.audio_frames_concealed.saturating_sub(last_stats.audio_frames_concealed),
+                            video_received: now.video_rtp_received.saturating_sub(last_stats.video_rtp_received),
+                            video_lost: now.video_rtp_lost.saturating_sub(last_stats.video_rtp_lost),
+                        };
+                        last_stats = now;
+                        if let Some(q) = ponte_core_domain::call::quality_of(w)
+                            && last_quality != Some(q)
+                        {
+                            last_quality = Some(q);
+                            let _ = tx.send(DomainEvent::CallQuality { call_id: id.clone(), level: q });
+                        }
+                    }
                     ev = events.recv() => match ev {
                         Ok(E::MediaConnected) => {
                             let m = {
@@ -1002,6 +1023,13 @@ impl WaEngine for WhatsAppRustEngine {
         {
             // GIF (D04): toca em loop, sem som, no outro lado.
             v.gif_playback = Some(true);
+        }
+        let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
+        if media.kind == MessageKind::Sticker
+            && let Ok(Some(audio)) =
+                tokio::task::spawn_blocking(move || s.sticker_audio(&c, &i)).await
+        {
+            msg = audio_sticker_message(msg, &audio);
         }
         let (s, c, i) = (self.sink.clone(), chat.to_owned(), id.to_owned());
         if matches!(media.kind, MessageKind::Image | MessageKind::Video)
@@ -3434,6 +3462,41 @@ fn view_once_message(mut msg: waproto::whatsapp::Message) -> waproto::whatsapp::
 }
 
 /// Mensagem de imagem, vídeo, áudio/voz ou documento a partir da descrição do upload.
+/// Figurinha com som (0.1.14): o áudio vai dentro da figurinha (`stickerMessage.audioMessage`), e o conjunto vai
+/// embrulhado em `audioStickerMessage`, como o app oficial manda.
+pub(crate) fn audio_sticker_message(
+    mut msg: waproto::whatsapp::Message,
+    audio: &MediaRef,
+) -> waproto::whatsapp::Message {
+    use waproto::protobuf::MessageField;
+    use waproto::whatsapp as wa;
+    let Some(sticker) = msg.sticker_message.as_option_mut() else {
+        return msg;
+    };
+    let mut a = wa::message::AudioMessage::default();
+    a.url = audio.url.clone();
+    a.direct_path = Some(audio.direct_path.clone());
+    a.media_key = Some(audio.media_key.clone());
+    a.file_enc_sha256 = Some(audio.file_enc_sha256.clone());
+    a.file_sha256 = Some(audio.file_sha256.clone());
+    a.file_length = Some(audio.file_length);
+    a.mimetype = audio
+        .mimetype
+        .clone()
+        .or_else(|| Some("audio/ogg; codecs=opus".to_owned()));
+    a.seconds = audio.duration_secs;
+    a.ptt = Some(false);
+    a.media_key_timestamp = audio.key_timestamp;
+    sticker.audio = Some(wa::message::sticker_message::Audio::AudioMessage(Box::new(
+        a,
+    )));
+    let mut fp = wa::message::FutureProofMessage::default();
+    fp.message = MessageField::some(msg);
+    let mut out = wa::Message::default();
+    out.audio_sticker_message = MessageField::some(fp);
+    out
+}
+
 fn media_message(
     client: &Client,
     chat: &Jid,

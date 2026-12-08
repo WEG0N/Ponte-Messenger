@@ -172,16 +172,39 @@ export function MediaBlock({ chat, m, onError, tile = false }: { chat: string; m
 
   const ratio = media.width && media.height ? media.width / media.height : 4 / 3;
 
+  // Figurinha com som (0.1.14): o áudio é a mídia `{id}#audio` e toca pelo player único.
+  const soundId = `${m.id}#audio`;
+  const soundOn = player.playing && player.track != null && trackKey(player.track.chat, player.track.id) === trackKey(chat, soundId);
+  const playSound = async () => {
+    try {
+      const u = await commands.mediaUrl(chat, soundId);
+      voicePlayer.play({ chat, id: soundId, url: u, title: m.from_me ? t("Você") : (m.sender_name ?? ""), fromMe: m.from_me, sender: m.sender ?? null, voice: false });
+    } catch (e) {
+      onError(errorText(e));
+    }
+  };
+
   if (visual) {
     const sticker = media.kind === "sticker";
+    const withSound = sticker && m.sticker_audio;
     const w = sticker ? 160 : Math.min(320, Math.round(260 * Math.min(Math.max(ratio, 0.6), 1.6)));
     return (
       <div ref={ref} {...drag} className={tile ? "relative h-full w-full bg-black/10" : `relative mb-1 overflow-hidden ${sticker ? "" : "rounded-xl bg-black/10"}`} style={tile ? undefined : { width: w, aspectRatio: sticker ? "1" : String(ratio) }}>
         {media.thumbnail && !url && <img src={media.thumbnail} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
         {url && (
-          <button type="button" className="absolute inset-0" aria-label={t("Abrir imagem")} onClick={() => !sticker && setViewer(true)}>
-            <img src={url} alt={sticker ? t("Figurinha") : t("Foto")} className={`h-full w-full ${sticker ? "object-contain" : "object-cover"}`} />
+          <button
+            type="button"
+            className="absolute inset-0"
+            aria-label={withSound ? t("Tocar o som da figurinha") : t("Abrir imagem")}
+            onClick={() => (withSound ? void playSound() : !sticker && setViewer(true))}
+          >
+            <img src={url} alt={withSound ? t("Figurinha com som") : sticker ? t("Figurinha") : t("Foto")} className={`h-full w-full ${sticker ? "object-contain" : "object-cover"}`} />
           </button>
+        )}
+        {withSound && (
+          <span className={`pointer-events-none absolute bottom-1 left-1 flex h-7 w-7 items-center justify-center rounded-full text-white shadow ${soundOn ? "bg-accent" : "bg-black/55"}`} aria-hidden>
+            <Icon name="volume" size={16} />
+          </span>
         )}
         {!url && (busy || size <= AUTO_MAX || media.downloaded) && (
           <span className="absolute inset-0 flex items-center justify-center">

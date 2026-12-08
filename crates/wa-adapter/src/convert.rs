@@ -764,6 +764,13 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
     if let Some(f) = gif_fact(&m.message, &chat, &info.id) {
         out.push(f);
     }
+    if let Some(audio) = sticker_audio_of(&m.message) {
+        out.push(SyncFact::Media {
+            chat: chat.clone(),
+            id: format!("{}{STICKER_AUDIO_SUFFIX}", info.id),
+            media: audio,
+        });
+    }
     if let Some(f) = album_fact(&m.message, &chat, &info.id) {
         out.push(f);
     }
@@ -828,6 +835,37 @@ pub(crate) fn from_inbound(m: &InboundMessage, own: &[String]) -> Vec<SyncFact> 
         });
     }
     out
+}
+
+/// Sufixo do id da mídia de áudio de uma figurinha com som: fica na tabela de mídia como uma segunda mídia da
+/// mesma mensagem, sem mudar o esquema.
+pub const STICKER_AUDIO_SUFFIX: &str = "#audio";
+
+/// O áudio embutido numa figurinha com som (`audioStickerMessage` → `stickerMessage.audioMessage`).
+pub(crate) fn sticker_audio_of(msg: &wa::Message) -> Option<MediaRef> {
+    use wa::message::sticker_message::Audio;
+    let s = msg.get_base_message().sticker_message.as_option()?;
+    let Audio::AudioMessage(a) = s.audio.as_ref()? else {
+        return None;
+    };
+    Some(MediaRef {
+        kind: MessageKind::Audio,
+        direct_path: a.direct_path.clone().filter(|p| !p.is_empty())?,
+        media_key: a.media_key.clone().unwrap_or_default(),
+        file_enc_sha256: a.file_enc_sha256.clone().unwrap_or_default(),
+        file_sha256: a.file_sha256.clone().unwrap_or_default(),
+        file_length: a.file_length.unwrap_or(0),
+        mimetype: a.mimetype.clone(),
+        file_name: None,
+        width: None,
+        height: None,
+        duration_secs: a.seconds,
+        thumbnail: None,
+        waveform: None,
+        url: a.url.clone(),
+        sidecar: None,
+        key_timestamp: a.media_key_timestamp,
+    })
 }
 
 /// Mídia da mensagem (imagem, vídeo, áudio, voz, documento, figurinha). Visualização única nunca é guardada (C16).
@@ -2063,6 +2101,65 @@ mod tests {
             (1500, true, Some("ABC"))
         );
         assert!(directory_channels(&serde_json::json!({}), 7).is_empty());
+    }
+
+    #[test]
+    fn audio_stickers_keep_their_sound() {
+        // Ida: a figurinha com som que o Ponte monta, embrulhada como o app oficial manda.
+        let mut st = wa::message::StickerMessage::default();
+        st.direct_path = Some("/v/t62/s".into());
+        st.media_key = Some(vec![1; 32]);
+        st.file_enc_sha256 = Some(vec![2; 32]);
+        let mut plain = wa::Message::default();
+        plain.sticker_message = waproto::protobuf::MessageField::some(st);
+        assert!(sticker_audio_of(&plain).is_none());
+        let audio = MediaRef {
+            kind: MessageKind::Audio,
+            direct_path: "/v/t62/a".into(),
+            media_key: vec![3; 32],
+            file_enc_sha256: vec![4; 32],
+            file_sha256: vec![5; 32],
+            file_length: 999,
+            mimetype: Some("audio/ogg; codecs=opus".into()),
+            file_name: None,
+            width: None,
+            height: None,
+            duration_secs: Some(4),
+            thumbnail: None,
+            waveform: None,
+            url: Some("https://mmg.whatsapp.net/a".into()),
+            sidecar: None,
+            key_timestamp: Some(7),
+        };
+        let wrapped = crate::real::audio_sticker_message(plain, &audio);
+        assert!(wrapped.audio_sticker_message.is_set());
+        assert!(!wrapped.sticker_message.is_set());
+        // Volta: a figurinha continua sendo figurinha, e o som sai como uma segunda mídia.
+        assert_eq!(
+            classify(&wrapped).map(|(k, _)| k),
+            Some(MessageKind::Sticker)
+        );
+        assert_eq!(
+            media_of(&wrapped).map(|m| m.kind),
+            Some(MessageKind::Sticker)
+        );
+        let got = sticker_audio_of(&wrapped).unwrap();
+        assert_eq!(
+            (
+                got.kind,
+                got.direct_path.as_str(),
+                got.duration_secs,
+                got.file_length
+            ),
+            (MessageKind::Audio, "/v/t62/a", Some(4), 999)
+        );
+        assert_eq!(got.media_key, audio.media_key);
+        // Sem figurinha dentro, nada muda.
+        assert!(
+            !crate::real::audio_sticker_message(wa::Message::default(), &audio)
+                .audio_sticker_message
+                .is_set()
+        );
     }
 
     #[test]

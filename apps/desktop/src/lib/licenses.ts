@@ -1,11 +1,12 @@
-// Licenças de terceiros (L11): a lista gerada por `tools/licenses.py`, mais o que não vem de pacote (o modelo de
-// transcrição, baixado à parte). Sem IO (testada em licenses.test.ts).
+// Licenças de terceiros (L11): a lista gerada por `tools/licenses.py`, mais o que não vem de pacote (os modelos de
+// transcrição e de tradução, baixados à parte). Sem IO (testada em licenses.test.ts).
 import generated from "../generated/licenses.json";
 
 export type Component = { name: string; version: string; license: string; url: string };
 
 export const EXTRA: Component[] = [
   { name: "Modelo de fala Whisper base (ggml)", version: "—", license: "MIT", url: "https://github.com/openai/whisper" },
+  { name: "Modelo de tradução MADLAD-400 3B (quantizado para o candle)", version: "—", license: "Apache-2.0", url: "https://huggingface.co/jbochi/madlad400-3b-mt" },
 ];
 
 export function allComponents(): Component[] {

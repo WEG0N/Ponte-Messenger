@@ -91,6 +91,118 @@ pub(crate) async fn save_text_download(
     .map(|p| p.display().to_string())
 }
 
+/// Grava a conversa em PDF (0.1.14) na pasta Downloads e mostra no Explorador. A página (`html`, montada pela
+/// interface, sem scripts e com as fotos embutidas) é aberta numa janela oculta a partir de um arquivo temporário e
+/// impressa pelo próprio WebView2; o temporário é apagado em seguida.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_pdf_download(
+    app: AppHandle,
+    core: State<'_, Core>,
+    name: String,
+    html: String,
+) -> Result<String, String> {
+    if html.len() > 400 * 1024 * 1024 {
+        return Err("conversa grande demais para um PDF".into());
+    }
+    let tmp_dir = core.dir.join("tmp");
+    std::fs::create_dir_all(&tmp_dir).map_err(|e| e.to_string())?;
+    let n: u64 = rand::random();
+    let tmp = tmp_dir.join(format!("pdf-{n:016x}.html"));
+    std::fs::write(&tmp, html.as_bytes()).map_err(|e| e.to_string())?;
+    let r = print_to_pdf(&app, &tmp, n).await;
+    let _ = std::fs::remove_file(&tmp);
+    let pdf = r?;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = unique(&dir, &safe_file_name(&name));
+    std::fs::write(&path, pdf).map_err(|e| e.to_string())?;
+    reveal(&path);
+    Ok(path.display().to_string())
+}
+
+#[cfg(windows)]
+async fn print_to_pdf(app: &AppHandle, file: &Path, n: u64) -> Result<Vec<u8>, String> {
+    use base64::Engine as _;
+    use std::sync::Mutex;
+    use tauri::webview::PageLoadEvent;
+
+    let url = tauri::Url::from_file_path(file).map_err(|()| "caminho inválido".to_owned())?;
+    let (loaded_tx, loaded_rx) = tokio::sync::oneshot::channel::<()>();
+    let loaded_tx = Mutex::new(Some(loaded_tx));
+    let w = tauri::WebviewWindowBuilder::new(
+        app,
+        format!("pdf{n:x}"),
+        tauri::WebviewUrl::External(url),
+    )
+    .visible(false)
+    .title("Ponte Messenger")
+    .on_page_load(move |_, p| {
+        if p.event() == PageLoadEvent::Finished
+            && let Some(tx) = loaded_tx.lock().unwrap_or_else(|e| e.into_inner()).take()
+        {
+            let _ = tx.send(());
+        }
+    })
+    .build()
+    .map_err(|e| e.to_string())?;
+    let result = async {
+        tokio::time::timeout(std::time::Duration::from_secs(120), loaded_rx)
+            .await
+            .map_err(|_| "a página do PDF não carregou".to_owned())?
+            .map_err(|_| "a página do PDF não carregou".to_owned())?;
+        let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
+        w.with_webview(move |pw| {
+            // SAFETY: chamadas COM na thread da interface, onde o Tauri roda este bloco; o controlador é o do
+            // WebView2 desta janela e continua vivo durante a chamada.
+            let core = match unsafe { pw.controller().CoreWebView2() } {
+                Ok(c) => c,
+                Err(e) => {
+                    let _ = tx.send(Err(e.to_string()));
+                    return;
+                }
+            };
+            let handler = webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(
+                Box::new(move |res, json| {
+                    let _ = tx.send(res.map(|()| json).map_err(|e| e.to_string()));
+                    Ok(())
+                }),
+            );
+            // SAFETY: os dois textos são literais terminados em zero; o handler é um objeto COM válido.
+            let r = unsafe {
+                core.CallDevToolsProtocolMethod(
+                    windows::core::w!("Page.printToPDF"),
+                    windows::core::w!("{\"printBackground\":true,\"preferCSSPageSize\":true}"),
+                    &handler,
+                )
+            };
+            if let Err(e) = r {
+                tracing::warn!(erro = %e, "PDF não iniciado");
+            }
+        })
+        .map_err(|e| e.to_string())?;
+        let json = tokio::time::timeout(std::time::Duration::from_secs(300), rx)
+            .await
+            .map_err(|_| "o PDF demorou demais".to_owned())?
+            .map_err(|_| "o PDF não respondeu".to_owned())??;
+        #[derive(serde::Deserialize)]
+        struct Pdf {
+            data: String,
+        }
+        let p: Pdf = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        base64::engine::general_purpose::STANDARD
+            .decode(p.data)
+            .map_err(|e| e.to_string())
+    }
+    .await;
+    let _ = w.destroy();
+    result
+}
+
+#[cfg(not(windows))]
+async fn print_to_pdf(_app: &AppHandle, _file: &Path, _n: u64) -> Result<Vec<u8>, String> {
+    Err("PDF só no Windows".into())
+}
+
 /// Instala o gancho de pânico: o relatório vai para `dir/queda.txt` (sem dados pessoais) antes de o app fechar.
 pub fn install_crash_hook(dir: &Path) {
     let file = dir.join(CRASH_FILE);

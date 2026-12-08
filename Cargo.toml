@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 exclude = ["vendor", "spikes"]
 
 [workspace.package]
-version = "0.1.13"
+version = "0.1.14"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -20,6 +20,7 @@ ponte-wa-adapter = { path = "crates/wa-adapter" }
 ponte-wa-engine-sim = { path = "crates/wa-engine-sim" }
 ponte-sync = { path = "crates/sync" }
 ponte-transcribe = { path = "crates/transcribe" }
+ponte-translate = { path = "crates/translate" }
 ponte-audio = { path = "crates/audio" }
 ponte-video = { path = "crates/video" }
 

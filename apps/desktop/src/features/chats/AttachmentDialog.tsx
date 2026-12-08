@@ -9,6 +9,7 @@ import { useMentionPicker } from "./MentionPicker";
 import { savedQuality, saveQuality, shrinkPhoto, type PhotoQuality } from "../../lib/photoQuality";
 
 const ImageEditor = lazy(() => import("./ImageEditor").then((m) => ({ default: m.ImageEditor })));
+const VideoTrim = lazy(() => import("./VideoTrim").then((m) => ({ default: m.VideoTrim })));
 
 type Meta = { thumbnail: string | null; width: number | null; height: number | null; duration: number | null };
 
@@ -104,6 +105,21 @@ export function AttachmentDialog({
   const [error, setError] = useState<string | null>(null);
   const p = items[current]!;
   const [editing, setEditing] = useState(false);
+  // Cortar vídeo (0.1.14). Os arquivos trocados (antes da edição ou do corte) são descartados ao fechar.
+  const [trimming, setTrimming] = useState(false);
+  const replaced = useRef<string[]>([]);
+  const replace = (np: PreparedMedia) =>
+    setItems((l) =>
+      l.map((x, i) => {
+        if (i !== current) return x;
+        replaced.current.push(x.file);
+        return np;
+      }),
+    );
+  const dropReplaced = () => {
+    for (const f of replaced.current) void commands.discardPrepared(f).catch(() => {});
+    replaced.current = [];
+  };
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && !busy && !mention.open && cancel();
@@ -113,6 +129,7 @@ export function AttachmentDialog({
 
   function cancel() {
     for (const it of items) void commands.discardPrepared(it.file).catch(() => {});
+    dropReplaced();
     onClose();
   }
 
@@ -139,6 +156,7 @@ export function AttachmentDialog({
           { thumbnail: m.thumbnail, width: m.width, height: m.height, duration_secs: m.duration, view_once: canViewOnce && viewOnce, album },
         );
       }
+      dropReplaced();
       onSent();
       onClose();
     } catch (e) {
@@ -166,8 +184,27 @@ export function AttachmentDialog({
                 </button>
               )}
             </span>
+          ) : p.kind === "video" && trimming ? (
+            <Suspense fallback={null}>
+              <VideoTrim
+                key={p.file}
+                media={p}
+                onCancel={() => setTrimming(false)}
+                onDone={(np) => {
+                  replace(np);
+                  setTrimming(false);
+                }}
+              />
+            </Suspense>
           ) : p.kind === "video" ? (
-            <video src={p.url} controls className="max-h-[50vh] max-w-full" />
+            <span className="relative">
+              <video src={p.url} controls className="max-h-[50vh] max-w-full" />
+              {!busy && !p.gif && (
+                <button type="button" className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white hover:bg-black/75" onClick={() => setTrimming(true)}>
+                  <Icon name="scissors" size={14} /> {t("Cortar")}
+                </button>
+              )}
+            </span>
           ) : p.kind === "audio" ? (
             <audio src={p.url} controls />
           ) : (
@@ -189,7 +226,10 @@ export function AttachmentDialog({
                 key={it.file}
                 type="button"
                 className={`shrink-0 rounded-lg border px-2 py-1 text-xs ${i === current ? "border-accent bg-accent-soft" : "border-border"}`}
-                onClick={() => setCurrent(i)}
+                onClick={() => {
+                  setCurrent(i);
+                  setTrimming(false);
+                }}
               >
                 {it.name}
               </button>
@@ -269,7 +309,7 @@ export function AttachmentDialog({
           media={p}
           onClose={() => setEditing(false)}
           onDone={(np) => {
-            setItems((l) => l.map((x, i) => (i === current ? np : x)));
+            replace(np);
             setEditing(false);
           }}
         />

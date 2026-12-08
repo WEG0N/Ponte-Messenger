@@ -6,6 +6,7 @@ import { commands, type StickerView } from "../../lib/ipc/bindings";
 import { recentEmojis } from "../../lib/emojis";
 import { ALL_EMOJI_TEXT, canShow, EMOJI_CATEGORIES, loadEmojiFont, saveShown, saveTone, savedTone, searchEmojis, TONE_SAMPLES, withTone, type Tone } from "../../lib/emojiCatalog";
 import { errorText, t } from "../../lib/i18n";
+import { filterStickers, stickerCollections, type StickerCollection } from "../../lib/stickerFilter";
 import { Icon } from "../../ui/Icon";
 
 export function EmojiPicker({
@@ -193,33 +194,73 @@ export function EmojiPicker({
   );
 }
 
-/** Figurinhas (D10): favoritas primeiro, depois as recentes recebidas ou enviadas. A estrela marca favorita. */
+/**
+ * Figurinhas (D10): favoritas primeiro, depois as recentes recebidas ou enviadas. A estrela marca favorita. Coleções e
+ * busca por emoji (0.1.14): o pacote e os emojis vêm gravados na própria figurinha.
+ */
 function StickerGrid({ onPick }: { onPick: (s: StickerView) => void }) {
   const [list, setList] = useState<StickerView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [collection, setCollection] = useState<StickerCollection>("");
+  const [query, setQuery] = useState("");
   const load = () => void commands.listStickers().then(setList).catch((e: unknown) => setError(errorText(e)));
   useEffect(load, []);
+  const packs = useMemo(() => stickerCollections(list ?? []), [list]);
   if (!list) return <p className="m-0 py-4 text-center text-xs text-muted">{error ?? t("Carregando…")}</p>;
   if (list.length === 0) return <p className="m-0 py-4 text-center text-xs text-muted">{t("As figurinhas que você receber aparecem aqui.")}</p>;
+  const shown = filterStickers(list, collection, query, /\p{L}/u.test(query) ? searchEmojis(query, 40) : []);
+  const chip = (id: StickerCollection, label: string) => (
+    <button
+      key={id || "all"}
+      type="button"
+      aria-pressed={collection === id}
+      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs ${collection === id ? "bg-accent text-on-accent" : "bg-surface-2 text-muted hover:text-text"}`}
+      onClick={() => setCollection(id)}
+    >
+      {label}
+    </button>
+  );
   return (
-    <div className="grid max-h-64 grid-cols-4 gap-1 overflow-y-auto">
-      {list.map((s) => (
-        <div key={s.sha} className="group relative">
-          <button type="button" aria-label={t("Enviar figurinha")} className="block w-full rounded-lg p-1 hover:bg-surface-2" onClick={() => onPick(s)}>
-            <img src={s.url} alt="" className="aspect-square w-full object-contain" />
-          </button>
-          <button
-            type="button"
-            aria-label={s.favorite ? t("Tirar das favoritas") : t("Favoritar figurinha")}
-            aria-pressed={s.favorite}
-            className={`absolute right-0.5 top-0.5 rounded-full bg-surface/80 px-1 text-xs ${s.favorite ? "text-warn" : "text-muted opacity-0 group-hover:opacity-100 focus:opacity-100"}`}
-            onClick={() => void commands.favoriteSticker(s.sha, s.chat, s.id, !s.favorite).then(load).catch((e: unknown) => setError(errorText(e)))}
-          >
-            ★
-          </button>
-        </div>
-      ))}
-      {error && <p className="col-span-4 m-0 text-xs text-danger">{error}</p>}
+    <div className="flex flex-col gap-1.5">
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t("Buscar por emoji ou coleção")}
+        aria-label={t("Buscar figurinhas")}
+        className="w-full rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+      />
+      <div className="flex gap-1 overflow-x-auto pb-0.5" role="group" aria-label={t("Coleções")}>
+        {chip("", t("Todas"))}
+        {list.some((s) => s.favorite) && chip("fav", t("Favoritas"))}
+        {packs.map((p) => chip(p, p))}
+      </div>
+      <div className="grid max-h-64 grid-cols-4 gap-1 overflow-y-auto">
+        {shown.map((s) => (
+          <div key={s.sha} className="group relative">
+            <button
+              type="button"
+              aria-label={s.emojis.length ? `${t("Enviar figurinha")} ${s.emojis.join(" ")}` : t("Enviar figurinha")}
+              title={[s.pack, s.emojis.join(" ")].filter(Boolean).join(" · ") || undefined}
+              className="block w-full rounded-lg p-1 hover:bg-surface-2"
+              onClick={() => onPick(s)}
+            >
+              <img src={s.url} alt="" className="aspect-square w-full object-contain" />
+            </button>
+            <button
+              type="button"
+              aria-label={s.favorite ? t("Tirar das favoritas") : t("Favoritar figurinha")}
+              aria-pressed={s.favorite}
+              className={`absolute right-0.5 top-0.5 rounded-full bg-surface/80 px-1 text-xs ${s.favorite ? "text-warn" : "text-muted opacity-0 group-hover:opacity-100 focus:opacity-100"}`}
+              onClick={() => void commands.favoriteSticker(s.sha, s.chat, s.id, !s.favorite).then(load).catch((e: unknown) => setError(errorText(e)))}
+            >
+              ★
+            </button>
+          </div>
+        ))}
+        {shown.length === 0 && <p className="col-span-4 m-0 py-3 text-center text-xs text-muted">{t("Nenhuma figurinha encontrada.")}</p>}
+        {error && <p className="col-span-4 m-0 text-xs text-danger">{error}</p>}
+      </div>
     </div>
   );
 }

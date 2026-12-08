@@ -1,7 +1,7 @@
 // Configurações (0.1.13): a tela inicial mostra o perfil, a busca e a lista de seções com ícone, título e resumo; cada
 // seção abre no lugar da lista, com o botão de voltar.
 import { useEffect, useMemo, useState } from "react";
-import { commands, events, type AppStatus, type Appearance, type ProfileView, type TranscriptionState } from "../../lib/ipc/bindings";
+import { commands, events, type AppStatus, type Appearance, type ProfileView, type TranscriptionState, type TranslationState } from "../../lib/ipc/bindings";
 import { formatSize } from "../../lib/format";
 import { connectionLabel } from "../../lib/status";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -86,6 +86,64 @@ function TranscriptionSettings() {
   );
 }
 
+/** Tradução de mensagens (0.1.14): desligada até o usuário ativar, que baixa o modelo (~1,7 GB). */
+function TranslationSettings() {
+  const [st, setSt] = useState<TranslationState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void commands.translationState().then(setSt).catch(() => {});
+    const un = events.translationStateEvent.listen((e) => setSt(e.payload));
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
+  if (!st) return null;
+  const run = (p: Promise<unknown>) => void p.catch((e: unknown) => setError(errorText(e))).then(() => commands.translationState().then(setSt));
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="font-medium">{t("Traduzir mensagens")}</div>
+          <div className="text-xs text-muted">{t("Roda neste computador: o texto não é enviado para lugar nenhum. Traduz para a língua do Ponte.")}</div>
+        </div>
+        {st.installed ? (
+          <button type="button" className="shrink-0 rounded-lg px-3 py-1.5 text-danger hover:bg-surface" onClick={() => run(commands.disableTranslation())}>
+            {t("Desativar")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={st.downloading}
+            className="shrink-0 rounded-lg bg-accent px-3 py-1.5 font-medium text-on-accent disabled:opacity-50"
+            onClick={() => run(commands.enableTranslation())}
+          >
+            {st.downloading ? `${Math.round((st.progress ?? 0) * 100)}%` : t("Ativar")}
+          </button>
+        )}
+      </div>
+      {!st.installed && !st.downloading && (
+        <p className="m-0 text-xs text-muted">
+          {t("Ativar baixa o modelo de tradução (")}
+          {formatSize(st.size)}
+          {t(") uma vez. Enquanto traduz, ele usa cerca de 2 GB de memória.")}
+        </p>
+      )}
+      {st.downloading && (
+        <div className="flex items-center gap-2">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
+            <span className="block h-full bg-accent" style={{ width: `${(st.progress ?? 0) * 100}%` }} />
+          </span>
+          <button type="button" className="text-xs text-muted hover:text-text" onClick={() => run(commands.disableTranslation())}>
+            {t("Cancelar")}
+          </button>
+        </div>
+      )}
+      {(error ?? st.error) && <p className="m-0 text-xs text-danger">{error ?? st.error}</p>}
+      {st.installed && <p className="m-0 text-xs text-muted">{t("Pronto: use \"Traduzir\" no menu de uma mensagem.")}</p>}
+    </div>
+  );
+}
+
 function LogoutButton() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -144,7 +202,7 @@ function pages(): Page[] {
     { id: "profile", icon: "user", title: t("Perfil"), hint: t("Nome, foto do perfil, recado"), words: t("aparelhos conectados") },
     { id: "account", icon: "key", title: t("Conta"), hint: t("Conexão, banco local, outras contas"), words: t("versão cifrado desconectar trocar de conta") },
     { id: "privacy", icon: "lock", title: t("Privacidade"), hint: t("Contatos bloqueados, mensagens temporárias, bloqueio do app"), words: t("visto por último confirmação de leitura senha prévias de link") },
-    { id: "chats", icon: "chats", title: t("Conversas"), hint: t("Tema, papel de parede, tamanho do texto, respostas rápidas"), words: t("cores escuro claro modo discreto enter corretor emoji baixar sozinho transcrição mensagens de voz") },
+    { id: "chats", icon: "chats", title: t("Conversas"), hint: t("Tema, papel de parede, tamanho do texto, respostas rápidas"), words: t("cores escuro claro modo discreto enter corretor emoji baixar sozinho transcrição mensagens de voz tradução traduzir") },
     { id: "calls", icon: "video", title: t("Vídeo e voz"), hint: t("Câmera, microfone e alto-falantes"), words: t("chamadas testar som eco") },
     { id: "notifications", icon: "bell", title: t("Notificações"), hint: t("Mensagens, grupos, chamadas, sons, não perturbe"), words: t("avisos silenciar") },
     { id: "storage", icon: "storage", title: t("Armazenamento"), hint: t("Mídia neste computador, liberar espaço"), words: t("arquivos disco") },
@@ -182,13 +240,15 @@ export function Settings({
   status,
   appearance,
   onAppearance,
+  start = null,
 }: {
+  start?: PageId | null;
   status: AppStatus;
   appearance: Appearance;
   onAppearance: (a: Appearance) => Promise<void>;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<PageId | null>(null);
+  const [page, setPage] = useState<PageId | null>(start);
   const [query, setQuery] = useState("");
   const [keys, setKeys] = useState(false);
   const [profile, setProfile] = useState<ProfileView | null>(null);
@@ -290,6 +350,9 @@ export function Settings({
               <QuickReplySettings />
               <Section title={t("Mensagens de voz")}>
                 <TranscriptionSettings />
+              </Section>
+              <Section title={t("Tradução")}>
+                <TranslationSettings />
               </Section>
             </>
           )}

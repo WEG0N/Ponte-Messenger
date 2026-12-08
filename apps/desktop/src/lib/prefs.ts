@@ -32,6 +32,7 @@ export const DEFAULT_PREFS: Preferences = {
   noise_suppression: true,
   background_blur: false,
   text_size: 100,
+  presentation_auto: true,
 };
 
 export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;
@@ -47,9 +48,16 @@ function publish(p: Preferences) {
   applyZoom(p.zoom);
   // Texto das mensagens e do campo de escrever: só a letra muda, o resto da interface fica igual.
   document.documentElement.style.setProperty("--msg-scale", String((p.text_size ?? 100) / 100));
-  // Modo discreto: o CSS borra lista, prévias e mensagens até passar o mouse.
-  document.documentElement.toggleAttribute("data-discreet", !!p.discreet);
+  applyDiscreet();
   for (const l of listeners) l(p);
+}
+
+// Modo apresentação (0.1.14): liga o discreto enquanto vale, sem mexer na preferência.
+let presenting = false;
+/** Modo discreto: o CSS borra lista, prévias e mensagens até passar o mouse. */
+function applyDiscreet() {
+  document.documentElement.toggleAttribute("data-discreet", !!current.discreet || presenting);
+  document.documentElement.toggleAttribute("data-presenting", presenting);
 }
 
 function start() {
@@ -57,6 +65,12 @@ function start() {
   started = true;
   void commands.getPreferences().then((p) => publish(p as Preferences)).catch(() => {});
   void events.preferencesEvent.listen((e) => publish(e.payload as Preferences));
+  const present = (on: boolean) => {
+    presenting = on;
+    applyDiscreet();
+  };
+  void commands.presentationState().then(present).catch(() => {});
+  void events.presentationEvent.listen((e) => present(e.payload));
 }
 
 /** Tamanho da interface. */

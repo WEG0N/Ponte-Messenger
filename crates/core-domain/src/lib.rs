@@ -149,6 +149,11 @@ pub enum DomainEvent {
         call_id: String,
         participant: Option<Jid>,
     },
+    /// A qualidade da conexão da chamada mudou (0.1.14).
+    CallQuality {
+        call_id: String,
+        level: call::CallQuality,
+    },
     /// Mão levantada ou abaixada numa chamada em grupo (J10).
     CallHand {
         call_id: String,

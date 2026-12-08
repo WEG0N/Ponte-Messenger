@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveCall, CallParticipant, CallView } from "./ipc/bindings";
-import { feedName, formatDuration, isGroupCall, outcomeLabel, participantLabel, phaseLabel, visibleReaction } from "./calls";
+import { feedName, formatDuration, isGroupCall, outcomeLabel, participantLabel, phaseLabel, qualityInfo, visibleReaction } from "./calls";
 
 const call = (over: Partial<ActiveCall> = {}): ActiveCall => ({
   call_id: "C1",
@@ -25,6 +25,7 @@ const call = (over: Partial<ActiveCall> = {}): ActiveCall => ({
   approval: false,
   waiting: [],
   awaiting_admission: false,
+  quality: null,
   ...over,
 });
 
@@ -93,6 +94,14 @@ describe("chamadas", () => {
     expect(isGroupCall(call({ link: "https://call.whatsapp.com/voice/x" }))).toBe(true);
     expect(isGroupCall(call())).toBe(false);
     expect(phaseLabel(call({ phase: { kind: "connecting" }, awaiting_admission: true }), 0)).toBe("Aguardando aprovação…");
+  });
+
+  it("mostra a qualidade só durante a chamada", () => {
+    expect(qualityInfo(call({ quality: "poor" }))).toBeNull();
+    expect(qualityInfo(call({ phase: { kind: "live" } }))).toBeNull();
+    expect(qualityInfo(call({ phase: { kind: "live" }, quality: "good" }))).toMatchObject({ bars: 3, label: "Conexão boa" });
+    expect(qualityInfo(call({ phase: { kind: "live" }, quality: "unstable" }))?.bars).toBe(2);
+    expect(qualityInfo(call({ phase: { kind: "live" }, quality: "poor" }))?.label).toBe("Conexão ruim");
   });
 
   it("descreve o histórico", () => {

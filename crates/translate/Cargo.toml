@@ -1,0 +1,22 @@
+[package]
+name = "ponte-translate"
+description = "Tradução local de mensagens (MADLAD-400), sem enviar o texto para fora do computador"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+candle-core = "0.11"
+candle-transformers = "0.11"
+# Sem as partes em C/C++ (onig, esaxx): o tokenizador do modelo é SentencePiece (Unigram) e dispensa as duas.
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+ureq = { version = "3.3", default-features = false, features = ["rustls"] }
+
+[lints]
+workspace = true

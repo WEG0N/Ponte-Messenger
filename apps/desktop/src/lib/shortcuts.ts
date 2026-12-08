@@ -25,6 +25,7 @@ export type Action =
   | "lock"
   | "quick-switch"
   | "discreet"
+  | "presentation"
   | "help";
 
 export type KeyLike = { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey?: boolean };
@@ -56,6 +57,7 @@ export const SHORTCUTS: Def[] = [
   { action: "zoom-reset", keys: "Ctrl+0", label: t("Tamanho normal"), match: ctrl("0") },
   { action: "lock", keys: "Ctrl+L", label: t("Bloquear o app (com o bloqueio ligado)"), match: ctrl("l") },
   { action: "discreet", keys: "Ctrl+Shift+D", label: t("Ligar ou desligar o modo discreto"), match: ctrl("d", true) },
+  { action: "presentation", keys: "Ctrl+Shift+A", label: t("Ligar ou desligar o modo apresentação"), match: ctrl("a", true) },
   { action: "help", keys: "Ctrl+/", label: t("Ver os atalhos"), match: (e) => e.ctrlKey && (e.key === "/" || e.key === ";") },
 ];
 

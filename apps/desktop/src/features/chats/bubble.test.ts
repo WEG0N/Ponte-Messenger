@@ -22,6 +22,7 @@ const base: MessageView = {
   view_once: false,
   gif: false,
   round: false,
+  sticker_audio: false,
   album: null,
   sender_label: null,
   card: null,

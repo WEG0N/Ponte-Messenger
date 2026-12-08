@@ -30,6 +30,7 @@ pub fn tr(pt: &'static str) -> &'static str {
         "Chamada de vídeo" => "Video call",
         "Chamada de voz em grupo" => "Group voice call",
         "Chamada de vídeo em grupo" => "Group video call",
+        "Criadas no Ponte" => "Made in Ponte",
         other => other,
     }
 }

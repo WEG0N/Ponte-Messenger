@@ -58,10 +58,38 @@ function element(): HTMLAudioElement {
   a.addEventListener("timeupdate", () => emit({ time: a.currentTime }));
   a.addEventListener("loadedmetadata", () => emit({ duration: Number.isFinite(a.duration) ? a.duration : 0 }));
   a.addEventListener("durationchange", () => emit({ duration: Number.isFinite(a.duration) ? a.duration : 0 }));
-  // Acabou: a barra "Tocando agora" some e o balão volta ao começo.
-  a.addEventListener("ended", () => emit({ track: null, playing: false, time: 0, duration: 0 }));
+  // Acabou: a barra "Tocando agora" some e o balão volta ao começo; se a próxima mensagem da conversa também é
+  // de voz, ela toca em seguida, como no celular (0.1.14).
+  a.addEventListener("ended", () => {
+    const done = state.track;
+    emit({ track: null, playing: false, time: 0, duration: 0 });
+    if (done?.voice && nextProvider) {
+      void nextProvider(done)
+        .then((n) => n && !state.track && voicePlayer.play(n))
+        .catch(() => {});
+    }
+  });
   audio = a;
   return a;
+}
+
+/** Quem sabe a ordem das mensagens (a conversa aberta) diz qual faixa vem depois; `null` = parar. */
+type NextProvider = (done: Track) => Promise<Track | null>;
+let nextProvider: NextProvider | null = null;
+
+/** A conversa aberta registra como achar a próxima mensagem de voz; devolve a função que desfaz o registro. */
+export function setNextVoice(f: NextProvider): () => void {
+  nextProvider = f;
+  return () => {
+    if (nextProvider === f) nextProvider = null;
+  };
+}
+
+/** Na lista (da mais antiga para a mais nova), a mensagem logo depois de `id`, se ela for de voz recebida. */
+export function nextVoiceAfter<T extends { id: string; from_me: boolean; media?: { kind: string } | null }>(list: T[], id: string): T | null {
+  const i = list.findIndex((m) => m.id === id);
+  const n = i >= 0 ? list[i + 1] : undefined;
+  return n && !n.from_me && n.media?.kind === "voice_note" ? n : null;
 }
 
 /** O recibo "reproduzida" de uma mensagem de voz recebida, uma vez por mensagem nesta abertura do app. */

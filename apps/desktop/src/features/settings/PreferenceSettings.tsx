@@ -261,6 +261,13 @@ export function ChatSettings() {
         p={p}
         save={save}
       />
+      <Toggle
+        label={t("Modo apresentação ao compartilhar a tela")}
+        hint={t("Numa chamada, enquanto você compartilha a tela, os avisos saem sem o texto e o modo discreto liga. Para apresentar em outro programa, ligue pela bandeja ou com Ctrl+Shift+A.")}
+        k="presentation_auto"
+        p={p}
+        save={save}
+      />
       <Toggle label={t("Enter envia a mensagem")} hint={p.enter_sends ? t("Shift+Enter quebra a linha.") : t("Ctrl+Enter envia; Enter quebra a linha.")} k="enter_sends" p={p} save={save} />
       <Toggle label={t("Corretor ortográfico")} k="spellcheck" p={p} save={save} />
       <Toggle label={t("Trocar texto por emoji")} hint={t("Ao digitar, \":)\" e espaço vira 🙂.")} k="emoji_replace" p={p} save={save} />

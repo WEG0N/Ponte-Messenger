@@ -83,6 +83,12 @@ export const commands = {
 	/**  Descarta um arquivo preparado e não enviado. */
 	discardPrepared: (file: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_prepared", { file }, options),
 	/**
+	 *  Corta um vídeo preparado e ainda não enviado (0.1.14): `start_ms`..`end_ms`, com ou sem som. Devolve um novo
+	 *  preparado (o original continua lá; a interface descarta o que não for enviado). O vídeo passa decifrado por dois
+	 *  arquivos temporários na pasta da conta, apagados ao sair, como na conversão de GIF.
+	 */
+	trimPreparedVideo: (file: string, name: string, startMs: number | null, endMs: number | null, mute: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PreparedMedia>("trim_prepared_video", { file, name, startMs, endMs, mute }, options),
+	/**
 	 *  Responde a uma mensagem de empresa tocando numa opção (C26): botão, item de lista ou resposta rápida. Botão
 	 *  de link não passa por aqui (a interface abre o endereço no navegador).
 	 */
@@ -99,7 +105,6 @@ export const commands = {
 	/**  A conversa avisa mesmo com o Não perturbe ligado (M08). */
 	dndException: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("dnd_exception", { jid }, options),
 	/**
-	 *  Prepara os bytes WebP como figurinha e manda pela fila de saída.
 	 *  Máscara de recorte de pessoa (figurinha com o fundo recortado, D11): foto 256 × 256 RGB → máscara 256 × 256.
 	 *  Tudo no computador, com o mesmo modelo do desfoque de fundo das chamadas.
 	 */
@@ -218,6 +223,7 @@ export const commands = {
 	deleteStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_status", { id }, options),
 	statusViewers: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusViewers>("status_viewers", { id }, options),
 	transcriptionState: (options?: InvokeOptions) => __TAURI_INVOKE<TranscriptionState_Serialize>("transcription_state", undefined, options),
+	translationState: (options?: InvokeOptions) => __TAURI_INVOKE<TranslationState_Serialize>("translation_state", undefined, options),
 	/**
 	 *  Canais seguidos (H01). Com `refresh`, busca no servidor antes (o que deixou de ser seguido em outro aparelho
 	 *  sai da lista).
@@ -296,12 +302,15 @@ export const commands = {
 	storageUsage: (options?: InvokeOptions) => __TAURI_INVOKE<StorageView>("storage_usage", undefined, options),
 	/**  Libera a mídia baixada de uma conversa e/ou de um tipo (ou toda). Devolve quantos arquivos saíram. */
 	clearStorage: (chat: string | null, kind: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("clear_storage", { chat, kind }, options),
-	listStickers: (options?: InvokeOptions) => __TAURI_INVOKE<StickerView[]>("list_stickers", undefined, options),
+	listStickers: (options?: InvokeOptions) => __TAURI_INVOKE<StickerView_Serialize[]>("list_stickers", undefined, options),
 	favoriteSticker: (sha: string, chat: string, id: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("favorite_sticker", { sha, chat, id, on }, options),
 	/**  Envia a figurinha da mensagem `chat`/`id` para a conversa `jid`. */
 	sendSticker: (jid: string, chat: string, id: string, replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_sticker", { jid, chat, id, replyTo, replyChat }, options),
-	/**  Figurinha nova feita no Ponte (D11): WebP 512×512 gerado pela interface. */
-	sendNewSticker: (jid: string, bytes: number[], replyTo: string | null, replyChat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_new_sticker", { jid, bytes, replyTo, replyChat }, options),
+	/**
+	 *  Figurinha nova feita no Ponte (D11): WebP 512×512 gerado pela interface. Com `with_audio`, a gravação em
+	 *  andamento (a mesma das mensagens de voz) vira o som da figurinha (0.1.14).
+	 */
+	sendNewSticker: (jid: string, bytes: number[], replyTo: string | null, replyChat: string | null, withAudio: boolean, emojis: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("send_new_sticker", { jid, bytes, replyTo, replyChat, withAudio, emojis }, options),
 	contactInfo: (jid: string, options?: InvokeOptions) => __TAURI_INVOKE<ContactInfo_Serialize>("contact_info", { jid }, options),
 	/**  Galeria da conversa (contato ou grupo): 60 por página, mais novos primeiro. */
 	chatGallery: (chat: string, tab: GalleryTab, beforeMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<GalleryEntry_Serialize[]>("chat_gallery", { chat, tab, beforeMs }, options),
@@ -353,8 +362,19 @@ export const commands = {
 	 *  síncrono pode travar a fila de mensagens.
 	 */
 	openChatWindow: (jid: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat_window", { jid, title }, options),
+	/**  Janela da conversa sempre por cima das outras (0.1.14). Só vale para as janelas separadas, não para a principal. */
+	setWindowOnTop: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_window_on_top", { on }, options),
+	presentationState: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("presentation_state", undefined, options),
+	/**  Liga ou desliga o modo apresentação à mão. */
+	setPresentation: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_presentation", { on }, options),
 	/**  Grava um texto (conversa exportada) na pasta Downloads e mostra no Explorador. Devolve o caminho. */
 	saveTextDownload: (name: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_text_download", { name, text }, options),
+	/**
+	 *  Grava a conversa em PDF (0.1.14) na pasta Downloads e mostra no Explorador. A página (`html`, montada pela
+	 *  interface, sem scripts e com as fotos embutidas) é aberta numa janela oculta a partir de um arquivo temporário e
+	 *  impressa pelo próprio WebView2; o temporário é apagado em seguida.
+	 */
+	savePdfDownload: (name: string, html: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_pdf_download", { name, html }, options),
 	/**
 	 *  Monta o pacote do "Relatar problema" em Downloads: os registros do app (que não guardam conteúdo, nomes nem
 	 *  números), o relatório de queda se houver, a versão e o Windows, e o que a pessoa escreveu. Mostra no Explorador.
@@ -465,6 +485,12 @@ export const commands = {
 	disableTranscription: (options?: InvokeOptions) => __TAURI_INVOKE<null>("disable_transcription", undefined, options),
 	/**  Transcreve uma mensagem de voz ou de áudio (baixa a mídia se preciso) e guarda o texto na mensagem. */
 	transcribeMessage: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("transcribe_message", { jid, id }, options),
+	/**  Ativa a tradução: baixa o modelo em segundo plano (o andamento chega por `TranslationStateEvent`). */
+	enableTranslation: (options?: InvokeOptions) => __TAURI_INVOKE<null>("enable_translation", undefined, options),
+	/**  Desativa: cancela o download, descarrega e apaga o modelo. */
+	disableTranslation: (options?: InvokeOptions) => __TAURI_INVOKE<null>("disable_translation", undefined, options),
+	/**  Traduz um texto (de qualquer língua) para a língua do Ponte. Nada é guardado: a interface mostra e esquece. */
+	translateText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("translate_text", { text }, options),
 	/**  A interface chama isto depois da 1ª pintura. No modo de fumaça (`PONTE_SMOKE_OUT`), grava o tempo e encerra. */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_ready", undefined, options),
 };
@@ -483,11 +509,13 @@ export const events = {
 	pairingQrEvent: makeEvent<PairingQrEvent, PairingQrEvent>("pairing-qr-event"),
 	pairingQrExhaustedEvent: makeEvent<PairingQrExhaustedEvent, PairingQrExhaustedEvent>("pairing-qr-exhausted-event"),
 	preferencesEvent: makeEvent<PreferencesEvent_Serialize, PreferencesEvent_Deserialize>("preferences-event"),
+	presentationEvent: makeEvent<PresentationEvent, PresentationEvent>("presentation-event"),
 	scheduledChangedEvent: makeEvent<ScheduledChangedEvent, ScheduledChangedEvent>("scheduled-changed-event"),
 	scheduledSentEvent: makeEvent<ScheduledSentEvent, ScheduledSentEvent>("scheduled-sent-event"),
 	sessionWipedEvent: makeEvent<SessionWipedEvent, SessionWipedEvent>("session-wiped-event"),
 	sharedFilesEvent: makeEvent<SharedFilesEvent, SharedFilesEvent>("shared-files-event"),
 	transcriptionStateEvent: makeEvent<TranscriptionStateEvent_Serialize, TranscriptionStateEvent_Deserialize>("transcription-state-event"),
+	translationStateEvent: makeEvent<TranslationStateEvent_Serialize, TranslationStateEvent_Deserialize>("translation-state-event"),
 	updateAvailableEvent: makeEvent<UpdateAvailableEvent_Serialize, UpdateAvailableEvent_Deserialize>("update-available-event"),
 	updateProgressEvent: makeEvent<UpdateProgressEvent_Serialize, UpdateProgressEvent_Deserialize>("update-progress-event"),
 };
@@ -545,6 +573,8 @@ export type ActiveCall_Deserialize = {
 	waiting: CallParticipant_Deserialize[],
 	/**  Entrando por link: aguardando a aprovação de quem administra. */
 	awaiting_admission: boolean,
+	/**  Qualidade da conexão (0.1.14); `None` até haver medida. */
+	quality?: CallQuality | null,
 };
 
 /**  Chamada em andamento (ou tocando), para a interface. */
@@ -586,6 +616,8 @@ export type ActiveCall_Serialize = {
 	waiting: CallParticipant_Serialize[],
 	/**  Entrando por link: aguardando a aprovação de quem administra. */
 	awaiting_admission: boolean,
+	/**  Qualidade da conexão (0.1.14); `None` até haver medida. */
+	quality: CallQuality | null,
 };
 
 /**  O que alguém está fazendo numa conversa agora (C14). Não é gravado: só avisa a interface. */
@@ -754,6 +786,9 @@ export type CallPhase =
 { kind: "connecting" } | 
 /**  Áudio fluindo. */
 { kind: "live" } | { kind: "ended"; reason: CallEndReason };
+
+/**  Qualidade da conexão de uma chamada (0.1.14), medida pelo que se perdeu do que chegou. */
+export type CallQuality = "good" | "unstable" | "poor";
 
 /**  O estado da chamada mudou (ou chegou uma chamada). */
 export type CallStateEvent = CallStateEvent_Serialize | CallStateEvent_Deserialize;
@@ -1754,6 +1789,8 @@ export type MessageView_Deserialize = {
 	gif: boolean,
 	/**  Vídeo-mensagem circular (D09). */
 	round: boolean,
+	/**  Figurinha com som: o áudio fica na mídia `{id}#audio` (0.1.14). */
+	sticker_audio: boolean,
 	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
 	album?: string | null,
 	/**  Etiqueta de quem mandou, no grupo (F11). */
@@ -1798,6 +1835,8 @@ export type MessageView_Serialize = {
 	gif: boolean,
 	/**  Vídeo-mensagem circular (D09). */
 	round: boolean,
+	/**  Figurinha com som: o áudio fica na mídia `{id}#audio` (0.1.14). */
+	sticker_audio: boolean,
 	/**  Álbum de que a foto ou o vídeo faz parte (D02). */
 	album: string | null,
 	/**  Etiqueta de quem mandou, no grupo (F11). */
@@ -1971,6 +2010,8 @@ export type Preferences_Deserialize = {
 	background_blur?: boolean,
 	/**  Tamanho do texto das mensagens, em porcentagem, separado do tamanho da interface. */
 	text_size?: number,
+	/**  Modo apresentação automático (0.1.14): ao compartilhar a tela, avisos sem prévia e modo discreto. */
+	presentation_auto?: boolean,
 };
 
 export type Preferences_Serialize = {
@@ -2037,6 +2078,8 @@ export type Preferences_Serialize = {
 	background_blur: boolean,
 	/**  Tamanho do texto das mensagens, em porcentagem, separado do tamanho da interface. */
 	text_size: number,
+	/**  Modo apresentação automático (0.1.14): ao compartilhar a tela, avisos sem prévia e modo discreto. */
+	presentation_auto: boolean,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */
@@ -2050,6 +2093,9 @@ export type PreparedMedia = {
 	/**  Um GIF convertido em vídeo (D04): vai como GIF (loop, sem som). */
 	gif: boolean,
 };
+
+/**  O modo apresentação ligou ou desligou. */
+export type PresentationEvent = boolean;
 
 /**  Quem pode. */
 export type PrivacyChoice = "everyone" | "contacts" | 
@@ -2362,13 +2408,32 @@ export type StatusViewers = {
 	names: string[],
 };
 
-export type StickerView = {
+export type StickerView = StickerView_Serialize | StickerView_Deserialize;
+
+export type StickerView_Deserialize = {
 	sha: string,
 	chat: string,
 	id: string,
 	/**  Endereço `media://` da figurinha (para a interface mostrar). */
 	url: string,
 	favorite: boolean,
+	/**  Coleção (pacote) de que a figurinha faz parte, como gravado nela (0.1.14). */
+	pack?: string | null,
+	/**  Emojis associados, para a busca (0.1.14). */
+	emojis: string[],
+};
+
+export type StickerView_Serialize = {
+	sha: string,
+	chat: string,
+	id: string,
+	/**  Endereço `media://` da figurinha (para a interface mostrar). */
+	url: string,
+	favorite: boolean,
+	/**  Coleção (pacote) de que a figurinha faz parte, como gravado nela (0.1.14). */
+	pack: string | null,
+	/**  Emojis associados, para a busca (0.1.14). */
+	emojis: string[],
 };
 
 export type StorageView = {
@@ -2415,6 +2480,42 @@ export type TranscriptionState_Serialize = {
 	/**  O processador tem as instruções necessárias (AVX2). */
 	supported: boolean,
 	/**  O modelo está baixado: dá para transcrever. */
+	installed: boolean,
+	downloading: boolean,
+	/**  0 a 1, durante o download. */
+	progress: number | null,
+	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
+	size: number | null,
+	error: string | null,
+};
+
+/**  Estado do modelo de tradução, para Configurações. */
+export type TranslationState = TranslationState_Serialize | TranslationState_Deserialize;
+
+/**  Emitido durante o download e quando ele termina (com sucesso ou erro). */
+export type TranslationStateEvent = TranslationStateEvent_Serialize | TranslationStateEvent_Deserialize;
+
+/**  Emitido durante o download e quando ele termina (com sucesso ou erro). */
+export type TranslationStateEvent_Deserialize = TranslationState_Deserialize;
+
+/**  Emitido durante o download e quando ele termina (com sucesso ou erro). */
+export type TranslationStateEvent_Serialize = TranslationState_Serialize;
+
+/**  Estado do modelo de tradução, para Configurações. */
+export type TranslationState_Deserialize = {
+	/**  O modelo está baixado: dá para traduzir. */
+	installed: boolean,
+	downloading: boolean,
+	/**  0 a 1, durante o download. */
+	progress: number | null,
+	/**  Tamanho do modelo, em bytes (para avisar antes de baixar). */
+	size: number | null,
+	error?: string | null,
+};
+
+/**  Estado do modelo de tradução, para Configurações. */
+export type TranslationState_Serialize = {
+	/**  O modelo está baixado: dá para traduzir. */
 	installed: boolean,
 	downloading: boolean,
 	/**  0 a 1, durante o download. */

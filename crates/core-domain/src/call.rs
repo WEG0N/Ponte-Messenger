@@ -361,3 +361,70 @@ mod tests {
         }
     }
 }
+
+/// Qualidade da conexão de uma chamada (0.1.14), medida pelo que se perdeu do que chegou.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum CallQuality {
+    Good,
+    Unstable,
+    Poor,
+}
+
+/// O que chegou numa janela de medição (diferença entre duas leituras dos contadores).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QualityWindow {
+    /// Quadros de áudio decodificados normalmente.
+    pub audio_decoded: u32,
+    /// Quadros de áudio perdidos e reconstruídos ("mascarados").
+    pub audio_concealed: u32,
+    pub video_received: u32,
+    pub video_lost: u32,
+}
+
+/// Classifica a janela; `None` quando chegou pouco para dizer (início, ou sem áudio nem vídeo).
+pub fn quality_of(w: QualityWindow) -> Option<CallQuality> {
+    let ratio = |bad: u32, good: u32| -> Option<f64> {
+        let total = u64::from(bad) + u64::from(good);
+        (total >= 10).then(|| bad as f64 / total as f64)
+    };
+    let audio = ratio(w.audio_concealed, w.audio_decoded);
+    let video =
+        ratio(w.video_lost, w.video_received).filter(|_| w.video_received + w.video_lost >= 20);
+    let worst = match (audio, video) {
+        (None, None) => return None,
+        (a, v) => a.unwrap_or(0.0).max(v.unwrap_or(0.0)),
+    };
+    Some(if worst >= 0.10 {
+        CallQuality::Poor
+    } else if worst >= 0.03 {
+        CallQuality::Unstable
+    } else {
+        CallQuality::Good
+    })
+}
+
+#[cfg(test)]
+mod quality_tests {
+    use super::*;
+
+    #[test]
+    fn quality_follows_what_was_lost() {
+        let w = |audio_decoded, audio_concealed, video_received, video_lost| QualityWindow {
+            audio_decoded,
+            audio_concealed,
+            video_received,
+            video_lost,
+        };
+        assert_eq!(quality_of(w(0, 0, 0, 0)), None);
+        assert_eq!(quality_of(w(5, 1, 0, 0)), None);
+        assert_eq!(quality_of(w(33, 0, 0, 0)), Some(CallQuality::Good));
+        assert_eq!(quality_of(w(32, 2, 0, 0)), Some(CallQuality::Unstable));
+        assert_eq!(quality_of(w(28, 6, 0, 0)), Some(CallQuality::Poor));
+        // O vídeo perdendo muito piora a nota mesmo com o áudio bom.
+        assert_eq!(quality_of(w(33, 0, 80, 20)), Some(CallQuality::Poor));
+        // Pouco vídeo não conta.
+        assert_eq!(quality_of(w(33, 0, 5, 5)), Some(CallQuality::Good));
+    }
+}

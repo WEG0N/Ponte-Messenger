@@ -75,6 +75,8 @@ pub struct Preferences {
     pub background_blur: bool,
     /// Tamanho do texto das mensagens, em porcentagem, separado do tamanho da interface.
     pub text_size: u32,
+    /// Modo apresentação automático (0.1.14): ao compartilhar a tela, avisos sem prévia e modo discreto.
+    pub presentation_auto: bool,
 }
 
 /// Faixa do tamanho do texto das mensagens (%).
@@ -131,6 +133,7 @@ impl Default for Preferences {
             noise_suppression: true,
             background_blur: false,
             text_size: 100,
+            presentation_auto: true,
         }
     }
 }
@@ -186,7 +189,7 @@ pub fn save(dir: &Path, p: &Preferences) -> std::io::Result<()> {
 
 /// O texto do aviso de mensagem conforme as preferências: sem prévia, só "Nova mensagem".
 pub fn toast_body(p: &Preferences, body: String) -> String {
-    if p.notify_preview {
+    if p.notify_preview && !crate::presentation::active(p) {
         body
     } else {
         crate::ui_lang::tr("Nova mensagem").to_owned()

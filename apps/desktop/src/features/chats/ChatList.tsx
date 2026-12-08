@@ -15,7 +15,9 @@ import { Avatar } from "./Avatar";
 import { ChatMenu } from "./ChatMenu";
 import { StatusIcon } from "./StatusIcon";
 import { arrowStep, setListedChats } from "../../lib/shortcuts";
-import { errorText, t } from "../../lib/i18n";
+import { errorText, plural, t } from "../../lib/i18n";
+import { pickActions, pickChats } from "../../lib/chatPick";
+import { done } from "../../lib/undo";
 
 const FILTERS: { id: ChatFilter; label: string }[] = [
   { id: "all", label: t("Tudo") },
@@ -32,7 +34,69 @@ function preview(c: ChatSummary): string {
   return m.from_me && c.kind === "group" ? t("Você: {0}", { 0: p }) : p;
 }
 
-function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected: boolean; onOpen: () => void; onError: (e: string) => void }) {
+/** Barra das conversas marcadas: ler, silenciar ou arquivar todas de uma vez. */
+function PickBar({ chats, onDone, onError }: { chats: ChatSummary[]; onDone: () => void; onError: (e: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const can = pickActions(chats);
+  const all = async (action: Parameters<typeof commands.chatAction>[1], undo?: { label: string; back: Parameters<typeof commands.chatAction>[1] }) => {
+    setBusy(true);
+    const jids = chats.map((c) => c.jid);
+    try {
+      for (const j of jids) await commands.chatAction(j, action);
+      if (undo) done(undo.label, () => Promise.all(jids.map((j) => commands.chatAction(j, undo.back))).then(() => {}), (e) => onError(errorText(e)));
+      onDone();
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const btn = "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium hover:bg-surface disabled:opacity-50";
+  return (
+    <div className="mx-3 mb-2 flex flex-wrap items-center gap-1 rounded-xl bg-surface-2 px-2 py-1.5" role="toolbar" aria-label={t("Conversas marcadas")}>
+      <button type="button" className="rounded-lg p-1 text-muted hover:bg-surface" aria-label={t("Desmarcar todas")} title={t("Desmarcar todas (Esc)")} onClick={onDone}>
+        <Icon name="close" size={16} />
+      </button>
+      <span className="mr-auto text-xs font-medium">{plural(chats.length, "{n} marcada", "{n} marcadas")}</span>
+      <button type="button" className={btn} disabled={busy} onClick={() => void all({ kind: "mark_read", read: can.read })}>
+        <Icon name="check" size={14} /> {can.read ? t("Marcar como lidas") : t("Marcar como não lidas")}
+      </button>
+      <button type="button" className={btn} disabled={busy} onClick={() => void all({ kind: "mute", until_ms: Date.now() + 8 * 3600_000 })}>
+        <Icon name="muted" size={14} /> {t("Silenciar 8 h")}
+      </button>
+      <button
+        type="button"
+        className={btn}
+        disabled={busy}
+        onClick={() =>
+          void all(
+            { kind: "archive", archived: !can.archived },
+            can.archived ? undefined : { label: plural(chats.length, "{n} conversa arquivada", "{n} conversas arquivadas"), back: { kind: "archive", archived: false } },
+          )
+        }
+      >
+        <Icon name="archive" size={14} /> {can.archived ? t("Desarquivar") : t("Arquivar")}
+      </button>
+    </div>
+  );
+}
+
+function Row({
+  chat,
+  selected,
+  picked = false,
+  onOpen,
+  onPick,
+  onError,
+}: {
+  chat: ChatSummary;
+  selected: boolean;
+  picked?: boolean;
+  onOpen: () => void;
+  /** Ctrl/Shift+clique (ou clique com alguma marcada): marca em vez de abrir. Devolve `true` se tratou. */
+  onPick?: (e: React.MouseEvent) => boolean;
+  onError: (e: string) => void;
+}) {
   const [card, setCard] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState(false);
   const muted = isMuted(chat.muted_until_ms);
@@ -43,9 +107,13 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
     <div className="px-2">
       <div
         className={`group relative flex h-[72px] cursor-pointer items-center gap-3 rounded-xl px-2.5 transition-colors ${
-          selected ? "bg-accent-soft" : "hover:bg-surface-2"
+          picked ? "bg-accent-soft ring-2 ring-inset ring-accent" : selected ? "bg-accent-soft" : "hover:bg-surface-2"
         }`}
-        onClick={onOpen}
+        onClick={(e) => {
+          if (onPick?.(e)) return;
+          onOpen();
+        }}
+        aria-selected={picked || undefined}
         onContextMenu={(e) => {
           e.preventDefault();
           setMenu(true);
@@ -60,7 +128,7 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
       >
         <button
           type="button"
-          className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+          className="relative shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
           aria-label={t("Ver perfil de {0}", { 0: chat.title })}
           title={t("Ver perfil")}
           onClick={(e) => {
@@ -71,6 +139,11 @@ function Row({ chat, selected, onOpen, onError }: { chat: ChatSummary; selected:
           onKeyDown={(e) => e.stopPropagation()}
         >
           <Avatar id={chat.jid} name={chat.title} size={48} group={chat.kind === "group"} />
+          {picked && (
+            <span className="absolute left-9 top-11 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-on-accent ring-2 ring-surface" aria-hidden>
+              <Icon name="check" size={13} />
+            </span>
+          )}
         </button>
         <div className="min-w-0 flex-1">
           {chat.community && <div className="truncate text-[11px] leading-tight text-muted">{chat.community}</div>}
@@ -279,6 +352,22 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
     return () => window.clearTimeout(timer);
   }, [jumpKey]);
   const [error, setError] = useState<string | null>(null);
+  // Conversas marcadas (0.1.14) e a última clicada, para o Shift+clique.
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const anchor = useRef<string | null>(null);
+  const pickRow = (e: React.MouseEvent, jid: string): boolean => {
+    if (!(e.ctrlKey || e.metaKey || e.shiftKey || picked.size > 0)) return false;
+    const order = data?.chats.map((c) => c.jid) ?? [];
+    setPicked((cur) => pickChats(order, cur, anchor.current, jid, e.shiftKey));
+    if (!e.shiftKey) anchor.current = jid;
+    return true;
+  };
+  useEffect(() => {
+    if (picked.size === 0) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setPicked(new Set());
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [picked.size]);
   const [progress, setProgress] = useState<number | null>(null);
   const [newChat, setNewChat] = useState(false);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
@@ -336,6 +425,10 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
   const [chatList, setChatList] = useState<string | null>(null);
   const [newList, setNewList] = useState<string | null>(null);
   useEffect(() => setLimit(PAGE), [filter, query, chatList]);
+  useEffect(() => {
+    setPicked(new Set());
+    anchor.current = null;
+  }, [filter, query, chatList]);
   const load = useCallback(() => {
     commands
       .listChats(filter, query.trim() || null, limit, chatList)
@@ -670,6 +763,13 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
         </div>
       )}
       {error && <p className="px-4 text-sm text-danger">{error}</p>}
+      {picked.size > 0 && data && (
+        <PickBar
+          chats={data.chats.filter((c) => picked.has(c.jid))}
+          onDone={() => setPicked(new Set())}
+          onError={setError}
+        />
+      )}
       {!searching && data && data.chats.length === 0 && (
         <p className="px-6 py-10 text-center text-sm text-muted">
           {query ? t("Nenhuma conversa encontrada.") : archived ? t("Nenhuma conversa arquivada.") : locked ? t("Nenhuma conversa trancada.") : t("Suas conversas aparecem aqui depois da sincronização.")}
@@ -684,7 +784,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
           data={data.chats}
           computeItemKey={(_, c) => c.jid}
           endReached={more}
-          itemContent={(_, c) => <Row chat={c} selected={c.jid === selected} onOpen={() => onOpen(c)} onError={setError} />}
+          itemContent={(_, c) => <Row chat={c} selected={c.jid === selected} picked={picked.has(c.jid)} onOpen={() => onOpen(c)} onPick={(e) => pickRow(e, c.jid)} onError={setError} />}
         />
       )}
     </div>

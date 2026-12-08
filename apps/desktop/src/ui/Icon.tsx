@@ -215,6 +215,28 @@ const PATHS = {
       <path d="M12 11v5.5M12 7.8h.01" />
     </>
   ),
+  // Som (figurinha com áudio, 0.1.14).
+  volume: (
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a7.8 7.8 0 0 1 0 11" />
+    </>
+  ),
+  // Traduzir (0.1.14): "A" e um ideograma estilizados.
+  translate: (
+    <>
+      <path d="M3.5 6h9M8 4v2M10.5 6c-.8 3.5-3.2 6.3-6.5 8M6 9.5c1.2 2 3 3.5 5 4.5" />
+      <path d="M12.5 20l3.75-9 3.75 9M14 16.5h4.5" />
+    </>
+  ),
+  // Cortar vídeo (0.1.14).
+  scissors: (
+    <>
+      <circle cx="6.5" cy="6.5" r="2.5" />
+      <circle cx="6.5" cy="17.5" r="2.5" />
+      <path d="M8.6 8 20 18.5M8.6 16 20 5.5" />
+    </>
+  ),
   // Seções das configurações (0.1.13).
   bell: (
     <>

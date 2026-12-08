@@ -11,6 +11,15 @@ export function offlineReason(kind: ConnectionState["kind"], online: boolean): s
   return t("O WhatsApp não respondeu. O Ponte tenta de novo sozinho.");
 }
 
+/**
+ * O título da faixa. Conectando (inclusive logo depois de vincular, enquanto o WhatsApp manda as conversas) não é
+ * "sem conexão": só diz há quanto tempo depois de 20 s.
+ */
+export function bannerTitle(kind: ConnectionState["kind"], online: boolean, secs: number): string {
+  if (online && kind === "connecting") return secs >= 20 ? t("Conectando há {0}", { 0: formatDuration(secs) }) : t("Conectando");
+  return secs >= 10 ? t("Sem conexão há {0}", { 0: formatDuration(secs) }) : t("Sem conexão");
+}
+
 export function ConnectionBanner({ state, dot }: { state: ConnectionState; dot: string }) {
   const since = useRef<number>(Date.now());
   const [now, setNow] = useState(Date.now());
@@ -43,7 +52,7 @@ export function ConnectionBanner({ state, dot }: { state: ConnectionState; dot: 
       <p className="m-0 flex items-center gap-2">
         <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="font-medium text-text">{secs >= 10 ? t("Sem conexão há {0}", { 0: formatDuration(secs) }) : t("Sem conexão")}</span>
+          <span className="font-medium text-text">{bannerTitle(state.kind, online, secs)}</span>
           {" · "}
           {offlineReason(state.kind, online)}
         </span>

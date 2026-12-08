@@ -113,6 +113,19 @@ export function Bubble({
   const [panel, setPanel] = useState<DOMRect | null>(null);
   const [forwarding, setForwarding] = useState(false);
   const [info, setInfo] = useState(false);
+  // Tradução neste computador (0.1.14): só na tela, nada é guardado.
+  const [translation, setTranslation] = useState<string | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const translatable = !m.revoked && !m.view_once && !!(m.body ?? m.transcript);
+  const translate = () => {
+    setMenu(null);
+    setTranslating(true);
+    commands
+      .translateText(m.body ?? m.transcript ?? "")
+      .then(setTranslation)
+      .catch((e: unknown) => onError(errorText(e)))
+      .finally(() => setTranslating(false));
+  };
   const ref = useRef<HTMLDivElement>(null);
   const can = availableActions(m, Date.now(), { group, groupAdmin });
 
@@ -260,6 +273,20 @@ export function Bubble({
           ) : m.media ? null : (
             <i className="opacity-80">{m.placeholder ?? t("Mensagem")}</i>
           )}
+          {(translating || translation != null) && (
+            <div className="mt-1 border-l-2 border-current/30 pl-2 text-[13px]" aria-live="polite">
+              {translating ? (
+                <i className="opacity-80">{t("Traduzindo…")}</i>
+              ) : (
+                <>
+                  <span className="whitespace-pre-wrap">{translation}</span>
+                  <button type="button" className="ml-2 text-[11px] opacity-70 hover:underline" onClick={() => setTranslation(null)}>
+                    {t("Ocultar tradução")}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           {m.card?.kind === "choices" && !m.revoked && <ChoiceButtons chat={chat} id={m.id} card={m.card} mine={m.from_me} onError={onError} />}
           <span
             className={`float-right ml-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] ${
@@ -360,6 +387,7 @@ export function Bubble({
                 }}
               />
             )}
+"            {translatable && translation == null && <MenuItem icon="translate" label={t("Traduzir")} onClick={translate} />}
             {can.reply && (m.body || m.media) && (
               <MenuItem icon="forward" label={t("Encaminhar")} onClick={() => (setMenu(null), setForwarding(true))} />
             )}

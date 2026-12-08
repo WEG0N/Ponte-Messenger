@@ -4,6 +4,7 @@
 //! Implementações: [`real::WhatsAppRustEngine`] (produção) e `ponte-wa-engine-sim` (testes, ADR 0009).
 
 mod convert;
+pub use convert::STICKER_AUDIO_SUFFIX;
 mod map;
 pub mod protocol_db;
 pub mod real;
@@ -837,6 +838,10 @@ pub trait SyncSink: Send + Sync + 'static {
     }
     /// Álbum da mensagem a enviar (D02).
     fn album_of(&self, _chat: &str, _id: &str) -> Option<String> {
+        None
+    }
+    /// Áudio (já no servidor) da figurinha com som a enviar (0.1.14).
+    fn sticker_audio(&self, _chat: &str, _id: &str) -> Option<MediaRef> {
         None
     }
     /// Temporizador das mensagens temporárias da conversa (C15), para as mensagens enviadas saírem com o prazo.

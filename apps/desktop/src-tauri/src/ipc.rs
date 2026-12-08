@@ -946,6 +946,9 @@ pub struct MediaExtras {
     pub view_once: bool,
     /// Álbum aberto com `start_album` (D02), para foto ou vídeo.
     pub album: Option<String>,
+    /// Som da figurinha (0.1.14): a mídia de áudio e o arquivo gravado. Preenchido pelo núcleo, nunca pela interface.
+    #[serde(skip)]
+    pub sticker_audio: Option<(ponte_core_domain::chat::MediaRef, String)>,
 }
 
 /// Listas de conversas criadas pela pessoa (B08).
@@ -1318,6 +1321,7 @@ pub(crate) async fn send_media(
         duration_secs,
         view_once,
         album,
+        sticker_audio,
     } = extras;
     if view_once
         && !matches!(
@@ -1369,6 +1373,13 @@ pub(crate) async fn send_media(
     with_db(&core, move |c| {
         let quote = reply_quote(c, &j, reply_to.as_deref(), reply_chat.as_deref())?;
         ponte_sync::enqueue_media(c, &j, &i, caption.as_deref(), quote, media, &file, now_ms())?;
+        // O som da figurinha entra na mesma transação lógica, antes de a fila de saída acordar.
+        if let Some((audio, audio_file)) =
+            sticker_audio.filter(|_| kind == ponte_core_domain::chat::MessageKind::Sticker)
+        {
+            let audio_id = format!("{i}{}", ponte_wa_adapter::STICKER_AUDIO_SUFFIX);
+            ponte_sync::attach_local_media(c, &j, &audio_id, audio, &audio_file)?;
+        }
         // Menções na legenda (C10), como no texto.
         let mentions = text_mentions(&j, caption.as_deref().unwrap_or(""));
         if !mentions.is_empty() {
@@ -1786,6 +1797,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             voice_send,
             prepare_media,
             discard_prepared,
+            crate::media::trim_prepared_video,
             answer_choice,
             send_media,
             mark_chat_read,
@@ -1846,6 +1858,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::status::delete_status,
             crate::status::status_viewers,
             crate::transcribe::transcription_state,
+            crate::translate::translation_state,
             crate::channels::list_channels,
             crate::calls::current_call,
             crate::calls::start_call,
@@ -1909,7 +1922,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::scheduled::scheduled_list,
             crate::scheduled::cancel_scheduled,
             crate::popout::open_chat_window,
+            crate::popout::set_window_on_top,
+            crate::presentation::presentation_state,
+            crate::presentation::set_presentation,
             crate::reports::save_text_download,
+            crate::reports::save_pdf_download,
             crate::reports::problem_report,
             crate::reports::crash_pending,
             crate::reports::dismiss_crash,
@@ -1958,6 +1975,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::transcribe::enable_transcription,
             crate::transcribe::disable_transcription,
             crate::transcribe::transcribe_message,
+            crate::translate::enable_translation,
+            crate::translate::disable_translation,
+            crate::translate::translate_text,
             ui_ready
         ])
         .events(tauri_specta::collect_events![
@@ -1971,6 +1991,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             OpenChatEvent,
             crate::share::SharedFilesEvent,
             crate::transcribe::TranscriptionStateEvent,
+            crate::translate::TranslationStateEvent,
+            crate::presentation::PresentationEvent,
             crate::calls::CallStateEvent,
             crate::privacy::AccountSettingsEvent,
             crate::prefs::PreferencesEvent,
@@ -2069,6 +2091,8 @@ mod tests {
             "channelPosts",
             "followChannel",
             "transcriptionStateEvent",
+            "translateText",
+            "translationStateEvent",
             "GroupView",
             "Palette",
             "MessageStatus",

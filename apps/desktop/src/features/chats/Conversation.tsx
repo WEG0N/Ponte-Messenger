@@ -23,6 +23,7 @@ import { timerLabel, useChatTimer } from "./ChatTimer";
 import { errorText, plural, t } from "../../lib/i18n";
 import { hideKey, later, useHidden } from "../../lib/undo";
 import { firstUnread, onJumpRequest, takeJump } from "../../lib/unread";
+import { nextVoiceAfter, setNextVoice } from "../../lib/voicePlayer";
 
 const PAGE = 60;
 
@@ -255,6 +256,21 @@ export function Conversation({
     lastMarked.current = Math.max(newestIncoming, 1);
     void commands.markChatRead(chat.jid).catch((e: unknown) => setError(errorText(e)));
   }, [msgs, chat.jid, chat.unread, chat.marked_unread]);
+
+  // Mensagens de voz seguidas tocam em sequência (0.1.14): a conversa aberta diz qual vem depois.
+  const msgsRef = useRef(msgs);
+  msgsRef.current = msgs;
+  useEffect(
+    () =>
+      setNextVoice(async (done) => {
+        if (done.chat !== chat.jid) return null;
+        const n = nextVoiceAfter(msgsRef.current, done.id);
+        if (!n) return null;
+        const url = await commands.mediaUrl(chat.jid, n.id);
+        return { chat: chat.jid, id: n.id, url, title: n.sender_name ?? chat.title, fromMe: false, sender: n.sender ?? null, voice: true };
+      }),
+    [chat.jid, chat.title],
+  );
 
   useEffect(() => {
     markRead();

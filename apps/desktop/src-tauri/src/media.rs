@@ -669,3 +669,107 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// Corta um vídeo preparado e ainda não enviado (0.1.14): `start_ms`..`end_ms`, com ou sem som. Devolve um novo
+/// preparado (o original continua lá; a interface descarta o que não for enviado). O vídeo passa decifrado por dois
+/// arquivos temporários na pasta da conta, apagados ao sair, como na conversão de GIF.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn trim_prepared_video(
+    core: tauri::State<'_, Core>,
+    file: String,
+    name: String,
+    start_ms: f64,
+    end_ms: f64,
+    mute: bool,
+) -> Result<PreparedMedia, String> {
+    if !valid_file_name(&file) {
+        return Err("arquivo inválido".into());
+    }
+    if !(start_ms >= 0.0 && end_ms > start_ms + 500.0) {
+        return Err("o trecho escolhido é curto demais".into());
+    }
+    let key = core
+        .session
+        .read()
+        .await
+        .key
+        .clone()
+        .ok_or("chave indisponível")?;
+    let dir = media_dir(&core);
+    let tmp = core.dir.join("tmp");
+    tauri::async_runtime::spawn_blocking(move || -> Result<PreparedMedia, String> {
+        trim_blocking(
+            &dir,
+            &tmp,
+            &key,
+            &file,
+            &name,
+            start_ms as u64,
+            end_ms as u64,
+            mute,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
+#[allow(clippy::too_many_arguments)]
+fn trim_blocking(
+    dir: &Path,
+    tmp: &Path,
+    key: &ponte_security::MasterKey,
+    file: &str,
+    name: &str,
+    start_ms: u64,
+    end_ms: u64,
+    mute: bool,
+) -> Result<PreparedMedia, String> {
+    struct Gone(PathBuf);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
+    let n = hex::encode(rand::random::<[u8; 8]>());
+    let input = Gone(tmp.join(format!("corte-{n}-in.mp4")));
+    let output = Gone(tmp.join(format!("corte-{n}-out.mp4")));
+    {
+        let mut src = EncFile::open(&dir.join(file), key, file).map_err(|e| e.to_string())?;
+        let mut dst = std::fs::File::create(&input.0).map_err(|e| e.to_string())?;
+        std::io::copy(&mut src, &mut dst).map_err(|e| e.to_string())?;
+    }
+    ponte_video::trim::trim(
+        &input.0,
+        &output.0,
+        ponte_video::trim::TrimOpts {
+            start_ms,
+            end_ms,
+            mute,
+        },
+    )
+    .map_err(|e| {
+        tracing::warn!(erro = %e, "corte de vídeo falhou");
+        "não deu para cortar este vídeo".to_owned()
+    })?;
+    let bytes = std::fs::read(&output.0).map_err(|e| e.to_string())?;
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+    prepare_bytes(&format!("{stem}.mp4"), &bytes, dir, key)
+}
+
+#[cfg(not(windows))]
+#[allow(clippy::too_many_arguments)]
+fn trim_blocking(
+    _dir: &Path,
+    _tmp: &Path,
+    _key: &ponte_security::MasterKey,
+    _file: &str,
+    _name: &str,
+    _start_ms: u64,
+    _end_ms: u64,
+    _mute: bool,
+) -> Result<PreparedMedia, String> {
+    Err("cortar vídeo só no Windows".into())
+}

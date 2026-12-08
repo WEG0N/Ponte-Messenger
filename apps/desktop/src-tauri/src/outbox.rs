@@ -229,9 +229,51 @@ async fn send_one(
         m.sidecar = up.sidecar;
         m.key_timestamp = up.key_timestamp;
     }
+    if m.kind == ponte_core_domain::chat::MessageKind::Sticker {
+        upload_sticker_audio(engine, db, store, &it.chat, &it.id).await?;
+    }
     engine
         .send_media(&it.chat, &it.id, &m, caption, it.quote.as_ref())
         .await
+}
+
+/// Figurinha com som (0.1.14): o áudio é a mídia `{id}#audio` e sobe antes da figurinha ser mandada.
+async fn upload_sticker_audio(
+    engine: &Arc<dyn WaEngine>,
+    db: &AppDb,
+    store: &MediaStore,
+    chat: &str,
+    id: &str,
+) -> Result<(), EngineError> {
+    let audio_id = format!("{id}{}", ponte_wa_adapter::STICKER_AUDIO_SUFFIX);
+    let (c, i) = (chat.to_owned(), audio_id.clone());
+    let found = blocking(db, move |x| ponte_sync::media_ref(x, &c, &i))
+        .await
+        .map_err(EngineError::Sink)?;
+    let Some((audio, local)) = found else {
+        return Ok(());
+    };
+    if audio.uploaded() {
+        return Ok(());
+    }
+    let (dir, key) = store
+        .clone()
+        .ok_or_else(|| EngineError::Storage("mídia indisponível".into()))?;
+    let file = local.ok_or_else(|| EngineError::Rejected("o som da figurinha sumiu".into()))?;
+    let path = dir.join(&file);
+    let src = tokio::task::spawn_blocking(move || {
+        ponte_security::media_file::EncFile::open(&path, &key, &file)
+    })
+    .await
+    .map_err(|e| EngineError::Storage(e.to_string()))?
+    .map_err(|e| EngineError::Rejected(format!("o som da figurinha sumiu: {e}")))?;
+    let up = engine
+        .upload_media(ponte_core_domain::chat::MessageKind::Audio, src, &dir)
+        .await?;
+    let (c, i) = (chat.to_owned(), audio_id);
+    blocking(db, move |x| ponte_sync::set_media_uploaded(x, &c, &i, &up))
+        .await
+        .map_err(EngineError::Sink)
 }
 
 enum Step {

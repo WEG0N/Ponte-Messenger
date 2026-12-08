@@ -9,7 +9,15 @@
 // Fica por cima de tudo enquanto houver chamada, e mostra o motivo do fim por um instante.
 import { lazy, Suspense, useEffect, useState } from "react";
 import { commands, events, type ActiveCall, type MonitorOption } from "../../lib/ipc/bindings";
-import { CALL_REACTIONS, feedName, isGroupCall, participantLabel, phaseLabel, visibleReaction } from "../../lib/calls";
+import {
+  CALL_REACTIONS,
+  feedName,
+  isGroupCall,
+  participantLabel,
+  phaseLabel,
+  qualityInfo,
+  visibleReaction,
+} from "../../lib/calls";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "../chats/Avatar";
 import { AddMembersDialog } from "../groups/AddMembersDialog";
@@ -121,6 +129,7 @@ export function CallOverlay() {
           )}
           <div className="absolute left-3 top-3 rounded-lg bg-black/50 px-2 py-1 text-xs">
             {call.name} · {phaseLabel(call, now)}
+            <QualityBars call={call} />
             {call.muted ? t(" · mudo") : ""}
             {call.screen_on ? t(" · compartilhando a tela") : ""}
           </div>
@@ -143,6 +152,7 @@ export function CallOverlay() {
             <div className="max-w-full truncate text-lg font-semibold">{call.name}</div>
             <div className={`text-sm ${ended ? "text-white/70" : "text-white/80"}`} aria-live="polite">
               {phaseLabel(call, now)}
+              <QualityBars call={call} />
               {call.muted && !ended ? t(" · mudo") : ""}
             </div>
           </>
@@ -401,5 +411,23 @@ export function CallOverlay() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Sinal da conexão (0.1.14): três barras; as acesas dizem a qualidade, e o rótulo fica no título e no leitor de tela. */
+function QualityBars({ call }: { call: ActiveCall }) {
+  const q = qualityInfo(call);
+  if (!q) return null;
+  const color = q.level === "good" ? "#4ade80" : q.level === "unstable" ? "#facc15" : "#f87171";
+  return (
+    <span className="ml-1.5 inline-flex items-end gap-[2px] align-baseline" title={q.label} role="img" aria-label={q.label}>
+      {[1, 2, 3].map((n) => (
+        <span
+          key={n}
+          className="inline-block w-[3px] rounded-sm"
+          style={{ height: 4 + n * 3, background: n <= q.bars ? color : "rgba(255,255,255,0.3)" }}
+        />
+      ))}
+    </span>
   );
 }
