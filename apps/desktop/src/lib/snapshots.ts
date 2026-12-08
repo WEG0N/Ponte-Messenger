@@ -41,6 +41,8 @@ export async function runSnapshots() {
     await wait(300);
     (await waitFor(byLabel(t("Configurações")), 2_000)).click();
     await shot("04-configuracoes");
+    (await waitFor('[data-settings-row="chats"]', 2_000)).click();
+    await shot("05-configuracoes-conversas");
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }

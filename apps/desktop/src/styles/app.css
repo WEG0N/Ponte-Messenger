@@ -4,7 +4,7 @@
  * Tokens de design do Ponte. Três paletas verdes (Sálvia, a padrão; Floresta; Esmeralda) e cinco de outras cores
  * (Oceano, Ametista, Terracota, Grafite, Rosé), cada uma com tema claro e escuro. Tiques de lida em azul.
  * Identidade própria: os verdes não são os do WhatsApp (#25D366, #00A884) e não há papel de parede de conversa
- * imitando o oficial (ADR 0007). Toda cor da interface sai daqui; o núcleo escolhe a paleta e o tema
+ * imitando o oficial (ADR 0007). A exceção é a paleta Clássico (0.1.13), com as cores do app oficial a pedido do usuário. Toda cor da interface sai daqui; o núcleo escolhe a paleta e o tema
  * (`data-palette`, `data-theme` no <html>).
  */
 :root[data-palette="floresta"][data-theme="light"] {
@@ -180,6 +180,65 @@
   --ok: #4fd39c;
   --warn: #e0a33a;
   --danger: #ef6b6b;
+  color-scheme: dark;
+}
+
+/* Clássico (0.1.13): as cores do app oficial, a pedido do usuário. As outras paletas seguem com identidade própria. */
+:root[data-palette="classico"][data-theme="light"] {
+  --bg: #f7f5f3;
+  --surface: #ffffff;
+  --surface-2: #f6f5f4;
+  --chat-bg: #f5f1eb;
+  --rail: #f7f5f3;
+  --rail-fg: #54656f;
+  --rail-active: #111b21;
+  --rail-active-bg: #e8e5e1;
+  --text: #111b21;
+  --muted: #667781;
+  --border: #e9edef;
+  --accent: #1daa61;
+  --accent-strong: #168f52;
+  --on-accent: #ffffff;
+  --accent-soft: #d9fdd3;
+  --bubble-in: #ffffff;
+  --bubble-in-text: #111b21;
+  --bubble-out: #d9fdd3;
+  --bubble-out-text: #111b21;
+  --bubble-out-meta: #667781;
+  --read: #53bdeb;
+  --read-on-out: #3aa7d9;
+  --ok: #1daa61;
+  --warn: #b37400;
+  --danger: #ea0038;
+  color-scheme: light;
+}
+
+:root[data-palette="classico"][data-theme="dark"] {
+  --bg: #1d1f1f;
+  --surface: #161717;
+  --surface-2: #2e2f2f;
+  --chat-bg: #121313;
+  --rail: #1d1f1f;
+  --rail-fg: #a5a5a5;
+  --rail-active: #fafafa;
+  --rail-active-bg: #2e2f2f;
+  --text: #fafafa;
+  --muted: #a5a5a5;
+  --border: #2a2b2b;
+  --accent: #21c063;
+  --accent-strong: #3ad178;
+  --on-accent: #0a1f13;
+  --accent-soft: #103529;
+  --bubble-in: #242626;
+  --bubble-in-text: #fafafa;
+  --bubble-out: #144d37;
+  --bubble-out-text: #fafafa;
+  --bubble-out-meta: rgb(250 250 250 / 0.6);
+  --read: #53bdeb;
+  --read-on-out: #53bdeb;
+  --ok: #21c063;
+  --warn: #ffbc38;
+  --danger: #f15c6d;
   color-scheme: dark;
 }
 

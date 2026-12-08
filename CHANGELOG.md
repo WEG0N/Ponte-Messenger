@@ -3,6 +3,37 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.13
+
+Som das chamadas corrigido, Configurações de cara nova e uma paleta com as cores clássicas.
+
+- **Som nas chamadas:** nas chamadas com uma pessoa, nenhum dos lados se ouvia. O áudio do celular chegava, mas num
+  formato que o Ponte recusava, porque o Ponte pedia um formato diferente do padrão do WhatsApp. Agora o Ponte usa o
+  mesmo formato do celular e só troca de formato quando o outro lado pede.
+- **Configurações de cara nova:** a tela começa com a sua foto, o recado e uma busca, seguidos da lista de seções
+  (Geral, Perfil, Conta, Privacidade, Conversas, Vídeo e voz, Notificações, Armazenamento, Atalhos do teclado, Ajuda
+  e sobre). Cada seção abre no lugar da lista, com o botão de voltar.
+- **Paleta Clássico:** em Configurações > Conversas > Tema, uma paleta com as cores clássicas do app oficial, no
+  tema claro e no escuro.
+- **Barra lateral:** ícones maiores.
+- **Segurança:** atualizada uma biblioteca de leitura de dados (serde_json) por dois avisos de segurança publicados
+  nesta semana.
+
+<!-- en -->
+
+Call sound fixed, a fresh Settings screen and a palette with the classic colors.
+
+- **Call sound:** in one-to-one calls, neither side could hear the other. The phone's audio arrived, but in a format
+  Ponte rejected, because Ponte asked for a format other than WhatsApp's default. Ponte now uses the same format as
+  the phone and only switches when the other side asks for it.
+- **Fresh Settings:** the screen opens with your photo, your about and a search box, followed by the list of sections
+  (General, Profile, Account, Privacy, Chats, Video and voice, Notifications, Storage, Keyboard shortcuts, Help and
+  about). Each section opens in place of the list, with a back button.
+- **Classic palette:** in Settings > Chats > Theme, a palette with the official app's classic colors, in light and
+  dark.
+- **Sidebar:** larger icons.
+- **Security:** a data-parsing library (serde_json) was updated for two security advisories published this week.
+
 ## 0.1.12
 
 Correções nas chamadas e várias melhorias de uso no dia a dia.

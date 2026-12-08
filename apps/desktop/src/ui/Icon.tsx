@@ -215,6 +215,38 @@ const PATHS = {
       <path d="M12 11v5.5M12 7.8h.01" />
     </>
   ),
+  // Seções das configurações (0.1.13).
+  bell: (
+    <>
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
+      <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10M17.5 12v3M20.5 12v2.2" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="10" r="3" />
+      <path d="M6.3 18.3c1.2-2 3.3-3.1 5.7-3.1s4.5 1.1 5.7 3.1" />
+    </>
+  ),
+  storage: (
+    <>
+      <ellipse cx="12" cy="6" rx="7.5" ry="2.8" />
+      <path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <path d="M6 9.5h.01M9.3 9.5h.01M12.6 9.5h.01M15.9 9.5h.01M18 9.5h.01M6 12.5h.01M18 12.5h.01M9 15h6" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

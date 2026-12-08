@@ -19,6 +19,8 @@ O whatsapp-rust carregou código AGPL-3.0 da Signal até 05/11/2026. O código a
    (b) licenciar o Ponte como **AGPL-3.0**; (c) auditoria de proveniência do `wacore-libsignal`.
 6. **Identidade própria:** o nome não contém "WhatsApp", e ícone, paleta, sons e emojis são próprios. O aviso de não afiliação com a Meta
    aparece na vinculação e em "Sobre". O Ponte não usa a Microsoft Store.
+   Exceção decidida pelo usuário na 0.1.13: a paleta opcional **Clássico** usa as cores do app oficial. A padrão segue a Sálvia,
+   e nome, ícone e papel de parede continuam próprios.
 
 ## Consequências
 

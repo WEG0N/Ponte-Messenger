@@ -25,3 +25,11 @@ de ponto flutuante, provavelmente da libm da plataforma.
 - (−) **Risco aceito:** a interoperabilidade do MLow no Windows só será conhecida na campanha final com conta real.
   Se falhar, as alternativas são Opus, a correção upstream ou um patch local com `libm`.
 - Vídeo (Media Foundation H.264), câmera e tela (Windows.Graphics.Capture) seguem a análise e não foram prototipados na Fase 1.
+
+## Revisão — 0.1.13 (07/12/2026)
+
+Na primeira chamada 1:1 real com o Opus forçado (`audio_opus`), o som não passou em nenhum dos dois sentidos. O diagnóstico da 0.1.12
+mostrou que os pacotes de áudio do celular chegavam e autenticavam, mas todos vinham num tipo de carga RTP fora do perfil Opus
+(`UnexpectedPayloadType`) e eram descartados. Por isso as chamadas 1:1 passam a usar o perfil padrão da biblioteca (`audio`, MLow).
+Ele aceita os tipos 120, 121 e 122, carrega Opus pelo escape do MLow e cai para Opus sozinho quando o outro lado não anuncia MLow.
+O fim de cada chamada passa a registrar as contagens do recebimento e o último tipo de carga recusado.

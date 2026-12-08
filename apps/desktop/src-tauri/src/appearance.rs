@@ -18,6 +18,8 @@ pub enum Palette {
     Salvia,
     Floresta,
     Esmeralda,
+    /// As cores do app oficial (0.1.13, a pedido do usuário).
+    Classico,
     Oceano,
     Ametista,
     Terracota,

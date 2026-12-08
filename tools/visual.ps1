@@ -18,7 +18,7 @@
 #>
 param(
   [Parameter(Mandatory)] [string] $Exe,
-  [string[]] $Looks = @('salvia:light', 'salvia:dark'),
+  [string[]] $Looks = @('salvia:light', 'salvia:dark', 'classico:light', 'classico:dark'),
   [double] $WarnPct = 1.0,
   [string] $Root = ''
 )

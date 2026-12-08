@@ -498,6 +498,19 @@ fn watch_call(
         } else {
             handle.wait_ended().await;
         }
+        // Resumo do recebimento (só contagens e tipos de carga, nada do conteúdo nem de quem fala):
+        // é o que diz por que uma chamada ficou muda.
+        let st = handle.media_stats();
+        tracing::info!(
+            rtp = st.rtp_received,
+            tipo_inesperado = st.rtp_payload_type_unexpected,
+            ultimo_tipo = st.last_unexpected_payload_type,
+            srtp_falhou = st.srtp_unprotect_failed,
+            decodificados = st.audio_frames_decoded,
+            mascarados = st.audio_frames_concealed,
+            trocas_codec = st.codec_switches,
+            "chamada: recebimento do áudio"
+        );
         let m = {
             let mut c = lock_calls(&calls);
             c.live.remove(&id);
@@ -2425,7 +2438,10 @@ impl WaEngine for WhatsAppRustEngine {
         let client = self.online().await?;
         let video = io.video.is_some();
         let voip = client.voip();
-        let mut builder = voip.call(&jid).audio_opus(io.mic, io.speaker);
+        // O formato padrão do WhatsApp (MLow, que também carrega Opus e cai para Opus quando o outro
+        // lado não fala MLow). Forçar Opus fazia o celular mandar o áudio num tipo de carga que o
+        // perfil Opus recusa: os dois lados ficavam mudos (0.1.13).
+        let mut builder = voip.call(&jid).audio(io.mic, io.speaker);
         let mut keyframe = None;
         if let Some(v) = io.video {
             let (src, sink, k) = video_ports(v, client.clone());
@@ -2539,19 +2555,9 @@ impl WaEngine for WhatsAppRustEngine {
             whatsapp_rust::wacore::types::call::CallAction::Offer { is_video: true, .. }
         );
         let voip = client.voip();
-        let group = matches!(
-            &offer.action,
-            whatsapp_rust::wacore::types::call::CallAction::Offer {
-                group_jid: Some(_),
-                ..
-            }
-        );
-        // Em grupo a biblioteca só fala MLow; em 1:1, Opus (ADR 0006).
-        let mut builder = if group {
-            voip.accept(&offer).audio(io.mic, io.speaker)
-        } else {
-            voip.accept(&offer).audio_opus(io.mic, io.speaker)
-        };
+        // MLow em grupo e em 1:1: a biblioteca troca para Opus sozinha se o outro lado não anunciar
+        // MLow (ADR 0006, revisto na 0.1.13).
+        let mut builder = voip.accept(&offer).audio(io.mic, io.speaker);
         let mut keyframe = None;
         if let Some(v) = io.video.filter(|_| offered_video) {
             let (src, sink, k) = video_ports(v, client.clone());

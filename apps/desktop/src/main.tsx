@@ -233,12 +233,12 @@ function RailButton({ icon, label, active, onClick }: { icon: IconName; label: s
       aria-label={label}
       title={label}
       aria-current={active ? "page" : undefined}
-      className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+      className={`flex h-12 w-12 items-center justify-center rounded-xl transition-colors ${
         active ? "bg-rail-active-bg text-rail-active" : "text-rail-fg hover:bg-rail-active-bg/60 hover:text-rail-active"
       }`}
       onClick={onClick}
     >
-      <Icon name={icon} size={22} />
+      <Icon name={icon} size={26} />
     </button>
   );
 }
@@ -410,7 +410,7 @@ function Workspace({
   return (
     // A barra de ícones e a barra de título formam um "L" na mesma cor; o conteúdo encaixa nele como um painel com
     // o canto de dentro arredondado (como no app oficial).
-    <div className="grid h-full grid-cols-[68px_1fr] overflow-hidden bg-rail">
+    <div className="grid h-full grid-cols-[72px_1fr] overflow-hidden bg-rail">
       <nav className="flex flex-col items-center gap-2 bg-rail pb-3 pt-1" aria-label={t("Navegação")}>
         <RailButton icon="chats" label={t("Conversas")} active={pane === "chats"} onClick={() => setPane("chats")} />
         <RailButton icon="status" label={t("Status")} active={pane === "status"} onClick={() => setPane("status")} />

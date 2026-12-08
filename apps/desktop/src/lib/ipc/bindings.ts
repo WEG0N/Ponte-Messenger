@@ -1850,7 +1850,9 @@ export type PairingQrExhaustedEvent = null;
 
 export type Palette = 
 /**  Padrão. */
-"salvia" | "floresta" | "esmeralda" | "oceano" | "ametista" | "terracota" | "grafite" | "rose";
+"salvia" | "floresta" | "esmeralda" | 
+/**  As cores do app oficial (0.1.13, a pedido do usuário). */
+"classico" | "oceano" | "ametista" | "terracota" | "grafite" | "rose";
 
 /**  Mensagem fixada, para a faixa no topo da conversa. */
 export type PinnedView = PinnedView_Serialize | PinnedView_Deserialize;

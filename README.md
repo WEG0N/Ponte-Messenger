@@ -88,8 +88,9 @@ para o Explorador.
 - **Privacidade:** controles da conta (visto por último, foto, recado, confirmação de leitura), contatos bloqueados,
   bloqueio do app com Windows Hello ou senha e modo discreto (Ctrl+Shift+D), que borra a lista e as mensagens até
   você passar o mouse.
-- **Aparência:** paletas próprias em verde, tema claro e escuro, papel de parede com desenhos próprios, zoom, tamanho
-  do texto das mensagens à parte e interface em português e inglês.
+- **Aparência:** paletas próprias em verde e outras cores, a paleta Clássico com as cores clássicas do app oficial,
+  tema claro e escuro, papel de parede com desenhos próprios, zoom, tamanho do texto das mensagens à parte e interface
+  em português e inglês. As Configurações abrem com o seu perfil, uma busca e a lista de seções.
 - **Atualização automática:** as versões são assinadas, e nada é instalado sem você pedir.
 
 A lista completa, item por item e com o estado de cada um, está na
@@ -135,7 +136,7 @@ O Ponte procura versões novas uma vez por dia (dá para desligar em Configuraç
   só acessa o GitHub (atualizações), o Hugging Face (o modelo de transcrição, se você ativar), o site de um link que
   você recebe (para a prévia) e o OpenStreetMap (mapas de localização).
 - **Registros sem dados pessoais:** os logs locais nunca guardam conteúdo de mensagens, nomes nem números. O
-  "Relatar problema" (Configurações › Sobre) só junta esses registros num arquivo em Downloads, para você mandar se
+  "Relatar problema" (Configurações › Ajuda e sobre) só junta esses registros num arquivo em Downloads, para você mandar se
   quiser; nada sai sozinho.
 - **Proteção da conta:** limites de envio, encaminhamento e criação de canais parecidos com os do app oficial, para
   reduzir o risco de restrição ([ADR 0011](docs/adr/0011-reduzir-risco-de-restricao.md)).
@@ -223,7 +224,7 @@ background blur), scheduled messages, search with filters and inside a chat (wit
 can pause and preview before sending, a sticker maker that removes the background on your computer, quick replies on
 any account, Do not disturb on a schedule, starred messages, an unread divider, Undo for archive and delete, a tray
 menu with Do not disturb and Mark all as read, PDF previews, a separate message text size, speaker and microphone
-tests, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an encrypted local database, signed
+tests, a Classic palette with the official app's colors, a searchable Settings screen, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an encrypted local database, signed
 automatic updates, and a Portuguese and English interface.
 
 - **Download:** [latest release](https://github.com/WEG0N/Ponte-Messenger/releases/latest) ·
