@@ -138,6 +138,31 @@ impl Nv12 {
     }
 }
 
+/// Gira uma imagem BGR 24 bits em `quarters` quartos de volta no sentido anti-horário (0 a 3; o resto da divisão
+/// por 4). Devolve os pixels e a nova largura e altura.
+pub fn rotate_bgr(bgr: &[u8], width: u32, height: u32, quarters: u8) -> (Vec<u8>, u32, u32) {
+    let (w, h) = (width as usize, height as usize);
+    let q = quarters % 4;
+    if q == 0 {
+        return (bgr.to_vec(), width, height);
+    }
+    let mut out = vec![0u8; w * h * 3];
+    let (nw, nh) = if q == 2 { (w, h) } else { (h, w) };
+    for ny in 0..nh {
+        for nx in 0..nw {
+            // De onde vem cada pixel da imagem girada.
+            let (x, y) = match q {
+                1 => (w - 1 - ny, nx),
+                2 => (w - 1 - nx, h - 1 - ny),
+                _ => (ny, h - 1 - nx),
+            };
+            let (s, d) = ((y * w + x) * 3, (ny * nw + nx) * 3);
+            out[d..d + 3].copy_from_slice(&bgr[s..s + 3]);
+        }
+    }
+    (out, nw as u32, nh as u32)
+}
+
 /// PSNR (dB) da luma entre dois quadros do mesmo tamanho.
 pub fn luma_psnr(a: &Nv12, b: &Nv12) -> f64 {
     let n = (a.width * a.height) as usize;
@@ -156,6 +181,27 @@ pub fn luma_psnr(a: &Nv12, b: &Nv12) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Os quatro giros de uma imagem 3x2 com pixels distintos (cada pixel BGR = o número dele, repetido).
+    #[test]
+    fn rotates_quarter_turns() {
+        // 0 1 2
+        // 3 4 5
+        let img: Vec<u8> = (0u8..6).flat_map(|v| [v, v, v]).collect();
+        let px = |b: &[u8]| b.chunks(3).map(|c| c[0]).collect::<Vec<_>>();
+        assert_eq!(rotate_bgr(&img, 3, 2, 0), (img.clone(), 3, 2));
+        // Anti-horário: a coluna da direita vira a linha de cima.
+        let (a, w, h) = rotate_bgr(&img, 3, 2, 1);
+        assert_eq!((px(&a), w, h), (vec![2, 5, 1, 4, 0, 3], 2, 3));
+        let (b, w, h) = rotate_bgr(&img, 3, 2, 2);
+        assert_eq!((px(&b), w, h), (vec![5, 4, 3, 2, 1, 0], 3, 2));
+        // Horário: a coluna da esquerda vira a linha de cima, de baixo para cima.
+        let (c, w, h) = rotate_bgr(&img, 3, 2, 3);
+        assert_eq!((px(&c), w, h), (vec![3, 0, 4, 1, 5, 2], 2, 3));
+        // Uma volta inteira devolve a original.
+        let (d, w, h) = rotate_bgr(&a, 2, 3, 3);
+        assert_eq!((d, w, h), (img, 3, 2));
+    }
 
     #[test]
     fn bgra_roundtrip_keeps_colors() {

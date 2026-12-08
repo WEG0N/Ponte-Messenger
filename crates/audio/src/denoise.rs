@@ -86,6 +86,41 @@ mod tests {
         s.iter().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>() / s.len().max(1) as f64
     }
 
+    /// Amostras de um WAV PCM 16 bits mono (procura o bloco "data").
+    fn wav16(path: &std::path::Path) -> Vec<i16> {
+        let b = std::fs::read(path).unwrap();
+        let mut i = 12;
+        while i + 8 <= b.len() {
+            let len = u32::from_le_bytes([b[i + 4], b[i + 5], b[i + 6], b[i + 7]]) as usize;
+            if &b[i..i + 4] == b"data" {
+                return b[i + 8..(i + 8 + len).min(b.len())]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| i16::from_le_bytes(*c))
+                    .collect();
+            }
+            i += 8 + len + (len & 1);
+        }
+        panic!("WAV sem dados");
+    }
+
+    /// A voz passa: uma fala (16 kHz) sai com boa parte da energia, não vira silêncio.
+    #[test]
+    fn speech_passes() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../spikes/s3-aec/audio/near-maria.wav");
+        let voice = wav16(&path);
+        let mut d = Denoiser::new();
+        let mut out = vec![];
+        for block in voice.chunks(crate::STEP) {
+            out.extend(d.process(block));
+        }
+        assert_eq!(out.len(), voice.len());
+        let (a, b) = (energy(&voice), energy(&out));
+        assert!(b > a * 0.3, "voz antes {a:.0}, depois {b:.0}");
+    }
+
     /// Ruído branco constante (sem voz) sai bem mais baixo; o tamanho de cada bloco se mantém.
     #[test]
     fn steady_noise_is_reduced() {

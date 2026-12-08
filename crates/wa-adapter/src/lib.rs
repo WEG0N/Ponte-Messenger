@@ -559,6 +559,9 @@ pub struct CallLinkInfo {
 pub struct VideoUnit {
     pub from: Option<String>,
     pub data: Vec<u8>,
+    /// Quartos de volta (0 a 3, sentido anti-horário) para mostrar a imagem em pé: o celular manda o quadro
+    /// como a câmera captou e diz à parte como ele está segurado.
+    pub orientation: u8,
 }
 
 /// Vídeo de uma chamada: unidades H.264 Annex-B da câmera e para a tela; `keyframe_needed` vira verdadeiro quando

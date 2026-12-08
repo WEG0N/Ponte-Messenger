@@ -106,6 +106,34 @@ pub(crate) async fn set_call_devices(
     Ok(())
 }
 
+/// Toca um tom curto no alto-falante escolhido, pelo mesmo caminho do som das chamadas.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn test_speaker(core: State<'_, Core>) -> Result<(), String> {
+    if crate::calls::in_call() {
+        return Err("termine a chamada para testar o som".into());
+    }
+    let choice = audio_choice(&load(&core.dir));
+    tauri::async_runtime::spawn_blocking(move || ponte_audio::test_speaker(&choice))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Escuta o microfone escolhido por 3 s e devolve o maior nível captado (0 a 100).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn test_mic(core: State<'_, Core>) -> Result<u32, String> {
+    if crate::calls::in_call() {
+        return Err("termine a chamada para testar o som".into());
+    }
+    let choice = audio_choice(&load(&core.dir));
+    tauri::async_runtime::spawn_blocking(move || ponte_audio::test_mic(&choice, 3))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

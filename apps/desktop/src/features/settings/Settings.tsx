@@ -14,7 +14,7 @@ import { AppearancePicker } from "./AppearancePicker";
 import { DeviceSettings } from "./DeviceSettings";
 import { QuickReplySettings } from "./QuickReplySettings";
 import { AccountSettings } from "./Accounts";
-import { ChatSettings, LanguageSetting, NotificationSettings, StartupSettings, ZoomSetting } from "./PreferenceSettings";
+import { ChatSettings, LanguageSetting, NotificationSettings, StartupSettings, TextSizeSetting, ZoomSetting } from "./PreferenceSettings";
 import { errorText, t } from "../../lib/i18n";
 
 const toneClass = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted" } as const;
@@ -158,6 +158,7 @@ export function Settings({
         <Section title={t("Aparência")}>
           <AppearancePicker value={appearance} onChange={(a) => void set(a)} />
           <ZoomSetting />
+          <TextSizeSetting />
           <LanguageSetting />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
         </Section>

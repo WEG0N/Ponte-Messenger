@@ -233,5 +233,7 @@
   "imagem do recorte com tamanho errado": "cutout image has the wrong size",
   "janela principal não encontrada": "main window not found",
   "nome de captura inválido": "invalid capture name",
-  "resposta pronta não encontrada": "quick reply not found"
+  "resposta pronta não encontrada": "quick reply not found",
+  "não deu para abrir este PDF": "could not open this PDF",
+  "termine a chamada para testar o som": "end the call to test the sound"
 }

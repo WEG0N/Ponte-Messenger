@@ -55,8 +55,9 @@ pub fn call_from(name: &str) -> String {
 /// A interface informa o idioma escolhido ("pt-BR" ou "en").
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn set_ui_language(lang: String) -> Result<(), String> {
+pub(crate) async fn set_ui_language(app: tauri::AppHandle, lang: String) -> Result<(), String> {
     ponte_core_domain::lang::set_english(lang == "en");
+    crate::tray::refresh(&app);
     Ok(())
 }
 

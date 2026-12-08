@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { commands } from "../../lib/ipc/bindings";
 import type { Preferences_Serialize as Preferences } from "../../lib/ipc/bindings";
-import { usePreferences, ZOOM_OPTIONS } from "../../lib/prefs";
+import { usePreferences, TEXT_SIZE_OPTIONS, ZOOM_OPTIONS } from "../../lib/prefs";
 import { ShortcutsDialog } from "../shortcuts/ShortcutsDialog";
 import { setWallpaperImage, useWallpaperImage } from "../../lib/wallpaper";
 import { Icon } from "../../ui/Icon";
@@ -352,6 +352,27 @@ export function ZoomSetting() {
         {ZOOM_OPTIONS.map((z) => (
           <option key={z} value={z}>
             {z}%
+          </option>
+        ))}
+      </select>
+      {error && <span className="text-xs text-danger">{error}</span>}
+    </label>
+  );
+}
+
+/** Tamanho do texto das mensagens, sem mexer no resto da interface. */
+export function TextSizeSetting() {
+  const [p, , error, saveAll] = useSaver();
+  return (
+    <label className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 p-3 text-sm">
+      <span>
+        <span className="block">{t("Tamanho do texto das mensagens")}</span>
+        <span className="text-xs text-muted">{t("Só a letra das conversas; o resto da interface continua igual.")}</span>
+      </span>
+      <select className="rounded-lg bg-surface px-2 py-1.5" value={p.text_size} onChange={(e) => saveAll({ ...p, text_size: Number(e.target.value) })}>
+        {TEXT_SIZE_OPTIONS.map((z) => (
+          <option key={z} value={z}>
+            {z === 100 ? t("Padrão") : `${z}%`}
           </option>
         ))}
       </select>

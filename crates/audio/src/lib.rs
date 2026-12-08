@@ -223,6 +223,29 @@ struct Flags {
     switch: Arc<Mutex<Option<DeviceChoice>>>,
 }
 
+/// Contadores de uma chamada, sem conteúdo nenhum: só quantidades e níveis, para o log dizer onde o som parou
+/// (não chegou nada, chegou silêncio, o microfone não captou).
+#[derive(Default)]
+struct Tally {
+    sent: u32,
+    received: u32,
+    peak_in: u16,
+    peak_mic: u16,
+    reopened: u32,
+    warned_silence: bool,
+}
+
+impl Tally {
+    fn peak(frame: &[i16]) -> u16 {
+        frame.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0)
+    }
+
+    /// Nível em porcentagem da escala (0 a 100).
+    fn pct(v: u16) -> u32 {
+        u32::from(v) * 100 / 32768
+    }
+}
+
 fn run(
     mic_tx: async_channel::Sender<Vec<i16>>,
     spk_rx: async_channel::Receiver<Vec<i16>>,
@@ -238,7 +261,11 @@ fn run(
         switch,
     } = flags;
     let q = Arc::new(Mutex::new(Queues::default()));
-    let mut streams = match open_streams(&q, &choice) {
+    let broken = Arc::new(AtomicBool::new(false));
+    let mut current = choice.clone();
+    let mut tally = Tally::default();
+    let began = std::time::Instant::now();
+    let mut streams = match open_streams(&q, &choice, &broken) {
         Ok(s) => s,
         Err(e) => {
             let _ = ready.send(Err(e));
@@ -266,8 +293,14 @@ fn run(
     let mut denoiser = denoise::Denoiser::new();
 
     while !stop.load(Ordering::Relaxed) {
-        // Troca de microfone ou alto-falante pedida (J05): reabre os fluxos e recomeça a medir o eco.
-        let next = switch.lock().unwrap_or_else(|p| p.into_inner()).take();
+        // Troca de microfone ou alto-falante pedida (J05), ou um fluxo que parou (fone desconectado, driver
+        // reiniciado): reabre os fluxos e recomeça a medir o eco.
+        let asked = switch.lock().unwrap_or_else(|p| p.into_inner()).take();
+        let next = asked.or_else(|| {
+            broken
+                .swap(false, Ordering::Relaxed)
+                .then(|| current.clone())
+        });
         if let Some(c) = next {
             drop(streams);
             {
@@ -275,22 +308,27 @@ fn run(
                 g.mic.clear();
                 g.played.clear();
             }
-            streams = match open_streams(&q, &c).or_else(|e| {
+            streams = match open_streams(&q, &c, &broken).or_else(|e| {
                 tracing::warn!(erro = %e, "dispositivo escolhido não abriu; volta ao padrão");
-                open_streams(&q, &DeviceChoice::default())
+                open_streams(&q, &DeviceChoice::default(), &broken)
             }) {
                 Ok(s) => s,
                 Err(e) => {
                     tracing::error!(erro = %e, "áudio da chamada parou");
+                    log_tally(&tally, began);
                     return;
                 }
             };
+            current = c;
+            tally.reopened += 1;
             est = delay::DelayEstimator::new();
             delay = INITIAL_DELAY;
             far_hist.clear();
         }
         // O que chegou do outro lado vai para a fila do alto-falante.
         while let Ok(frame) = spk_rx.try_recv() {
+            tally.received += 1;
+            tally.peak_in = tally.peak_in.max(Tally::peak(&frame));
             let mut g = lock(&q);
             g.play.extend(frame.iter().map(|&s| to_f32(s)));
             let excess = g.play.len().saturating_sub(MAX_PLAY);
@@ -321,6 +359,7 @@ fn run(
                 .map(|i| far_hist.get(start + i).copied().map_or(0, to_i16))
                 .collect();
             let mic16: Vec<i16> = mic.iter().map(|&s| to_i16(s)).collect();
+            tally.peak_mic = tally.peak_mic.max(Tally::peak(&mic16));
             #[cfg(windows)]
             let clean = match aec.as_mut() {
                 Some(a) => a.process(&mic16, &aligned).unwrap_or(mic16),
@@ -342,16 +381,92 @@ fn run(
                 out_frame.push(if silent { 0 } else { s });
                 if out_frame.len() == CALL_FRAME {
                     // Fila cheia: a biblioteca está atrasada; descartar é melhor que acumular atraso.
-                    let _ = mic_tx.try_send(std::mem::replace(
-                        &mut out_frame,
-                        Vec::with_capacity(CALL_FRAME),
-                    ));
+                    if mic_tx
+                        .try_send(std::mem::replace(
+                            &mut out_frame,
+                            Vec::with_capacity(CALL_FRAME),
+                        ))
+                        .is_ok()
+                    {
+                        tally.sent += 1;
+                    }
                 }
+            }
+        }
+        // Um aviso só, se a chamada já devia ter som e nada chegou (ou só chegou silêncio).
+        if !tally.warned_silence && began.elapsed() > Duration::from_secs(8) {
+            if tally.received == 0 {
+                tally.warned_silence = true;
+                tracing::warn!(
+                    enviados = tally.sent,
+                    "nenhum áudio chegou do outro lado em 8 s"
+                );
+            } else if tally.peak_in == 0 {
+                tally.warned_silence = true;
+                tracing::warn!(
+                    recebidos = tally.received,
+                    "do outro lado só chegou silêncio em 8 s"
+                );
             }
         }
         std::thread::sleep(Duration::from_millis(5));
     }
     drop(streams);
+    log_tally(&tally, began);
+}
+
+/// Resumo da chamada no log: quantidades e níveis, nada do conteúdo.
+fn log_tally(t: &Tally, began: std::time::Instant) {
+    tracing::info!(
+        segundos = began.elapsed().as_secs(),
+        quadros_enviados = t.sent,
+        quadros_recebidos = t.received,
+        pico_recebido_pct = Tally::pct(t.peak_in),
+        pico_microfone_pct = Tally::pct(t.peak_mic),
+        reaberturas = t.reopened,
+        "áudio da chamada encerrado"
+    );
+}
+
+/// Quadros de 60 ms de um tom (440 Hz, volume moderado, com entrada e saída suaves) para o teste do alto-falante.
+pub fn tone_frames(ms: usize) -> Vec<Vec<i16>> {
+    let total = RATE as usize * ms / 1000;
+    let fade = (RATE as usize / 50).min(total / 2).max(1);
+    let samples: Vec<i16> = (0..total)
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let edge = (i.min(total - 1 - i) as f32 / fade as f32).min(1.0);
+            (f32::sin(2.0 * std::f32::consts::PI * 440.0 * t) * 0.3 * edge * 32767.0) as i16
+        })
+        .collect();
+    samples.chunks(CALL_FRAME).map(<[i16]>::to_vec).collect()
+}
+
+/// Toca um tom curto no alto-falante escolhido, pelo mesmo caminho do som de uma chamada.
+pub fn test_speaker(choice: &DeviceChoice) -> Result<(), AudioError> {
+    let a = CallAudio::start_with(choice)?;
+    for f in tone_frames(900) {
+        // No ritmo da chamada: a fila do alto-falante guarda só 200 ms.
+        let _ = a.speaker.try_send(f);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    Ok(())
+}
+
+/// Escuta o microfone escolhido por `secs` segundos, pelo mesmo caminho da chamada (eco e ruído inclusos), e
+/// devolve o maior nível captado, de 0 a 100.
+pub fn test_mic(choice: &DeviceChoice, secs: u64) -> Result<u32, AudioError> {
+    let a = CallAudio::start_with(choice)?;
+    let until = std::time::Instant::now() + Duration::from_secs(secs);
+    let mut peak = 0u16;
+    while std::time::Instant::now() < until {
+        match a.mic.try_recv() {
+            Ok(f) => peak = peak.max(Tally::peak(&f)),
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    Ok(Tally::pct(peak))
 }
 
 /// O dispositivo com este id, se ainda existe.
@@ -367,6 +482,7 @@ fn find(
 fn open_streams(
     q: &Arc<Mutex<Queues>>,
     choice: &DeviceChoice,
+    broken: &Arc<AtomicBool>,
 ) -> Result<(cpal::Stream, cpal::Stream), AudioError> {
     let host = cpal::default_host();
     let input = find(host.input_devices(), choice.input.as_deref())
@@ -384,7 +500,19 @@ fn open_streams(
     let qi = q.clone();
     let mut mono: Vec<f32> = vec![];
     let mut res: Vec<f32> = vec![];
-    let err = |e: cpal::Error| tracing::warn!(erro = %e, "erro no fluxo de áudio");
+    // Falhas curtas (um buffer atrasado) seguem sozinhas; um fluxo que parou de vez é reaberto pela thread.
+    let on_err = |b: Arc<AtomicBool>| {
+        move |e: cpal::Error| match e.kind() {
+            cpal::ErrorKind::Xrun => tracing::debug!(erro = %e, "falha curta no fluxo de áudio"),
+            cpal::ErrorKind::DeviceChanged => {
+                tracing::info!("o Windows trocou o dispositivo de áudio padrão")
+            }
+            _ => {
+                tracing::warn!(erro = %e, "fluxo de áudio parou; reabrindo");
+                b.store(true, Ordering::Relaxed);
+            }
+        }
+    };
     let in_stream = input
         .build_input_stream(
             in_cfg.config(),
@@ -402,7 +530,7 @@ fn open_streams(
                 let excess = g.mic.len().saturating_sub(RATE as usize);
                 g.mic.drain(..excess);
             },
-            err,
+            on_err(broken.clone()),
             None,
         )
         .map_err(|e| dev(&e))?;
@@ -441,10 +569,17 @@ fn open_streams(
                     f.iter_mut().for_each(|s| *s = v);
                 }
             },
-            err,
+            on_err(broken.clone()),
             None,
         )
         .map_err(|e| dev(&e))?;
+    tracing::info!(
+        entrada_hz = in_rate,
+        entrada_canais = in_ch,
+        saida_hz = out_rate,
+        saida_canais = out_ch,
+        "áudio da chamada aberto"
+    );
     in_stream.play().map_err(|e| dev(&e))?;
     out_stream.play().map_err(|e| dev(&e))?;
     Ok((in_stream, out_stream))
@@ -485,5 +620,19 @@ mod device_tests {
         if let Some(d) = inputs.first() {
             assert!(find(host.input_devices(), Some(&d.id)).is_some());
         }
+    }
+
+    /// O tom do teste do alto-falante: quadros de 60 ms, audível mas sem estourar, começando e terminando no zero.
+    #[test]
+    fn tone_is_audible_and_soft_edged() {
+        let frames = tone_frames(900);
+        assert_eq!(frames.len(), 15);
+        assert!(frames.iter().all(|f| f.len() == CALL_FRAME));
+        let all: Vec<i16> = frames.concat();
+        let peak = Tally::peak(&all);
+        assert!((8000..=10_500).contains(&peak), "pico {peak}");
+        assert!(all[0].unsigned_abs() < 100 && all[all.len() - 1].unsigned_abs() < 600);
+        assert_eq!(Tally::pct(32767), 99);
+        assert_eq!(Tally::pct(0), 0);
     }
 }

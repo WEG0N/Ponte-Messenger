@@ -6,6 +6,7 @@ import { labelColor } from "../../lib/quickReplies";
 import { commands, type ChatAction, type ChatListView, type ChatSummary } from "../../lib/ipc/bindings";
 import { isMuted, MUTE_OPTIONS } from "../../lib/format";
 import { errorText, t } from "../../lib/i18n";
+import { done } from "../../lib/undo";
 
 type Confirm = { action: ChatAction; title: string; text: string } | null;
 
@@ -41,6 +42,10 @@ export function ChatMenu({ chat, onClose, onError }: { chat: ChatSummary; onClos
     setBusy(true);
     try {
       await commands.chatAction(chat.jid, action);
+      if (action.kind === "archive" && action.archived) {
+        const jid = chat.jid;
+        done(t("Conversa arquivada"), () => commands.chatAction(jid, { kind: "archive", archived: false }), (e) => onError(errorText(e)));
+      }
       onClose();
     } catch (e) {
       onError(errorText(e));

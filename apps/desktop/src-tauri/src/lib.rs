@@ -10,6 +10,7 @@ mod channels;
 mod communities;
 mod contact;
 mod devices;
+mod docpreview;
 mod dragout;
 mod external;
 #[cfg(test)]
@@ -40,6 +41,7 @@ mod stickers;
 mod storage;
 mod timers;
 mod transcribe;
+mod tray;
 mod ui_lang;
 mod updater;
 mod voice;
@@ -50,7 +52,6 @@ use std::time::Instant;
 
 use ponte_core_domain::{ConnectionState, DomainEvent};
 use ponte_wa_adapter::{EngineError, WaEngine};
-use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event as _;
@@ -179,6 +180,7 @@ async fn start_engine_inner(
                         *core.last_qr.lock().unwrap_or_else(|p| p.into_inner()) = None;
                     }
                     let _ = ConnectionChangedEvent(s.clone()).emit(&handle);
+                    tray::set_connection(&handle, &s);
                     if s == ConnectionState::Connected {
                         let h = handle.clone();
                         tauri::async_runtime::spawn(async move {
@@ -830,10 +832,7 @@ pub fn run() {
             }
             tracing::info!(ms = uptime_ms(), "marco: núcleo pronto");
 
-            let show =
-                MenuItem::with_id(app, "show", "Mostrar o Ponte Messenger", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
+            let menu = tray::menu(app.handle())?;
             let mut tray = TrayIconBuilder::with_id("ponte")
                 .tooltip("Ponte Messenger")
                 .menu(&menu)
@@ -841,22 +840,18 @@ pub fn run() {
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }
-            tray.on_menu_event(|app, ev| match ev.id.as_ref() {
-                "show" => open_window(app),
-                "quit" => app.exit(0),
-                _ => {}
-            })
-            .on_tray_icon_event(|tray, ev| {
-                if let TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                } = ev
-                {
-                    open_window(tray.app_handle());
-                }
-            })
-            .build(app)?;
+            tray.on_menu_event(|app, ev| tray::on_event(app, ev.id.as_ref()))
+                .on_tray_icon_event(|tray, ev| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = ev
+                    {
+                        open_window(tray.app_handle());
+                    }
+                })
+                .build(app)?;
             tracing::info!(ms = uptime_ms(), "marco: bandeja pronta");
             updater::schedule(app.handle());
             scheduled::spawn(app.handle().clone());

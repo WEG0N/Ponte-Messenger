@@ -3,6 +3,60 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.12
+
+Correções nas chamadas e várias melhorias de uso no dia a dia.
+
+- **Vídeo em pé:** na chamada de vídeo, a imagem de quem liga pelo celular em pé aparecia deitada. Agora cada quadro
+  é girado conforme o celular está sendo segurado, e a imagem recebida aparece inteira.
+- **Som das chamadas:** em Configurações > Chamadas, os botões **Testar alto-falante** (toca um bipe) e **Testar
+  microfone** (mostra o nível captado) conferem o som pelo mesmo caminho de uma chamada. Se o fone ou o alto-falante
+  cair no meio da chamada, o Ponte reabre o som sozinho. O registro do app passa a anotar, sem nenhum conteúdo,
+  quanto áudio foi enviado e recebido e os avisos da conexão de áudio, para achar a causa quando o som não sai.
+- **Mensagens favoritas:** a estrela no topo da lista de conversas mostra todas as mensagens favoritadas; clicar abre
+  a conversa já na mensagem. Os resultados da busca também levam direto à mensagem.
+- **Não lidas:** ao abrir uma conversa, a divisória "N mensagens não lidas" marca onde você parou, com um botão para
+  voltar a ela, e um botão leva às mensagens mais recentes.
+- **Desfazer:** ao arquivar uma conversa, apagar mensagens para você ou sair de um grupo, um aviso com **Desfazer**
+  fica alguns segundos no rodapé.
+- **Tamanho do texto:** em Configurações > Aparência, aumente só a letra das mensagens, sem mexer no resto da
+  interface.
+- **Bandeja do Windows:** o menu do ícone mostra o estado da conexão e tem **Não perturbe por 1 hora** e **Marcar
+  tudo como lido**.
+- **Sem conexão:** a faixa diz há quanto tempo, o motivo provável (sem internet ou o WhatsApp não respondeu) e tem
+  **Tentar agora**.
+- **Texto grande colado:** colar um texto muito longo oferece mandar como arquivo .txt.
+- **Prévia de documentos:** no painel de mídia, PDFs mostram a primeira página e imagens enviadas como documento
+  abrem direto, sem sair do app.
+- **Dicas:** na primeira abertura, alguns cartões com atalhos úteis; somem quando você fecha.
+
+<!-- en -->
+
+Call fixes and several everyday improvements.
+
+- **Upright video:** in video calls, the picture of someone calling from a phone held upright showed sideways. Each
+  frame is now rotated to match how the phone is held, and the received picture is shown in full.
+- **Call sound:** in Settings > Calls, **Test speaker** (plays a beep) and **Test microphone** (shows the level
+  picked up) check the sound through the same path as a call. If the headset or speaker drops during a call, Ponte
+  reopens the sound on its own. The app log now records, with no content at all, how much audio was sent and
+  received and the audio connection warnings, to find the cause when there is no sound.
+- **Starred messages:** the star at the top of the chat list shows every starred message; clicking opens the chat
+  right at the message. Search results also take you straight to the message.
+- **Unread:** when you open a chat, the "N unread messages" divider marks where you left off, with a button to go
+  back to it, and another button takes you to the latest messages.
+- **Undo:** when you archive a chat, delete messages for yourself or leave a group, a notice with **Undo** stays at
+  the bottom for a few seconds.
+- **Text size:** in Settings > Appearance, make only the message text bigger, without changing the rest of the
+  interface.
+- **Windows tray:** the icon menu shows the connection status and has **Do not disturb for 1 hour** and **Mark all
+  as read**.
+- **Offline:** the banner says for how long, the likely reason (no internet or WhatsApp did not respond) and has
+  **Try now**.
+- **Large pasted text:** pasting a very long text offers to send it as a .txt file.
+- **Document preview:** in the media panel, PDFs show their first page and images sent as documents open right away,
+  without leaving the app.
+- **Tips:** on first launch, a few cards with useful shortcuts; they go away when you close them.
+
 ## 0.1.11
 
 Mensagens de voz mais completas, busca dentro da conversa, fotos em HD e mais.

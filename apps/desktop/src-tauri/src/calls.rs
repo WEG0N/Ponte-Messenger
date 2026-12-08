@@ -148,6 +148,8 @@ fn video_router(
                 }
             };
             if let Some(v) = viewer {
+                v.orientation
+                    .store(u.orientation, std::sync::atomic::Ordering::Relaxed);
                 let _ = v.input.try_send(u.data);
             }
             if created {
@@ -263,6 +265,11 @@ fn this_call<'a>(g: &'a mut Option<Current>, call_id: &str) -> Option<&'a mut Cu
         c.view.call_id = call_id.to_owned();
     }
     (c.view.call_id == call_id).then_some(c)
+}
+
+/// Há uma chamada em andamento (os testes de som esperam ela acabar).
+pub(crate) fn in_call() -> bool {
+    current().is_some()
 }
 
 fn snapshot() -> Option<ActiveCall> {

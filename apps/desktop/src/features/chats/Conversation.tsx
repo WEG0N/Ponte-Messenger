@@ -21,6 +21,8 @@ import { albumRuns } from "../../lib/albums";
 import { usePreferences } from "../../lib/prefs";
 import { timerLabel, useChatTimer } from "./ChatTimer";
 import { errorText, plural, t } from "../../lib/i18n";
+import { hideKey, later, useHidden } from "../../lib/undo";
+import { firstUnread, onJumpRequest, takeJump } from "../../lib/unread";
 
 const PAGE = 60;
 
@@ -83,6 +85,15 @@ export function Conversation({
   const [firstIndex, setFirstIndex] = useState(1_000_000);
   const list = useRef<VirtuosoHandle>(null);
   const lastMarked = useRef(0);
+  // Divisória "N mensagens não lidas" (rodada 0.1.12): calculada uma vez, na primeira página, com a contagem de
+  // quando a conversa abriu (ela zera logo em seguida, ao confirmar a leitura).
+  const unreadAtOpen = useRef(chat.unread);
+  const dividerDone = useRef(false);
+  const [divider, setDivider] = useState<{ id: string; n: number } | null>(null);
+  const [seenDivider, setSeenDivider] = useState(false);
+  const [range, setRange] = useState<{ startIndex: number; endIndex: number } | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const hidden = useHidden();
   const activity = useActivity(chat.jid);
   const [replyTo, setReplyTo] = useState<MessageView | null>(privateReply?.msg ?? null);
   const [replyChat, setReplyChat] = useState<string | null>(privateReply?.from ?? null);
@@ -206,6 +217,11 @@ export function Conversation({
       .chatMessages(chat.jid, null, PAGE)
       .then((m) => {
         const page = m as MessageView[];
+        if (!dividerDone.current) {
+          dividerDone.current = true;
+          const first = firstUnread(page, unreadAtOpen.current);
+          setDivider(first ? { id: first, n: unreadAtOpen.current } : null);
+        }
         // Página incompleta = não há mais nada antes: substitui tudo (inclusive depois de "limpar conversa").
         // Página cheia: mantém as mais antigas já carregadas pela rolagem e troca só a parte mais nova.
         setMsgs((old) => {
@@ -245,6 +261,27 @@ export function Conversation({
     window.addEventListener("focus", markRead);
     return () => window.removeEventListener("focus", markRead);
   }, [markRead]);
+
+  // Pedido de mostrar uma mensagem vindo da busca global ou das favoritas: ao abrir e com a conversa já aberta.
+  const jumpRef = useRef(jumpTo);
+  jumpRef.current = jumpTo;
+  const loaded = msgs.length > 0;
+  useEffect(() => {
+    if (!loaded) return;
+    const go = () => {
+      const j = takeJump(chat.jid);
+      if (j) void jumpRef.current(j.id, j.ts);
+    };
+    go();
+    return onJumpRequest(go);
+  }, [loaded, chat.jid]);
+
+  const dividerIdx = divider ? msgs.findIndex((x) => x.id === divider.id) : -1;
+  // A divisória apareceu na tela: o botão "não lidas" some.
+  useEffect(() => {
+    if (dividerIdx >= 0 && range && firstIndex + dividerIdx >= range.startIndex && firstIndex + dividerIdx <= range.endIndex) setSeenDivider(true);
+  }, [dividerIdx, range, firstIndex]);
+  const showUnreadJump = divider != null && dividerIdx >= 0 && !seenDivider && range != null && firstIndex + dividerIdx < range.startIndex;
 
   async function loadOlder() {
     if (!hasMore || msgs.length === 0) return;
@@ -388,7 +425,9 @@ export function Conversation({
           className="flex-1"
           data={msgs}
           firstItemIndex={firstIndex}
-          initialTopMostItemIndex={Math.max(0, msgs.length - 1)}
+          initialTopMostItemIndex={dividerIdx > 0 ? { index: dividerIdx, align: "start" } : Math.max(0, msgs.length - 1)}
+          rangeChanged={setRange}
+          atBottomStateChange={setAtBottom}
           startReached={() => void loadOlder()}
           components={{
             Header: () =>
@@ -421,12 +460,21 @@ export function Conversation({
             // Álbum (D02): o primeiro item mostra a grade; os seguintes ficam dentro dela.
             const slot = albums.get(idx);
             if (slot && "hidden" in slot) return <div className="h-px" />;
+            // Apagada para mim, esperando o Desfazer.
+            if (hidden.has(hideKey(chat.jid, m.id))) return <div className="h-px" />;
             return (
               <div className={`px-[6%] ${prev && prev.from_me === m.from_me && !showDay ? "pt-0.5" : "pt-2"}`}>
                 {showDay && (
                   <div className="my-3 flex justify-center">
                     <span className="rounded-lg bg-surface px-3 py-1 text-xs font-medium text-muted shadow-[0_1px_1px_rgb(0_0_0/0.05)]">
                       {formatDayLabel(m.ts_ms)}
+                    </span>
+                  </div>
+                )}
+                {divider?.id === m.id && (
+                  <div className="my-3 flex justify-center" role="separator">
+                    <span className="rounded-lg bg-accent-soft px-3 py-1 text-xs font-medium text-accent shadow-[0_1px_1px_rgb(0_0_0/0.05)]">
+                      {plural(divider.n, "{n} mensagem não lida", "{n} mensagens não lidas")}
                     </span>
                   </div>
                 )}
@@ -459,6 +507,34 @@ export function Conversation({
             );
           }}
         />
+      )}
+      {(showUnreadJump || (!atBottom && msgs.length > 0)) && (
+        <div className="pointer-events-none relative h-0">
+          {showUnreadJump && divider && (
+            <button
+              type="button"
+              className="pointer-events-auto absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-accent shadow-md hover:bg-surface-2"
+              onClick={() => {
+                setSeenDivider(true);
+                list.current?.scrollToIndex({ index: dividerIdx, align: "start", behavior: "smooth" });
+              }}
+            >
+              <span aria-hidden>↑</span>
+              {plural(divider.n, "{n} não lida", "{n} não lidas")}
+            </button>
+          )}
+          {!atBottom && msgs.length > 0 && (
+            <button
+              type="button"
+              aria-label={t("Ir para as mais recentes")}
+              title={t("Ir para as mais recentes")}
+              className="pointer-events-auto absolute bottom-3 right-5 flex h-10 w-10 items-center justify-center rounded-full bg-surface text-muted shadow-md hover:text-text"
+              onClick={() => list.current?.scrollToIndex({ index: msgs.length - 1, align: "end", behavior: "smooth" })}
+            >
+              <span aria-hidden className="text-lg leading-none">↓</span>
+            </button>
+          )}
+        </div>
       )}
       {selecting ? (
         <footer className="flex shrink-0 items-center gap-2 bg-surface px-4 py-3 text-sm">
@@ -535,7 +611,17 @@ export function Conversation({
                     className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white"
                     onClick={() => {
                       setBulkDelete(false);
-                      void bulk((id) => commands.messageAction(chat.jid, id, { kind: "delete_for_me" }));
+                      // Somem na hora; só apagam de verdade se não desfizer em alguns segundos.
+                      const ids = inOrder(msgs, selected).map((x) => x.id);
+                      const jid = chat.jid;
+                      setSelected(new Set());
+                      later(
+                        plural(ids.length, "{n} mensagem apagada", "{n} mensagens apagadas"),
+                        async () => {
+                          for (const id of ids) await commands.messageAction(jid, id, { kind: "delete_for_me" });
+                        },
+                        { hide: ids.map((id) => hideKey(jid, id)), onError: (e) => setError(errorText(e)) },
+                      );
                     }}
                   >
                     {t("Apagar para mim")}

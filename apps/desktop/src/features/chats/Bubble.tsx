@@ -17,6 +17,7 @@ import { StatusIcon } from "./StatusIcon";
 import { errorText, plural, t } from "../../lib/i18n";
 import { rememberEmoji } from "../../lib/emojis";
 import { placeNear, ReactionsPanel } from "./ReactionsPanel";
+import { hideKey, later } from "../../lib/undo";
 
 // O seletor completo de emojis só carrega quando alguém reage com outro emoji.
 const EmojiPicker = lazy(() => import("./EmojiPicker").then((x) => ({ default: x.EmojiPicker })));
@@ -193,7 +194,7 @@ export function Bubble({
       )}
       <div ref={ref} data-private className="relative max-w-[min(68%,560px)]">
         <div
-          className={`px-3 pb-1.5 pt-2 text-[14.5px] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] transition-shadow ${highlight ? "ring-2 ring-accent" : ""} ${
+          className={`px-3 pb-1.5 pt-2 text-[length:calc(14.5px*var(--msg-scale,1))] leading-[1.4] shadow-[0_1px_1px_rgb(0_0_0/0.06)] transition-shadow ${highlight ? "ring-2 ring-accent" : ""} ${
             m.from_me
               ? "rounded-bubble rounded-br-md bg-bubble-out text-bubble-out-text"
               : "rounded-bubble rounded-bl-md bg-bubble-in text-bubble-in-text"
@@ -420,7 +421,19 @@ export function Bubble({
         {menu === "delete" && (
           <div role="menu" className={`absolute top-8 z-30 w-64 rounded-xl border border-border bg-surface p-1 shadow-xl ${m.from_me ? "right-0" : "left-0"}`}>
             <p className="m-0 px-3 py-2 text-sm font-medium">{t("Apagar mensagem?")}</p>
-            <MenuItem icon="trash" label={t("Apagar para mim")} danger onClick={() => void act({ kind: "delete_for_me" })} />
+            <MenuItem
+              icon="trash"
+              label={t("Apagar para mim")}
+              danger
+              onClick={() => {
+                // Some na hora; só apaga de verdade se não desfizer em alguns segundos.
+                setMenu(null);
+                later(t("Mensagem apagada"), () => commands.messageAction(chat, m.id, { kind: "delete_for_me" }), {
+                  hide: [hideKey(chat, m.id)],
+                  onError: (e) => onError(errorText(e)),
+                });
+              }}
+            />
             {can.revoke && <MenuItem icon="ban" label={t("Apagar para todos")} danger onClick={() => void act({ kind: "revoke" })} />}
             <MenuItem icon="close" label={t("Cancelar")} onClick={() => setMenu(null)} />
           </div>

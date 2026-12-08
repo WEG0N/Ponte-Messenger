@@ -38,7 +38,7 @@ export function VideoFeed({ which, mirror = false, label, className = "" }: { wh
         <img
           src={src}
           alt={label ?? (which === "local" ? t("Seu vídeo") : t("Vídeo recebido"))}
-          className={`h-full w-full object-cover ${mirror ? "-scale-x-100" : ""} ${has ? "" : "opacity-0"}`}
+          className={`h-full w-full ${which === "local" ? "object-cover" : "object-contain"} ${mirror ? "-scale-x-100" : ""} ${has ? "" : "opacity-0"}`}
           onLoad={() => {
             setHas(true);
             next(FRAME_MS);

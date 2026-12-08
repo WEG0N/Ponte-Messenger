@@ -187,4 +187,27 @@ fn filters_by_kind_chat_and_date() {
         ids(&mut c, "", SearchFilter::default()).is_empty(),
         "sem texto nem tipo: nada"
     );
+    // Favoritas: só as marcadas e ainda marcadas (desfavoritar tira da lista).
+    let star = |id: &str, starred: bool, at_ms: i64| SyncFact::Starred {
+        chat: A.into(),
+        id: id.into(),
+        starred,
+        at_ms,
+    };
+    apply(
+        &mut c,
+        &[
+            star("F2", true, 10),
+            star("T2", true, 10),
+            star("T2", false, 20),
+            star("T1", true, 10),
+        ],
+    )
+    .unwrap();
+    let starred = SearchFilter {
+        kind: Some(SearchKind::Starred),
+        ..Default::default()
+    };
+    assert_eq!(ids(&mut c, "", starred.clone()), ["T1", "F2"]);
+    assert_eq!(ids(&mut c, "praia", starred), ["T1"]);
 }

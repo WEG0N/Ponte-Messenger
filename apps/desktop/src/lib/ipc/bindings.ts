@@ -394,6 +394,15 @@ export const commands = {
 	 *  também, se estiver ligada.
 	 */
 	setCallDevices: (prefs: DevicePrefs_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_call_devices", { prefs }, options),
+	/**  Toca um tom curto no alto-falante escolhido, pelo mesmo caminho do som das chamadas. */
+	testSpeaker: (options?: InvokeOptions) => __TAURI_INVOKE<null>("test_speaker", undefined, options),
+	/**  Escuta o microfone escolhido por 3 s e devolve o maior nível captado (0 a 100). */
+	testMic: (options?: InvokeOptions) => __TAURI_INVOKE<number>("test_mic", undefined, options),
+	/**
+	 *  Prévia de um documento recebido ou enviado: a primeira página, se for PDF (baixa o arquivo se preciso).
+	 *  `null` quando não é PDF.
+	 */
+	documentPreview: (jid: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("document_preview", { jid, id }, options),
 	/**  Histórico de chamadas (J08). */
 	listCalls: (options?: InvokeOptions) => __TAURI_INVOKE<CallView_Serialize[]>("list_calls", undefined, options),
 	/**  Comunidades de que esta conta participa (G01). */
@@ -1958,6 +1967,8 @@ export type Preferences_Deserialize = {
 	noise_suppression?: boolean,
 	/**  Desfoque do fundo da câmera nas chamadas de vídeo. */
 	background_blur?: boolean,
+	/**  Tamanho do texto das mensagens, em porcentagem, separado do tamanho da interface. */
+	text_size?: number,
 };
 
 export type Preferences_Serialize = {
@@ -2022,6 +2033,8 @@ export type Preferences_Serialize = {
 	noise_suppression: boolean,
 	/**  Desfoque do fundo da câmera nas chamadas de vídeo. */
 	background_blur: boolean,
+	/**  Tamanho do texto das mensagens, em porcentagem, separado do tamanho da interface. */
+	text_size: number,
 };
 
 /**  Arquivo escolhido para enviar, já copiado (cifrado) para a pasta de mídia. */
@@ -2264,7 +2277,9 @@ export type SearchHit = {
 };
 
 /**  Tipo de mensagem na busca com filtros. */
-export type SearchKind = "photos" | "videos" | "documents" | "links" | "audio";
+export type SearchKind = "photos" | "videos" | "documents" | "links" | "audio" | 
+/**  Mensagens favoritadas (de todas as conversas, ou da escolhida). */
+"starred";
 
 /**  A conta foi desvinculada e os dados locais foram apagados; uma nova vinculação começou. */
 export type SessionWipedEvent = null;

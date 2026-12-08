@@ -21,6 +21,7 @@ import { DndException } from "../chats/DndException";
 import { AddMembersDialog } from "./AddMembersDialog";
 import { errorText, plural, t } from "../../lib/i18n";
 import { usePreferences } from "../../lib/prefs";
+import { later } from "../../lib/undo";
 
 type Confirm = {
   title: string;
@@ -587,7 +588,7 @@ export function GroupPanel({
                       title: t("Sair do grupo?"),
                       text: t("Você deixa de receber as mensagens. A conversa continua na lista até você apagá-la."),
                       label: t("Sair"),
-                      run: () => void act({ kind: "leave" }).catch(() => {}),
+                      run: () => void later(t("Saindo do grupo"), () => act({ kind: "leave" })),
                     })
                   }
                 >

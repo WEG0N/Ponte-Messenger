@@ -18,7 +18,8 @@ import { plainText } from "../../lib/formatting";
 import { Icon } from "../../ui/Icon";
 import { sendsOnKey, usePreferences } from "../../lib/prefs";
 import { insertAt, rememberEmoji } from "../../lib/emojis";
-import { errorText, t } from "../../lib/i18n";
+import { currentLang, errorText, t } from "../../lib/i18n";
+import { isLongPaste, pasteFileName } from "../../lib/unread";
 
 // Janelas abertas sob demanda: ficam fora do carregamento inicial.
 const PollDialog = lazy(() => import("./PollDialog").then((m) => ({ default: m.PollDialog })));
@@ -143,6 +144,24 @@ export function Composer({
   const lastTyping = useRef(0);
   const idleTimer = useRef<number | undefined>(undefined);
   const latest = useRef("");
+  // Texto grande colado (rodada 0.1.12): o que foi colado e o que havia antes, para voltar se virar .txt.
+  const [bigPaste, setBigPaste] = useState<{ text: string; before: string } | null>(null);
+  useEffect(() => {
+    if (!text) setBigPaste(null);
+  }, [text]);
+  const pasteAsFile = () => {
+    if (!bigPaste) return;
+    const { text: pasted, before } = bigPaste;
+    setBigPaste(null);
+    setText(before);
+    latest.current = before;
+    setPreparing(true);
+    void commands
+      .prepareMediaBytes(pasteFileName(pasted), Array.from(new TextEncoder().encode(pasted)))
+      .then((p) => setAttachments([p]))
+      .catch((err: unknown) => setError(errorText(err)))
+      .finally(() => setPreparing(false));
+  };
   const [attachments, setAttachments] = useState<PreparedMedia[] | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [stickerMaker, setStickerMaker] = useState(false);
@@ -480,6 +499,18 @@ export function Composer({
           onSent={() => onSent?.()}
         />
       )}
+      {bigPaste && !recording && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm shadow-[0_1px_2px_rgb(0_0_0/0.05)]" role="status">
+          <Icon name="attach" size={16} />
+          <span className="min-w-0 flex-1">{t("Texto longo colado ({0} caracteres). Enviar como arquivo .txt?", { 0: bigPaste.text.length.toLocaleString(currentLang()) })}</span>
+          <button type="button" className="rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:bg-accent-strong" onClick={pasteAsFile}>
+            {t("Enviar como .txt")}
+          </button>
+          <button type="button" className="rounded-lg px-2.5 py-1 text-xs text-muted hover:bg-surface-2 hover:text-text" onClick={() => setBigPaste(null)}>
+            {t("Manter na mensagem")}
+          </button>
+        </div>
+      )}
       {recording ? (
         <div className="flex items-center gap-3 rounded-[22px] border border-border bg-surface py-1.5 pl-3 pr-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.05)]" role="status" aria-live="polite">
           <button
@@ -744,7 +775,7 @@ export function Composer({
           placeholder={t("Escreva uma mensagem")}
           spellCheck={prefs.spellcheck}
           aria-label={t("Mensagem")}
-          className="max-h-[180px] min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-5 text-text outline-none placeholder:truncate placeholder:text-muted"
+          className="max-h-[180px] min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[length:calc(14.5px*var(--msg-scale,1))] leading-[1.4] text-text outline-none placeholder:truncate placeholder:text-muted"
           onChange={(e) => {
             let value = e.target.value;
             let at = e.target.selectionStart ?? value.length;
@@ -767,6 +798,9 @@ export function Composer({
           onPaste={(e) => {
             // Imagem colada da área de transferência (C27): vai para a prévia de envio.
             const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
+            // Texto muito grande: cola normalmente e oferece mandar como arquivo .txt.
+            const pasted = file ? "" : e.clipboardData.getData("text/plain");
+            if (!file && !editing && isLongPaste(pasted)) setBigPaste({ text: pasted, before: text });
             if (!file || editing) return;
             e.preventDefault();
             const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";

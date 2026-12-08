@@ -26,8 +26,14 @@ impl Jpeg {
 
     /// Codifica o quadro em JPEG.
     pub fn encode(&self, f: &Nv12) -> R<Vec<u8>> {
-        let bgr = f.to_bgr();
-        let stride = f.width * 3;
+        self.encode_rotated(f, 0)
+    }
+
+    /// Codifica o quadro em JPEG depois de girá-lo `quarters` quartos de volta (anti-horário), para ficar em pé.
+    pub fn encode_rotated(&self, f: &Nv12, quarters: u8) -> R<Vec<u8>> {
+        let (bgr, width, height) =
+            crate::frame::rotate_bgr(&f.to_bgr(), f.width, f.height, quarters);
+        let stride = width * 3;
         // SAFETY: fluxo em memória e buffer de pixels próprios, do tamanho declarado; leitura do fluxo até o tamanho dele.
         unsafe {
             let stream: IStream = CreateStreamOnHGlobal(Default::default(), true)?;
@@ -41,10 +47,10 @@ impl Jpeg {
             let frame = frame
                 .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
             frame.Initialize(props.as_ref())?;
-            frame.SetSize(f.width, f.height)?;
+            frame.SetSize(width, height)?;
             let mut fmt = GUID_WICPixelFormat24bppBGR;
             frame.SetPixelFormat(&mut fmt)?;
-            frame.WritePixels(f.height, stride, &bgr)?;
+            frame.WritePixels(height, stride, &bgr)?;
             frame.Commit()?;
             enc.Commit()?;
             let mut st = Default::default();
@@ -75,5 +81,10 @@ mod tests {
             "JPEG"
         );
         assert!(img.len() > 1_000 && img.len() < 100_000, "{}", img.len());
+        // Em pé: um quadro 320x240 girado sai 240x320 (no cabeçalho SOF0 do JPEG: altura, largura).
+        let r = j.encode_rotated(&Nv12::pattern(320, 240, 3), 1).unwrap();
+        let sof = r.windows(2).position(|w| w == [0xFF, 0xC0]).expect("SOF0");
+        let hw = |i: usize| u16::from_be_bytes([r[i], r[i + 1]]);
+        assert_eq!((hw(sof + 5), hw(sof + 7)), (320, 240));
     }
 }

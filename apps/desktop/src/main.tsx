@@ -28,6 +28,9 @@ import { ShareDialog } from "./features/chats/ShareDialog";
 import type { StatusTarget } from "./features/status/StatusList";
 import { CallOverlay } from "./features/calls/CallOverlay";
 import { AppearancePicker } from "./features/settings/AppearancePicker";
+import { UndoToasts } from "./ui/UndoToasts";
+import { ConnectionBanner } from "./ui/ConnectionBanner";
+import { Tips } from "./features/onboarding/Tips";
 
 // Telas que não aparecem na abertura: carregam só quando abertas (a 1ª pintura lê menos código).
 const StatusList = lazy(() => import("./features/status/StatusList").then((m) => ({ default: m.StatusList })));
@@ -257,6 +260,7 @@ function EmptyMain({ status }: { status: AppStatus }) {
         <Icon name="lock" size={14} />
         {t("Mensagens com criptografia de ponta a ponta. Banco local cifrado.")}
       </p>
+      <Tips />
     </div>
   );
 }
@@ -426,12 +430,7 @@ function Workspace({
             {t("Motor simulado: conversas fictícias, nada vai para o WhatsApp.")}
           </p>
         )}
-        {offline && (
-          <p className="m-0 flex items-center gap-2 bg-surface-2 px-4 py-1.5 text-xs text-muted" role="status">
-            <span className={`h-2 w-2 rounded-full ${toneClass[label.tone]}`} aria-hidden />
-            {label.text}
-          </p>
-        )}
+        {offline && <ConnectionBanner state={status.connection} dot={toneClass[label.tone]} />}
         <NowPlaying onOpenChat={(j) => {
           setPane("chats");
           void openByJid(j);
@@ -472,6 +471,7 @@ function Workspace({
       </section>
       </div>
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
+      <UndoToasts />
       {switcher && <QuickSwitcher onPick={(j) => void openByJid(j)} onClose={() => setSwitcher(false)} />}
       {shared && (
         <ShareDialog

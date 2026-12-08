@@ -10,6 +10,35 @@ export function DeviceSettings() {
   const [d, setD] = useState<CallDevices | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [p, savePrefs] = usePreferences();
+  // Teste de som: "speaker" tocando, "mic" escutando; o resultado fica numa linha abaixo dos botões.
+  const [testing, setTesting] = useState<"speaker" | "mic" | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const testSpeaker = () => {
+    setTesting("speaker");
+    setResult(null);
+    commands
+      .testSpeaker()
+      .then(() => setResult(t("Tocou um bipe? Se não ouviu nada, escolha outro alto-falante acima ou confira o volume do Windows.")))
+      .catch((e: unknown) => setResult(errorText(e)))
+      .finally(() => setTesting(null));
+  };
+  const testMic = () => {
+    setTesting("mic");
+    setResult(null);
+    commands
+      .testMic()
+      .then((level) =>
+        setResult(
+          level >= 5
+            ? t("O microfone captou sua voz (nível {0}%).", { 0: level })
+            : level > 0
+              ? t("O microfone captou muito pouco (nível {0}%). Fale mais perto ou escolha outro microfone.", { 0: level })
+              : t("O microfone não captou nada. Escolha outro acima ou confira se o Windows permite o acesso ao microfone."),
+        ),
+      )
+      .catch((e: unknown) => setResult(errorText(e)))
+      .finally(() => setTesting(null));
+  };
   const load = () => void commands.callDevices().then(setD).catch((e: unknown) => setError(errorText(e)));
   useEffect(load, []);
   if (!d) return error ? <p className="m-0 text-xs text-danger">{error}</p> : null;
@@ -47,6 +76,19 @@ export function DeviceSettings() {
           </label>
         );
       })}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="rounded-lg bg-surface px-2.5 py-1 text-xs hover:bg-black/5 disabled:opacity-60" disabled={testing !== null} onClick={testSpeaker}>
+          {testing === "speaker" ? t("Tocando…") : t("Testar alto-falante")}
+        </button>
+        <button type="button" className="rounded-lg bg-surface px-2.5 py-1 text-xs hover:bg-black/5 disabled:opacity-60" disabled={testing !== null} onClick={testMic}>
+          {testing === "mic" ? t("Fale algo… (3 s)") : t("Testar microfone")}
+        </button>
+      </div>
+      {result && (
+        <p className="m-0 text-xs text-muted" role="status">
+          {result}
+        </p>
+      )}
       <label className="flex items-center justify-between gap-3">
         <span>
           <span className="block font-medium">{t("Reduzir ruído do microfone")}</span>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { commands, type ContactInfo, type GalleryEntry, type GalleryTab } from "../../lib/ipc/bindings";
 import { errorText, t } from "../../lib/i18n";
 import { formatChatTime, formatSize } from "../../lib/format";
-import { firstLink } from "../../lib/gallery";
+import { docPreviewKind, firstLink } from "../../lib/gallery";
 import { Icon } from "../../ui/Icon";
 import { Avatar } from "./Avatar";
 import { ChatTimerSetting } from "./ChatTimer";
@@ -56,6 +56,19 @@ export function Gallery({ chat }: { chat: string }) {
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  // Prévia de documento: a 1ª página do PDF (desenhada pelo Windows) ou a imagem; baixa se ainda não baixou.
+  const preview = (d: GalleryEntry) => {
+    const kind = docPreviewKind(d.name);
+    if (!kind) return;
+    setPreviewing(d.id);
+    setError(null);
+    const get = kind === "pdf" ? commands.documentPreview(chat, d.id) : commands.mediaUrl(chat, d.id);
+    void get
+      .then((u) => (u ? setOpen(u) : setError(t("Não há prévia para este documento."))))
+      .catch((e: unknown) => setError(errorText(e)))
+      .finally(() => setPreviewing(null));
+  };
   const load = (before: number | null, add: boolean) =>
     void commands
       .chatGallery(chat, tab, before)
@@ -97,9 +110,14 @@ export function Gallery({ chat }: { chat: string }) {
       {tab === "docs" &&
         items?.map((d) => (
           <div key={d.id} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5 text-sm">
-            <Icon name="attach" size={16} />
+            {d.thumb ? <img src={d.thumb} alt="" className="h-10 w-8 shrink-0 rounded object-cover" /> : <Icon name="attach" size={16} />}
             <span className="min-w-0 flex-1 truncate">{d.name ?? t("Documento")}</span>
             <span className="shrink-0 text-xs text-muted">{formatSize(d.size)}</span>
+            {docPreviewKind(d.name) && (
+              <button type="button" disabled={previewing !== null} className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium text-accent hover:bg-surface disabled:opacity-60" onClick={() => preview(d)}>
+                {previewing === d.id ? t("Abrindo…") : t("Ver")}
+              </button>
+            )}
           </div>
         ))}
       {tab === "links" &&
@@ -123,8 +141,8 @@ export function Gallery({ chat }: { chat: string }) {
       )}
       {error && <p className="m-0 text-xs text-danger">{error}</p>}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6" onClick={() => setOpen(null)} role="dialog" aria-label={t("Foto")}>
-          <img src={open} alt="" className="max-h-full max-w-full object-contain" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6" onClick={() => setOpen(null)} role="dialog" aria-label={t("Prévia")}>
+          <img src={open} alt="" className="max-h-full max-w-full rounded bg-white object-contain" />
         </div>
       )}
     </div>

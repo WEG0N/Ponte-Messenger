@@ -88,7 +88,11 @@ fn video_ports(
                 None => None,
             };
             // Tela atrasada: descarta (vídeo velho é pior que um quadro a menos).
-            let _ = sink.try_send(crate::VideoUnit { from, data: f.data });
+            let _ = sink.try_send(crate::VideoUnit {
+                from,
+                data: f.data,
+                orientation: f.orientation & 3,
+            });
         }
     });
     (v.source, tx, v.keyframe_needed)
@@ -451,7 +455,33 @@ fn watch_call(
                                 upgrade_request: upgrade,
                             });
                         }
-                        Ok(E::RelayAllocateFailed(_) | E::RelayAllocateTimedOut | E::MediaSetupFailed(_) | E::RelayReconnectTimedOut) => {
+                        // Diagnóstico do som (só quantidades e nomes de codec, nada do conteúdo nem de quem fala).
+                        Ok(E::AudioSilent { silent_for_ms, rtp_received, frames_produced, dominant_reason }) => {
+                            tracing::warn!(ms = ?silent_for_ms, pacotes = rtp_received, quadros = frames_produced, motivo = ?dominant_reason, "chamada: o áudio chega mas não vira som");
+                        }
+                        Ok(E::AudioReceptionStalled { silent_for_ms }) => {
+                            tracing::warn!(ms = ?silent_for_ms, "chamada: o áudio do outro lado parou de chegar");
+                        }
+                        Ok(E::AudioCodecSwitched { from, to, source, packets_observed }) => {
+                            tracing::info!(de = ?from, para = ?to, origem = ?source, pacotes = packets_observed, "chamada: codec de áudio trocado");
+                        }
+                        Ok(E::AudioCodecSourceIsFixed { sending, peer_expects, .. }) => {
+                            tracing::warn!(enviando = ?sending, esperado = ?peer_expects, "chamada: o outro lado espera outro codec");
+                        }
+                        Ok(E::AudioFormatMismatch { expected_rate, received_rates }) => {
+                            tracing::warn!(esperado = expected_rate, recebido = ?received_rates, "chamada: taxa de áudio incompatível");
+                        }
+                        Ok(E::OutboundMediaDropped { video_access_units, packets }) => {
+                            tracing::debug!(video = video_access_units, pacotes = packets, "chamada: envio atrasado descartou mídia");
+                        }
+                        Ok(ref ev @ (E::RelayAllocateFailed(_) | E::RelayAllocateTimedOut | E::MediaSetupFailed(_) | E::RelayReconnectTimedOut)) => {
+                            let motivo = match ev {
+                                E::RelayAllocateFailed(code) => format!("relay recusou ({code})"),
+                                E::RelayAllocateTimedOut => "relay não respondeu".to_owned(),
+                                E::MediaSetupFailed(_) => "mídia não montou".to_owned(),
+                                _ => "relay não reconectou".to_owned(),
+                            };
+                            tracing::warn!(motivo, "chamada: falha na mídia");
                             if let Some(m) = lock_calls(&calls).meta.get_mut(&id) {
                                 m.failed = true;
                             }

@@ -520,6 +520,7 @@ fn sim_video(v: ponte_wa_adapter::VideoIo, calls: SimCalls, id: String) {
                     let _ = v.sink.try_send(ponte_wa_adapter::VideoUnit {
                         from: from.clone(),
                         data: au,
+                        orientation: 0,
                     });
                 }
                 Ok(Err(_)) => break,

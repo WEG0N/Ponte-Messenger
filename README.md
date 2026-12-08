@@ -63,11 +63,14 @@ para o Explorador.
 
 - **Conversas:** vinculação por QR ou por código no número, conversas e contatos sincronizados, respostas,
   encaminhamento, edição, apagar, reações, menções, enquetes, eventos, mensagens temporárias, fixar, favoritas, listas,
-  conversas trancadas, mensagens agendadas e conversa em outra janela.
-- **Busca:** global, com filtros por tipo, data e conversa; dentro da conversa, com anterior e próximo e um
-  calendário para ir direto a um dia; e Ctrl+K para pular para qualquer conversa.
+  conversas trancadas, mensagens agendadas e conversa em outra janela. Ao abrir, a divisória "N mensagens não lidas"
+  mostra onde você parou, e arquivar, apagar para mim ou sair de um grupo tem **Desfazer** por alguns segundos.
+- **Busca:** global, com filtros por tipo, data e conversa, e o resultado abre a conversa já na mensagem; dentro da
+  conversa, com anterior e próximo e um calendário para ir direto a um dia; a estrela no topo da lista reúne as
+  mensagens favoritas; e Ctrl+K para pular para qualquer conversa.
 - **Mídia:** fotos em qualidade Padrão ou HD, vídeos, álbuns, GIFs, documentos, editor de imagem antes de enviar,
-  câmera do PC e arrastar arquivos de e para o Explorador.
+  câmera do PC e arrastar arquivos de e para o Explorador. No painel de mídia, PDFs mostram a primeira página. Texto
+  muito grande colado pode ir como arquivo .txt.
 - **Mensagens de voz:** pausar e retomar a gravação, ouvir antes de enviar, player que continua tocando ao trocar de
   conversa, velocidade 1×/1,5×/2× e transcrição feita no próprio computador. Também vídeo-mensagens circulares.
 - **Figurinhas:** criador de figurinhas com texto e com o fundo recortado sozinho (só a pessoa da foto), feito no
@@ -76,15 +79,17 @@ para o Explorador.
   só neste computador.
 - **Grupos, comunidades, canais** (seguir, buscar, criar e publicar) **e status.**
 - **Chamadas:** voz e vídeo, individuais e em grupo, compartilhar a tela, reações, mão levantada, destaque de quem
-  está falando, links de chamada, redução de ruído do microfone e desfoque do fundo da câmera.
+  está falando, links de chamada, redução de ruído do microfone e desfoque do fundo da câmera. Vídeo de celular em pé
+  aparece em pé, e as configurações têm teste de alto-falante e de microfone.
 - **WhatsApp Business:** etiquetas, respostas rápidas e mensagens com botões.
 - **Avisos:** resposta direta pelo aviso do Windows, Não perturbe por um tempo ou todo dia num horário (com conversas
-  que avisam mesmo assim) e o modo Foco do Windows respeitado.
+  que avisam mesmo assim) e o modo Foco do Windows respeitado. O menu da bandeja mostra a conexão e tem "Não
+  perturbe por 1 hora" e "Marcar tudo como lido".
 - **Privacidade:** controles da conta (visto por último, foto, recado, confirmação de leitura), contatos bloqueados,
   bloqueio do app com Windows Hello ou senha e modo discreto (Ctrl+Shift+D), que borra a lista e as mensagens até
   você passar o mouse.
-- **Aparência:** paletas próprias em verde, tema claro e escuro, papel de parede com desenhos próprios, zoom e
-  interface em português e inglês.
+- **Aparência:** paletas próprias em verde, tema claro e escuro, papel de parede com desenhos próprios, zoom, tamanho
+  do texto das mensagens à parte e interface em português e inglês.
 - **Atualização automática:** as versões são assinadas, e nada é instalado sem você pedir.
 
 A lista completa, item por item e com o estado de cada um, está na
@@ -216,8 +221,10 @@ interface. It links as a *linked device*, like WhatsApp Web, and supports chats,
 groups, communities, channels, status, voice and video calls (1:1 and group, with screen sharing, noise reduction and
 background blur), scheduled messages, search with filters and inside a chat (with jump to a date), voice messages you
 can pause and preview before sending, a sticker maker that removes the background on your computer, quick replies on
-any account, Do not disturb on a schedule, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an
-encrypted local database, signed automatic updates, and a Portuguese and English interface.
+any account, Do not disturb on a schedule, starred messages, an unread divider, Undo for archive and delete, a tray
+menu with Do not disturb and Mark all as read, PDF previews, a separate message text size, speaker and microphone
+tests, WhatsApp Business labels, app lock with Windows Hello, a discreet mode, an encrypted local database, signed
+automatic updates, and a Portuguese and English interface.
 
 - **Download:** [latest release](https://github.com/WEG0N/Ponte-Messenger/releases/latest) ·
   [website](https://weg0n.github.io/Ponte-Messenger/). The installer is not

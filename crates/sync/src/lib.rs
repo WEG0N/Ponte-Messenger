@@ -2734,6 +2734,8 @@ pub enum SearchKind {
     Documents,
     Links,
     Audio,
+    /// Mensagens favoritadas (de todas as conversas, ou da escolhida).
+    Starred,
 }
 
 impl SearchKind {
@@ -2744,6 +2746,9 @@ impl SearchKind {
             Self::Videos => "m.kind = 'video'",
             Self::Documents => "m.kind = 'document'",
             Self::Audio => "m.kind IN ('audio', 'voice_note')",
+            Self::Starred => {
+                "EXISTS (SELECT 1 FROM message_stars st WHERE st.chat = m.chat AND st.id = m.id AND st.starred = 1)"
+            }
             Self::Links => {
                 "(m.body LIKE '%http://%' OR m.body LIKE '%https://%' OR m.body LIKE '%www.%')"
             }

@@ -73,7 +73,13 @@ pub struct Preferences {
     pub noise_suppression: bool,
     /// Desfoque do fundo da câmera nas chamadas de vídeo.
     pub background_blur: bool,
+    /// Tamanho do texto das mensagens, em porcentagem, separado do tamanho da interface.
+    pub text_size: u32,
 }
+
+/// Faixa do tamanho do texto das mensagens (%).
+pub const TEXT_MIN: u32 = 80;
+pub const TEXT_MAX: u32 = 160;
 
 /// Sons de aviso aceitos. Apps instalados fora da Microsoft Store só podem usar os sons do Windows.
 pub const TONES: [&str; 5] = ["default", "im", "mail", "reminder", "sms"];
@@ -124,6 +130,7 @@ impl Default for Preferences {
             discreet: false,
             noise_suppression: true,
             background_blur: false,
+            text_size: 100,
         }
     }
 }
@@ -132,6 +139,7 @@ impl Preferences {
     /// Corrige valores fora da faixa (arquivo editado à mão, versão antiga).
     pub fn sanitized(mut self) -> Self {
         self.zoom = self.zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        self.text_size = self.text_size.clamp(TEXT_MIN, TEXT_MAX);
         self.dnd_from = self.dnd_from.min(DAY_MINUTES - 1);
         self.dnd_to = self.dnd_to.min(DAY_MINUTES - 1);
         // "doodles" era a opção dos desenhos antes de eles virarem o padrão.
@@ -367,6 +375,7 @@ pub(crate) async fn set_preferences(
         crate::calls::set_background_blur(prefs.background_blur);
     }
     let _ = PreferencesEvent(prefs).emit(&app);
+    crate::tray::refresh(&app);
     Ok(())
 }
 

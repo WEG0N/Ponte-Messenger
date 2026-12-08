@@ -20,7 +20,7 @@ pub mod mf;
 #[cfg(windows)]
 pub mod screen;
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Tamanho e cadência do vídeo enviado (a biblioteca marca o tempo a 15 qps).
@@ -337,6 +337,8 @@ pub struct Viewer {
     pub latest: Arc<Latest>,
     /// Quadros que não decodificaram desde o último quadro-chave (para pedir um novo).
     pub broken: Arc<AtomicBool>,
+    /// Como o outro lado segura o celular (quartos de volta, anti-horário): vale para os próximos quadros.
+    pub orientation: Arc<AtomicU8>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -346,7 +348,8 @@ impl Viewer {
         let (tx, rx) = async_channel::bounded::<Vec<u8>>(8);
         let latest = Arc::new(Latest::default());
         let broken = Arc::new(AtomicBool::new(false));
-        let (l2, b2) = (latest.clone(), broken.clone());
+        let orientation = Arc::new(AtomicU8::new(0));
+        let (l2, b2, o2) = (latest.clone(), broken.clone(), orientation.clone());
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), VideoError>>();
         let thread = std::thread::Builder::new()
             .name("ponte-video-in".into())
@@ -376,7 +379,7 @@ impl Viewer {
                     match dec.decode(&au, t) {
                         Ok(frames) => {
                             if let Some(f) = frames.last()
-                                && let Ok(j) = jpg.encode(f)
+                                && let Ok(j) = jpg.encode_rotated(f, o2.load(Ordering::Relaxed))
                             {
                                 l2.set(j);
                             }
@@ -395,6 +398,7 @@ impl Viewer {
                 input: tx,
                 latest,
                 broken,
+                orientation,
                 thread: Some(thread),
             }),
             Ok(Err(e)) => {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ProfileCard } from "./ProfileCard";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { labelColor } from "../../lib/quickReplies";
+import { requestJump } from "../../lib/unread";
 import { commands, events, type ChatFilter, type ChatList as Data, type ChatListView, type ChatSummary, type SearchHit, type SearchKind } from "../../lib/ipc/bindings";
 import { formatChatTime, isMuted } from "../../lib/format";
 import { plainText } from "../../lib/formatting";
@@ -147,6 +148,7 @@ const SEARCH_KINDS: { id: SearchKind | null; label: string }[] = [
   { id: "documents", label: t("Documentos") },
   { id: "links", label: t("Links") },
   { id: "audio", label: t("Áudios") },
+  { id: "starred", label: t("Favoritas") },
 ];
 
 const DAY = 86_400_000;
@@ -166,7 +168,7 @@ const KIND_LABEL: Partial<Record<SearchHit["kind"], string>> = {
   voice_note: t("Mensagem de voz"),
 };
 
-function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[]; hits: SearchHit[] | null; onOpen: (c: ChatSummary) => void; onOpenJid: (jid: string) => void }) {
+function SearchResults({ chats, hits, starred, onOpen, onOpenJid }: { chats: ChatSummary[]; hits: SearchHit[] | null; starred: boolean; onOpen: (c: ChatSummary) => void; onOpenJid: (jid: string) => void }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
       {chats.length > 0 && <h2 className="m-0 px-2.5 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">{t("Conversas")}</h2>}
@@ -176,11 +178,17 @@ function SearchResults({ chats, hits, onOpen, onOpenJid }: { chats: ChatSummary[
           <span className="truncate font-medium">{c.title}</span>
         </button>
       ))}
-      <h2 className="m-0 px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">{t("Mensagens")}</h2>
+      <h2 className="m-0 px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">{starred ? t("Mensagens favoritas") : t("Mensagens")}</h2>
       {hits == null && <p className="m-0 px-2.5 text-sm text-muted">{t("Buscando…")}</p>}
-      {hits?.length === 0 && <p className="m-0 px-2.5 text-sm text-muted">{t("Nenhuma mensagem encontrada.")}</p>}
+      {hits?.length === 0 && (
+        <p className="m-0 px-2.5 text-sm text-muted">{starred ? t("Nenhuma mensagem favorita. Use “Favoritar” no menu de uma mensagem.") : t("Nenhuma mensagem encontrada.")}</p>
+      )}
       {hits?.map((h) => (
-        <button key={`${h.chat}-${h.id}-${h.from_me}`} type="button" className="flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2" onClick={() => onOpenJid(h.chat)}>
+        <button key={`${h.chat}-${h.id}-${h.from_me}`} type="button" className="flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2" onClick={() => {
+          // Abre a conversa já na mensagem.
+          requestJump({ chat: h.chat, id: h.id, ts: h.ts_ms });
+          onOpenJid(h.chat);
+        }}>
           <span className="flex items-baseline justify-between gap-2">
             <span className="truncate text-sm font-medium">{h.chat_title}</span>
             <span className="shrink-0 text-xs text-muted">{formatChatTime(h.ts_ms)}</span>
@@ -389,6 +397,21 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
         ) : (
           <div className="flex items-center justify-between">
             <h1 className="m-0 text-xl font-semibold">{t("Conversas")}</h1>
+            <span className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label={t("Mensagens favoritas")}
+              title={t("Mensagens favoritas")}
+              aria-pressed={filtersOpen && sKind === "starred"}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl ${filtersOpen && sKind === "starred" ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+              onClick={() => {
+                const on = filtersOpen && sKind === "starred";
+                setFiltersOpen(!on);
+                setSKind(on ? null : "starred");
+              }}
+            >
+              <Icon name="star" size={19} />
+            </button>
             <button
               type="button"
               aria-label={t("Nova conversa")}
@@ -399,6 +422,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
             >
               <Icon name="plus" size={20} />
             </button>
+            </span>
           </div>
         )}
         <label className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-muted focus-within:ring-2 focus-within:ring-accent/40">
@@ -587,7 +611,7 @@ export function ChatList({ selected, onOpen }: { selected: string | null; onOpen
         )}
       </header>
       {newChat && <NewChat onOpen={onOpen} onClose={() => setNewChat(false)} />}
-      {searching && <SearchResults chats={data?.chats ?? []} hits={hits} onOpen={onOpen} onOpenJid={openJid} />}
+      {searching && <SearchResults chats={data?.chats ?? []} hits={hits} starred={sKind === "starred"} onOpen={onOpen} onOpenJid={openJid} />}
       {!searching && !archived && !locked && data && data.locked_count > 0 && (
         <div className="px-2">
           {!unlocking ? (

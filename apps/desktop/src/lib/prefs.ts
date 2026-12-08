@@ -31,9 +31,12 @@ export const DEFAULT_PREFS: Preferences = {
   discreet: false,
   noise_suppression: true,
   background_blur: false,
+  text_size: 100,
 };
 
 export const ZOOM_OPTIONS = [80, 90, 100, 110, 125, 150] as const;
+/** Tamanho do texto das mensagens (%), separado do tamanho da interface. */
+export const TEXT_SIZE_OPTIONS = [90, 100, 115, 130, 150] as const;
 
 let current: Preferences = DEFAULT_PREFS;
 const listeners = new Set<(p: Preferences) => void>();
@@ -42,6 +45,8 @@ let started = false;
 function publish(p: Preferences) {
   current = p;
   applyZoom(p.zoom);
+  // Texto das mensagens e do campo de escrever: só a letra muda, o resto da interface fica igual.
+  document.documentElement.style.setProperty("--msg-scale", String((p.text_size ?? 100) / 100));
   // Modo discreto: o CSS borra lista, prévias e mensagens até passar o mouse.
   document.documentElement.toggleAttribute("data-discreet", !!p.discreet);
   for (const l of listeners) l(p);
