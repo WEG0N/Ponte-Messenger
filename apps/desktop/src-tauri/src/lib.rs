@@ -768,6 +768,13 @@ pub(crate) fn open_window(app: &AppHandle) {
     }
 }
 
+/// Abertura de teste do pipeline (fumaça ou revisão visual), sempre com uma pasta de dados própria: roda ao lado do
+/// Ponte do usuário sem a instância única e sem mexer no que é dele no Windows.
+fn test_run() -> bool {
+    std::env::var_os("PONTE_SMOKE_OUT").is_some()
+        || std::env::var_os("PONTE_SNAPSHOT_DIR").is_some()
+}
+
 pub fn run() {
     PROCESS_START.get_or_init(Instant::now);
     // Reaberto pela troca de conta (A10): o app anterior precisa ter saído antes do teste de instância única.
@@ -778,9 +785,12 @@ pub fn run() {
         eprintln!("falha ao exportar bindings TypeScript: {e}");
     }
 
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+    let builder = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
+    // Com o Ponte do usuário aberto, as aberturas de teste só traziam a janela dele para a frente e falhavam.
+    let builder = if test_run() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             open_window(app);
             // "Enviar para" com o app já aberto (M06).
             share::receive(app, share::shared_files(&args));
@@ -789,6 +799,8 @@ pub fn run() {
                 open_chat_request(app, jid);
             }
         }))
+    };
+    let app = builder
         .invoke_handler(specta.invoke_handler())
         .on_window_event(|window, event| {
             // Janela principal fechada para a bandeja: "indisponível". As janelas de conversa separadas não contam.
@@ -825,12 +837,17 @@ pub fn run() {
                 });
                 let icon = core.dir.join("notify-icon.png");
                 let _ = std::fs::write(&icon, include_bytes!("../icons/128x128.png"));
-                if let Err(e) = notify::register(&icon) {
+                // O ativador fica registrado no exe instalado do usuário, não no binário de um teste.
+                if !test_run()
+                    && let Err(e) = notify::register(&icon)
+                {
                     tracing::warn!(erro = %e, "registro de avisos falhou");
                 }
                 let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
                 // Cliques em avisos de aberturas anteriores (e com o app fechado) chegam pelo ativador COM.
-                notify::serve_activator(tx.clone());
+                if !test_run() {
+                    notify::serve_activator(tx.clone());
+                }
                 *core.notify_tx.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {

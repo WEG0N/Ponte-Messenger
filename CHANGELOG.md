@@ -3,6 +3,26 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.15
+
+Correções.
+
+- **Votar em enquetes e enviar em grupos:** desde 7 de dezembro, votar numa enquete de grupo podia falhar com "falha
+  do motor: … code=400, text=bad-request". O servidor do WhatsApp passou a recusar um pedido de chaves que o Ponte
+  fazia para participantes que ele ainda não conhecia, e um único participante recusado derrubava o envio para o
+  grupo inteiro. Agora o Ponte usa o pedido que o WhatsApp Web usa nesse caso e, se um participante ainda for
+  recusado, só ele fica de fora: o resto do grupo recebe.
+
+<!-- en -->
+
+Fixes.
+
+- **Voting in polls and sending to groups:** since December 7, voting in a group poll could fail with "engine
+  failure: … code=400, text=bad-request". WhatsApp's server started refusing a key request Ponte made for members it
+  did not know yet, and a single refused member failed the send to the whole group. Ponte now uses the request
+  WhatsApp Web uses in that case and, if a member is still refused, only that member is left out: the rest of the
+  group receives it.
+
 ## 0.1.14
 
 Campo de mensagem novo com o botão +, tradução no computador (inclusive antes de enviar), figurinhas com som, Pix e

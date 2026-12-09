@@ -1,0 +1,936 @@
+Desde 2026-12-07 o servidor responde 400 bad-request ao pedido de chaves sem "reason" que a biblioteca faz para
+um contato ainda desconhecido; um participante recusado derrubava o envio inteiro ao grupo (votos em enquete,
+mensagens). Traz da biblioteca original os commits d950e60f (PR 2234) e a parte de src/prekeys.rs e testes de
+f94f5012 (PR 2239): tenta o pacote assinado e, só se recusado, a consulta de identidade; um contato ainda recusado
+fica de fora e o resto do grupo recebe. Remover ao atualizar o vendor para um commit que já os contenha.
+
+diff --git a/src/message/hosted_adv_tests.rs b/src/message/hosted_adv_tests.rs
+index 593f9bbc..a78608f8 100644
+--- a/src/message/hosted_adv_tests.rs
++++ b/src/message/hosted_adv_tests.rs
+@@ -280,11 +280,29 @@ async fn hosted_adv_does_not_borrow_paired_trust_from_the_other_addressing_famil
+             .children([wacore_binary::builder::NodeBuilder::new("list").build()])
+             .build();
+         crate::test_utils::answer_iq(&client, &id, &response).await;
++        // The empty bundle answer spends the identity-query fallback; it
++        // must ask the same untrusted family and also come back empty.
++        let fallback = crate::test_utils::decode_sent_iq(&transport, 1).await;
++        let fallback_node = fallback.get();
++        assert_eq!(
++            fallback_node
++                .get_optional_child("identity")
++                .unwrap()
++                .get_optional_child("user")
++                .unwrap()
++                .attrs()
++                .optional_jid("jid")
++                .unwrap(),
++            other,
++            "the fallback must not borrow the paired family's anchor either"
++        );
++        let fallback_id = fallback_node.attrs().optional_string("id").unwrap();
++        crate::test_utils::answer_iq(&client, &fallback_id, &response).await;
+         assert!(operation.await.unwrap().is_err());
+         assert_eq!(
+             transport.sent_count(),
+-            1,
+-            "no ACK for an unverified message"
++            2,
++            "only the two anchor queries, no ACK for an unverified message"
+         );
+         client.signal_shutdown_sync();
+     }
+diff --git a/src/prekeys.rs b/src/prekeys.rs
+index 60359e87..fc33a2d3 100644
+--- a/src/prekeys.rs
++++ b/src/prekeys.rs
+@@ -11,7 +11,8 @@ use log;
+ use std::sync::Arc;
+ use std::sync::atomic::Ordering;
+ use wacore::iq::prekeys::{
+-    DigestKeyBundleSpec, PreKeyCountSpec, PreKeyFetchReason, PreKeyFetchSpec, PreKeyUploadSpec,
++    DigestKeyBundleSpec, IdentityKeysSpec, PreKeyCountSpec, PreKeyFetchReason, PreKeyFetchSpec,
++    PreKeyUploadSpec,
+ };
+ use wacore::libsignal::protocol::{IdentityKey, KeyPair, PreKeyBundle, PublicKey};
+ use wacore::libsignal::store::record_helpers::encode_pre_key_record_to;
+@@ -47,6 +48,7 @@ impl std::fmt::Debug for AdvPrimaryBundleError {
+ pub(crate) enum AdvIdentityQueryError {
+     Iq(Box<crate::request::IqError>),
+     Bundle(Box<AdvPrimaryBundleError>),
++    Identity(Box<wacore::iq::prekeys::IdentityKeyUserError>),
+ }
+ 
+ impl std::fmt::Debug for AdvIdentityQueryError {
+@@ -61,6 +63,7 @@ impl std::fmt::Display for AdvIdentityQueryError {
+         match self {
+             Self::Iq(error) => std::fmt::Display::fmt(error, f),
+             Self::Bundle(error) => std::fmt::Display::fmt(error, f),
++            Self::Identity(error) => std::fmt::Display::fmt(error, f),
+         }
+     }
+ }
+@@ -70,6 +73,7 @@ impl std::error::Error for AdvIdentityQueryError {
+         match self {
+             Self::Iq(error) => Some(error.as_ref()),
+             Self::Bundle(error) => Some(error.as_ref()),
++            Self::Identity(error) => Some(error.as_ref()),
+         }
+     }
+ }
+@@ -605,6 +609,93 @@ impl Client {
+             .await
+     }
+ 
++    /// Cold bootstrap prefers the signed primary bundle: its identity is
++    /// authenticated by the signed pre-key, so it is the anchor a companion
++    /// certificate and a signed device list actually verify against. The
++    /// identity-only query WhatsApp Web uses is unauthenticated, and a
++    /// server can answer it successfully with a key that anchors neither
++    /// (the E2E mock does exactly that for LID primaries), which poisons
++    /// the persisted anchor and leaves every companion message
++    /// unverifiable. Since 2026-12-07 the real server answers the
++    /// single-primary bundle fetch with 400, so a refusal or a malformed
++    /// bundle answer falls back to the identity query. A bundle that fails
++    /// authentication does not: its signature verdict stands. Throttling
++    /// and faults do not fall back either, and when the identity query
++    /// also fails its verdict stands, so a refused contact stays missing.
++    async fn query_account_identity_key(
++        &self,
++        primary: &Jid,
++    ) -> Result<[u8; 32], AdvIdentityQueryError> {
++        match self.query_adv_account_identity(primary, None).await {
++            Ok(key) => Ok(key),
++            Err(error)
++                if matches!(
++                    error,
++                    AdvIdentityQueryError::Bundle(ref bundle)
++                        if matches!(**bundle, AdvPrimaryBundleError::Missing)
++                ) || matches!(
++                    error,
++                    AdvIdentityQueryError::Iq(ref iq)
++                        if matches!(
++                            **iq,
++                            crate::request::IqError::ParseError(_)
++                                | crate::request::IqError::UnexpectedResponseType { .. }
++                                | crate::request::IqError::ServerError {
++                                    code: 400 | 403 | 404 | 406,
++                                    backoff: None,
++                                    ..
++                                }
++                        )
++                ) =>
++            {
++                match self.query_identity_key_only(primary).await {
++                    Ok(key) => Ok(key),
++                    Err(fallback) => {
++                        log::debug!(
++                            "identity-query fallback for {} also failed: {fallback:?}; \
++                             returning its verdict over the bundle error {error:?}",
++                            primary.observe()
++                        );
++                        Err(fallback)
++                    }
++                }
++            }
++            Err(error) => Err(error),
++        }
++    }
++
++    async fn query_identity_key_only(
++        &self,
++        primary: &Jid,
++    ) -> Result<[u8; 32], AdvIdentityQueryError> {
++        let entries = match self
++            .execute(IdentityKeysSpec::new(vec![primary.clone()]))
++            .await
++        {
++            Ok(entries) => entries,
++            // The IQ names this one contact, so a whole-IQ refusal is a verdict on
++            // it: since 2026-12-07 the server answers some contacts with 400.
++            // A server-directed backoff is throttling, not a verdict.
++            Err(crate::request::IqError::ServerError {
++                code: 400 | 403 | 404 | 406,
++                backoff: None,
++                ..
++            }) => return Err(AdvPrimaryBundleError::Missing.into()),
++            Err(error) => return Err(error.into()),
++        };
++        let entry = entries
++            .into_iter()
++            .find(|entry| entry.jid.to_non_ad() == primary.to_non_ad())
++            .ok_or(AdvPrimaryBundleError::Missing)?;
++        match entry.identity {
++            Ok(identity) => Ok(identity),
++            // Group refresh leaves a refused contact out of the fanout; a
++            // throttled or faulted lookup must fail the send instead.
++            Err(error) if error.is_refusal() => Err(AdvPrimaryBundleError::Missing.into()),
++            Err(error) => Err(AdvIdentityQueryError::Identity(Box::new(error))),
++        }
++    }
++
+     /// Fetch and authenticate a primary without installing it. Cold bootstrap
+     /// and rotation recovery decide separately whether it may become trusted.
+     #[inline(never)]
+@@ -619,10 +710,26 @@ impl Client {
+                 None => PreKeyFetchSpec::new(vec![primary.clone()]),
+             };
+             let response = self.execute(spec).await?;
+-            let bundle = response
+-                .bundles
+-                .get(primary)
+-                .ok_or(AdvPrimaryBundleError::Missing)?;
++            let Some(bundle) = response.bundles.get(primary) else {
++                // A per-user rejection carries its code: a refusal is a
++                // verdict on this contact, throttling or a fault is not.
++                // Losing the code here would let a 429 masquerade as a
++                // missing primary and spend the identity-query fallback.
++                if let Some(rejected) = response
++                    .rejected
++                    .iter()
++                    .find(|entry| entry.jid.to_non_ad() == primary.to_non_ad())
++                    && !matches!(rejected.code, 400 | 403 | 404 | 406)
++                {
++                    return Err(AdvIdentityQueryError::Identity(Box::new(
++                        wacore::iq::prekeys::IdentityKeyUserError::Server {
++                            code: rejected.code,
++                            text: String::new(),
++                        },
++                    )));
++                }
++                return Err(AdvPrimaryBundleError::Missing.into());
++            };
+             Ok(*authenticated_primary_identity(bundle)
+                 .map_err(AdvPrimaryBundleError::Invalid)?
+                 .public_key()
+@@ -846,7 +953,7 @@ impl Client {
+             return Ok(identity);
+         }
+         let epoch = self.signal_cache.identity_continuity.primary_snapshot();
+-        let key = self.query_adv_account_identity(primary, None).await?;
++        let key = self.query_account_identity_key(primary).await?;
+         drop(query);
+         let address = primary.to_protocol_address();
+         let lock = self.session_lock_for(address.as_str()).await;
+@@ -1844,7 +1951,7 @@ mod tests {
+     }
+ 
+     #[tokio::test]
+-    async fn adv_bootstrap_authenticates_primary_prekeys_before_persisting_trust() {
++    async fn adv_bootstrap_fetches_primary_identity_before_persisting_trust() {
+         use wacore::iq::prekeys::PreKeyBundleUserNode;
+         use wacore::libsignal::protocol::{IdentityKey, KeyPair, PreKeyBundle};
+         use wacore::protocol::ProtocolNode;
+@@ -1939,6 +2046,8 @@ mod tests {
+                 IdentityKey::new(account.public_key),
+             )
+             .unwrap();
++            // The invalid iteration sends the signature-corrupted bundle:
++            // authentication failure must not spend the identity fallback.
+             let user = PreKeyBundleUserNode::from_bundle(primary.clone(), &bundle, None)
+                 .unwrap()
+                 .into_node();
+@@ -2004,6 +2113,11 @@ mod tests {
+                     "warm trust must not fetch another primary bundle"
+                 );
+             } else {
++                assert_eq!(
++                    transport.sent_count(),
++                    1,
++                    "an unauthenticated bundle must not spend the identity fallback"
++                );
+                 assert!(
+                     persisted.is_none(),
+                     "invalid signatures must not persist trust"
+diff --git a/src/prekeys/adv_bootstrap_tests.rs b/src/prekeys/adv_bootstrap_tests.rs
+index b33566fd..67ec42bb 100644
+--- a/src/prekeys/adv_bootstrap_tests.rs
++++ b/src/prekeys/adv_bootstrap_tests.rs
+@@ -335,9 +335,20 @@ async fn answer(client: &Arc<Client>, id: &str, primary: &Jid, account: &KeyPair
+         IdentityKey::new(account.public_key),
+     )
+     .unwrap();
+-    let user = PreKeyBundleUserNode::from_bundle(primary.clone(), &bundle, None)
+-        .unwrap()
+-        .into_node();
++    // The identity query carries no signature; a refused user is the failure.
++    let user = if valid {
++        PreKeyBundleUserNode::from_bundle(primary.clone(), &bundle, None)
++            .unwrap()
++            .into_node()
++    } else {
++        NodeBuilder::new("user")
++            .attr("jid", primary)
++            .children([NodeBuilder::new("error")
++                .attr("code", "404")
++                .attr("text", "item-not-found")
++                .build()])
++            .build()
++    };
+     // Exercise the actual IQ correlator, not direct waiter completion.
+     client
+         .process_node(node_to_owned_ref(
+@@ -350,9 +361,27 @@ async fn answer(client: &Arc<Client>, id: &str, primary: &Jid, account: &KeyPair
+         .await;
+ }
+ 
+-/// Concurrent callers share both authenticated success and signature failure without a second IQ.
++/// Answer the identity-query fallback a refused bundle fetch spends, refusing it too.
++async fn answer_fallback_refusal(
++    client: &Arc<Client>,
++    transport: &Arc<crate::transport::mock::CapturingMockTransport>,
++    primary: &Jid,
++) {
++    let fallback = decode_sent_iq(transport, 1).await;
++    let id = fallback
++        .get()
++        .attrs()
++        .optional_string("id")
++        .unwrap()
++        .into_owned();
++    let account = KeyPair::generate(&mut rand::make_rng::<rand::rngs::StdRng>());
++    answer(client, &id, primary, &account, false).await;
++}
++
++/// Concurrent callers share both success and a per-user refusal without refetching per caller.
++/// A refusal spends one shared identity-query fallback.
+ #[tokio::test]
+-async fn adv_bootstrap_shares_success_and_invalid_signature_without_refetching() {
++async fn adv_bootstrap_shares_success_and_refusal_without_refetching() {
+     for valid in [true, false] {
+         let (client, transport) = create_iq_test_client().await;
+         let primary = Jid::pn("12025550170");
+@@ -363,6 +392,9 @@ async fn adv_bootstrap_shares_success_and_invalid_signature_without_refetching()
+         wait_for_joiner(&client).await;
+         let account = KeyPair::generate(&mut rand::make_rng::<rand::rngs::StdRng>());
+         answer(&client, &id, &primary, &account, valid).await;
++        if !valid {
++            answer_fallback_refusal(&client, &transport, &primary).await;
++        }
+         let first = leader.await.unwrap();
+         let second = joined.await.unwrap();
+         assert_eq!(first.is_ok(), valid);
+@@ -370,7 +402,7 @@ async fn adv_bootstrap_shares_success_and_invalid_signature_without_refetching()
+         if valid {
+             assert_eq!(first.unwrap(), second.unwrap());
+         }
+-        assert_eq!(transport.sent_count(), 1);
++        assert_eq!(transport.sent_count(), if valid { 1 } else { 2 });
+         let persisted = client
+             .persistence_manager
+             .backend()
+@@ -610,3 +642,198 @@ async fn adv_bootstrap_writer_delays_store_release_after_client_drop() {
+         .unwrap();
+     assert!(dropped.load(Ordering::SeqCst));
+ }
++
++/// A refused contact is a missing primary; throttling or a server fault stays a lookup failure.
++#[tokio::test]
++async fn cold_bootstrap_maps_only_refusals_to_a_missing_primary() {
++    use crate::error::ErrorChainExt;
++    for (code, refusal) in [("404", true), ("429", false), ("500", false)] {
++        let (client, transport) = create_iq_test_client().await;
++        let primary = Jid::lid("100000000000190");
++        let leader = request(&client, primary.with_device(7));
++        let iq = decode_sent_iq(&transport, 0).await;
++        let id = iq.get().attrs().optional_string("id").unwrap().into_owned();
++        client
++            .process_node(node_to_owned_ref(
++                &NodeBuilder::new("iq")
++                    .attr("id", id.as_str())
++                    .attr("type", "result")
++                    .children([NodeBuilder::new("list")
++                        .children([NodeBuilder::new("user")
++                            .attr("jid", &primary)
++                            .children([NodeBuilder::new("error")
++                                .attr("code", code)
++                                .attr("text", "test")
++                                .build()])
++                            .build()])
++                        .build()])
++                    .build(),
++            ))
++            .await;
++        if refusal {
++            answer_fallback_refusal(&client, &transport, &primary).await;
++        }
++        let error = leader.await.unwrap().unwrap_err();
++        assert_eq!(
++            error
++                .sources()
++                .any(|cause| cause.is::<AdvPrimaryBundleError>()),
++            refusal,
++            "code {code}: {error}"
++        );
++        assert_eq!(
++            error
++                .sources()
++                .any(|cause| cause.is::<wacore::iq::prekeys::IdentityKeyUserError>()),
++            !refusal,
++            "code {code}: {error}"
++        );
++        // Only a refusal spends the identity-query fallback IQ.
++        assert_eq!(
++            transport.sent_count(),
++            if refusal { 2 } else { 1 },
++            "code {code}"
++        );
++        client.signal_shutdown_sync();
++    }
++}
++
++/// The bootstrap IQ names one contact: a whole-IQ refusal leaves only it out, throttling does not.
++#[tokio::test]
++async fn cold_bootstrap_treats_a_whole_iq_refusal_as_that_contact_missing() {
++    use crate::error::ErrorChainExt;
++    for (code, backoff, refusal) in [
++        ("400", None, true),
++        ("404", None, true),
++        ("400", Some("30"), false),
++        ("429", None, false),
++        ("503", None, false),
++    ] {
++        let (client, transport) = create_iq_test_client().await;
++        let primary = Jid::lid("100000000000191");
++        let leader = request(&client, primary.with_device(7));
++        let iq = decode_sent_iq(&transport, 0).await;
++        let id = iq.get().attrs().optional_string("id").unwrap().into_owned();
++        let mut error = NodeBuilder::new("error")
++            .attr("code", code)
++            .attr("text", "bad-request");
++        if let Some(backoff) = backoff {
++            error = error.attr("backoff", backoff);
++        }
++        client
++            .process_node(node_to_owned_ref(
++                &NodeBuilder::new("iq")
++                    .attr("id", id.as_str())
++                    .attr("type", "error")
++                    .attr("from", "s.whatsapp.net")
++                    .children([error.build()])
++                    .build(),
++            ))
++            .await;
++        if refusal {
++            answer_fallback_refusal(&client, &transport, &primary).await;
++        }
++        let error = leader.await.unwrap().unwrap_err();
++        assert_eq!(
++            error
++                .sources()
++                .any(|cause| cause.is::<AdvPrimaryBundleError>()),
++            refusal,
++            "code {code} backoff {backoff:?}: {error}"
++        );
++        // Throttling and faults must not spend the identity-query fallback IQ.
++        assert_eq!(
++            transport.sent_count(),
++            if refusal { 2 } else { 1 },
++            "code {code} backoff {backoff:?}"
++        );
++        client.signal_shutdown_sync();
++    }
++}
++
++/// A server that refuses the single-primary bundle fetch (the real server
++/// since 2026-12-07) still anchors the contact through the identity query.
++#[tokio::test]
++async fn cold_bootstrap_falls_back_to_the_identity_query_when_bundle_is_refused() {
++    let (client, transport) = create_iq_test_client().await;
++    let primary = Jid::lid("100000000000192");
++    let leader = request(&client, primary.with_device(7));
++    let iq = decode_sent_iq(&transport, 0).await;
++    let id = iq.get().attrs().optional_string("id").unwrap().into_owned();
++    client
++        .process_node(node_to_owned_ref(
++            &NodeBuilder::new("iq")
++                .attr("id", id.as_str())
++                .attr("type", "error")
++                .attr("from", "s.whatsapp.net")
++                .children([NodeBuilder::new("error")
++                    .attr("code", "400")
++                    .attr("text", "bad-request")
++                    .build()])
++                .build(),
++        ))
++        .await;
++    let fallback = decode_sent_iq(&transport, 1).await;
++    let fallback_id = fallback
++        .get()
++        .attrs()
++        .optional_string("id")
++        .unwrap()
++        .into_owned();
++    let account = KeyPair::generate(&mut rand::make_rng::<rand::rngs::StdRng>());
++    answer(&client, &fallback_id, &primary, &account, true).await;
++    let key = leader.await.unwrap().unwrap();
++    assert_eq!(key, *account.public_key.public_key_bytes());
++    assert_eq!(
++        client.cached_adv_account_identity(&primary).await.unwrap(),
++        Some(key)
++    );
++    assert_eq!(transport.sent_count(), 2);
++    client.signal_shutdown_sync();
++}
++
++/// A malformed bundle answer reaches the identity fallback through the IQ
++/// parser, not just a refusal: no `<list>` at all, and a short `<identity>`.
++#[tokio::test]
++async fn cold_bootstrap_falls_back_to_the_identity_query_when_bundle_is_malformed() {
++    for malformed in ["missing-list", "short-identity"] {
++        let (client, transport) = create_iq_test_client().await;
++        let primary = Jid::lid("100000000000193");
++        let leader = request(&client, primary.with_device(7));
++        let iq = decode_sent_iq(&transport, 0).await;
++        let id = iq.get().attrs().optional_string("id").unwrap().into_owned();
++        let response = NodeBuilder::new("iq")
++            .attr("id", id.as_str())
++            .attr("type", "result");
++        let response = match malformed {
++            "missing-list" => response.build(),
++            _ => response
++                .children([NodeBuilder::new("list")
++                    .children([NodeBuilder::new("user")
++                        .attr("jid", &primary)
++                        .children([NodeBuilder::new("identity").bytes(vec![7; 31]).build()])
++                        .build()])
++                    .build()])
++                .build(),
++        };
++        client.process_node(node_to_owned_ref(&response)).await;
++        let fallback = decode_sent_iq(&transport, 1).await;
++        let fallback_id = fallback
++            .get()
++            .attrs()
++            .optional_string("id")
++            .unwrap()
++            .into_owned();
++        let account = KeyPair::generate(&mut rand::make_rng::<rand::rngs::StdRng>());
++        answer(&client, &fallback_id, &primary, &account, true).await;
++        let key = leader.await.unwrap().unwrap();
++        assert_eq!(key, *account.public_key.public_key_bytes(), "{malformed}");
++        assert_eq!(
++            client.cached_adv_account_identity(&primary).await.unwrap(),
++            Some(key),
++            "{malformed}"
++        );
++        assert_eq!(transport.sent_count(), 2, "{malformed}");
++        client.signal_shutdown_sync();
++    }
++}
+diff --git a/src/usync.rs b/src/usync.rs
+index 73340e82..c87c58ea 100644
+--- a/src/usync.rs
++++ b/src/usync.rs
+@@ -3512,6 +3512,15 @@ mod tests {
+                 .sources()
+                 .any(|cause| cause.is::<CachedAdvIdentityError>())
+         );
++        let throttled = AdvBootstrapError::Shared(Arc::new(AdvBootstrapError::Query(
++            AdvIdentityQueryError::Identity(Box::new(
++                wacore::iq::prekeys::IdentityKeyUserError::Server {
++                    code: 429,
++                    text: "rate-overlimit".into(),
++                },
++            )),
++        )));
++        assert!(!is_group_identity_rejection(&throttled));
+     }
+ 
+     /// Sign fictitious key-index details with the shared test account.
+diff --git a/src/usync/ordinary_recovery_tests.rs b/src/usync/ordinary_recovery_tests.rs
+index 50df33ee..57b895bb 100644
+--- a/src/usync/ordinary_recovery_tests.rs
++++ b/src/usync/ordinary_recovery_tests.rs
+@@ -3684,14 +3684,12 @@ async fn group_refresh_anchor_lookups_overlap_and_keep_the_unavailable_members_d
+                 .await
+         })
+     };
+-    for (chunk, window) in users
+-        .chunks(crate::prekeys::ADV_BOOTSTRAP_CONCURRENCY)
+-        .enumerate()
+-    {
++    let mut next_frame = 0;
++    for window in users.chunks(crate::prekeys::ADV_BOOTSTRAP_CONCURRENCY) {
+         let mut requests = vec![];
+-        for offset in 0..window.len() {
+-            let frame = chunk * crate::prekeys::ADV_BOOTSTRAP_CONCURRENCY + offset;
+-            let iq = decode_sent_iq(&transport, frame).await;
++        for _ in 0..window.len() {
++            let iq = decode_sent_iq(&transport, next_frame).await;
++            next_frame += 1;
+             let node = iq.get();
+             let user = node
+                 .get_optional_child("key")
+@@ -3705,10 +3703,7 @@ async fn group_refresh_anchor_lookups_overlap_and_keep_the_unavailable_members_d
+             requests.push((user, id));
+         }
+         // All requests in this window reached the transport before its first reply.
+-        assert_eq!(
+-            transport.sent_count(),
+-            chunk * crate::prekeys::ADV_BOOTSTRAP_CONCURRENCY + window.len()
+-        );
++        assert_eq!(transport.sent_count(), next_frame);
+         for (user, id) in requests.into_iter().rev() {
+             let reply = if user == *unavailable {
+                 NodeBuilder::new("iq")
+@@ -3720,6 +3715,33 @@ async fn group_refresh_anchor_lookups_overlap_and_keep_the_unavailable_members_d
+             };
+             answer_iq(&client, &id, &reply).await;
+         }
++        if window.contains(unavailable) {
++            // The unavailable member's empty bundle spends the identity-query
++            // fallback; answer it empty too so the member stays unavailable.
++            let fallback = decode_sent_iq(&transport, next_frame).await;
++            next_frame += 1;
++            let node = fallback.get();
++            assert_eq!(
++                node.get_optional_child("identity")
++                    .unwrap()
++                    .get_optional_child("user")
++                    .unwrap()
++                    .attrs()
++                    .optional_jid("jid")
++                    .unwrap(),
++                *unavailable
++            );
++            let id = node.attrs().optional_string("id").unwrap().into_owned();
++            answer_iq(
++                &client,
++                &id,
++                &NodeBuilder::new("iq")
++                    .attr("type", "result")
++                    .children([NodeBuilder::new("list").build()])
++                    .build(),
++            )
++            .await;
++        }
+     }
+     let devices = refresh.await.unwrap().unwrap().unwrap();
+     assert!(devices.contains(&unavailable.with_device(3)));
+@@ -3734,7 +3756,8 @@ async fn group_refresh_anchor_lookups_overlap_and_keep_the_unavailable_members_d
+     for user in &users[1..] {
+         assert!(devices.contains(&user.with_device(7)));
+     }
+-    assert_eq!(transport.sent_count(), users.len());
++    // One bundle query per member plus the unavailable member's identity fallback.
++    assert_eq!(transport.sent_count(), users.len() + 1);
+     client.signal_shutdown_sync();
+ }
+ 
+@@ -3774,6 +3797,32 @@ async fn group_refresh_anchor_request_errors_and_strict_missing_bundles_abort_pu
+                 .build()
+         };
+         answer_iq(&client, &id, &reply).await;
++        if mode == DeviceListApplyMode::StrictRefresh {
++            // The empty bundle spends the identity-query fallback; answer it
++            // empty too so the missing-primary verdict stands.
++            let fallback = decode_sent_iq(&transport, 1).await;
++            let node = fallback.get();
++            assert_eq!(
++                node.get_optional_child("identity")
++                    .unwrap()
++                    .get_optional_child("user")
++                    .unwrap()
++                    .attrs()
++                    .optional_jid("jid")
++                    .unwrap(),
++                cold
++            );
++            let id = node.attrs().optional_string("id").unwrap().into_owned();
++            answer_iq(
++                &client,
++                &id,
++                &NodeBuilder::new("iq")
++                    .attr("type", "result")
++                    .children([NodeBuilder::new("list").build()])
++                    .build(),
++            )
++            .await;
++        }
+         let error = refresh.await.unwrap().unwrap_err();
+         if mode == DeviceListApplyMode::GroupRefresh {
+             assert!(
+diff --git a/wacore/src/iq/prekeys.rs b/wacore/src/iq/prekeys.rs
+index bea40dee..e037f397 100644
+--- a/wacore/src/iq/prekeys.rs
++++ b/wacore/src/iq/prekeys.rs
+@@ -195,6 +195,145 @@ impl IqSpec for PreKeyFetchSpec {
+     }
+ }
+ 
++/// Identity Keys Wire Format
++/// ```xml
++/// <!-- Request -->
++/// <iq xmlns="encrypt" type="get" to="s.whatsapp.net" id="...">
++///   <identity>
++///     <user jid="100000000000001@lid"/>
++///   </identity>
++/// </iq>
++///
++/// <!-- Response -->
++/// <iq from="s.whatsapp.net" id="..." type="result">
++///   <list>
++///     <user jid="100000000000001@lid">
++///       <type>[1 byte]</type>
++///       <identity>[32-byte identity public key]</identity>
++///     </user>
++///     <user jid="..."><error code="..." text="..."/></user>
++///   </list>
++/// </iq>
++/// ```
++///
++/// What WhatsApp Web sends for a contact whose identity it does not store
++/// yet, before trusting the contact's signed device list
++/// (`WAWebGetIdentityKeysJob.getAndStoreIdentityKeys`, called from
++/// `WAWebAdvSyncDeviceListApi`). It carries no pre-key and consumes none.
++#[derive(Debug, Clone)]
++pub struct IdentityKeysSpec {
++    pub jids: Vec<Jid>,
++}
++
++impl IdentityKeysSpec {
++    pub fn new(jids: Vec<Jid>) -> Self {
++        Self { jids }
++    }
++}
++
++/// One `<user>` of an identity-keys answer.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct IdentityKeyEntry {
++    pub jid: Jid,
++    pub identity: Result<[u8; 32], IdentityKeyUserError>,
++}
++
++/// Why one `<user>` of an otherwise successful identity-keys answer has no key.
++#[derive(Clone, PartialEq, Eq, thiserror::Error)]
++#[non_exhaustive]
++pub enum IdentityKeyUserError {
++    /// The server's per-user `<error>`.
++    #[error("identity key refused for user: code={code}, text={}", wacore_binary::diagnostics::ProtocolText::new(.text))]
++    Server { code: u16, text: String },
++    /// No 32-byte `<identity>` to read; only this user's entry is unusable.
++    #[error("malformed identity for user")]
++    Malformed,
++}
++
++// The server text stays on the typed error, but logs only ever see it as a protocol atom.
++impl std::fmt::Debug for IdentityKeyUserError {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        match self {
++            Self::Server { code, text } => f
++                .debug_struct("Server")
++                .field("code", code)
++                .field("text", &wacore_binary::diagnostics::ProtocolText::new(text))
++                .finish(),
++            Self::Malformed => f.write_str("Malformed"),
++        }
++    }
++}
++
++impl IdentityKeyUserError {
++    /// A verdict about this contact, unlike throttling (429) or a server fault (5xx).
++    pub fn is_refusal(&self) -> bool {
++        matches!(
++            self,
++            Self::Malformed
++                | Self::Server {
++                    code: 400 | 403 | 404 | 406,
++                    ..
++                }
++        )
++    }
++}
++
++impl IqSpec for IdentityKeysSpec {
++    type Response = Vec<IdentityKeyEntry>;
++    type Error = PreKeyParseError;
++
++    fn build_iq(&self) -> InfoQuery<'static> {
++        let users = self
++            .jids
++            .iter()
++            .map(|jid| NodeBuilder::new("user").attr("jid", jid).build());
++        InfoQuery::get(
++            "encrypt",
++            Jid::new("", Server::Pn),
++            Some(NodeContent::Nodes(vec![
++                NodeBuilder::new("identity").children(users).build(),
++            ])),
++        )
++    }
++
++    fn parse_response(&self, response: &NodeRef<'_>) -> Result<Self::Response, Self::Error> {
++        let list = required_child(response, "list")?;
++        let mut entries = Vec::new();
++        for user in list.get_children_by_tag("user") {
++            // A user the answer cannot attribute is left for the caller to miss.
++            let Some(jid) = user.attrs().optional_jid("jid") else {
++                continue;
++            };
++            let identity = if let Some(error) = user.get_optional_child("error") {
++                let mut attrs = error.attrs();
++                Err(IdentityKeyUserError::Server {
++                    code: attrs
++                        .optional_string("code")
++                        .and_then(|code| code.parse().ok())
++                        .unwrap_or(0),
++                    text: attrs
++                        .optional_string("text")
++                        .map(|text| text.into_owned())
++                        .unwrap_or_default(),
++                })
++            } else {
++                match user
++                    .get_optional_child("identity")
++                    .map(|node| node.content.as_ref())
++                {
++                    Some(Some(NodeContentRef::Bytes(bytes))) => {
++                        <[u8; 32]>::try_from(bytes.as_ref())
++                            .map_err(|_| IdentityKeyUserError::Malformed)
++                    }
++                    _ => Err(IdentityKeyUserError::Malformed),
++                }
++            };
++            entries.push(IdentityKeyEntry { jid, identity });
++        }
++        Ok(entries)
++    }
++}
++
+ /// Digest Key Bundle Wire Format
+ /// ```xml
+ /// <!-- Request -->
+@@ -968,6 +1107,132 @@ impl ProtocolNode for PreKeyBundleUserNode {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn identity_keys_spec_asks_identity_without_key_or_reason() {
++        let jid: Jid = "100000000000001@lid".parse().unwrap();
++        let iq = IdentityKeysSpec::new(vec![jid.clone()]).build_iq();
++        assert_eq!(iq.namespace, "encrypt");
++        assert_eq!(iq.query_type, crate::request::InfoQueryType::Get);
++        let Some(NodeContent::Nodes(nodes)) = &iq.content else {
++            panic!("Expected NodeContent::Nodes");
++        };
++        assert_eq!(nodes.len(), 1);
++        assert_eq!(nodes[0].tag, "identity");
++        let users: Vec<_> = nodes[0].get_children_by_tag("user").collect();
++        assert_eq!(users.len(), 1);
++        assert_eq!(users[0].attrs().optional_jid("jid"), Some(jid));
++        assert!(users[0].attrs().optional_string("reason").is_none());
++    }
++
++    #[test]
++    fn identity_keys_spec_reads_keys_and_per_user_errors() {
++        let ok: Jid = "100000000000001@lid".parse().unwrap();
++        let refused: Jid = "100000000000002@lid".parse().unwrap();
++        let response = NodeBuilder::new("iq")
++            .attr("type", "result")
++            .children([NodeBuilder::new("list")
++                .children([
++                    NodeBuilder::new("user")
++                        .attr("jid", &ok)
++                        .children([
++                            NodeBuilder::new("type").bytes(vec![5]).build(),
++                            NodeBuilder::new("identity").bytes(vec![7; 32]).build(),
++                        ])
++                        .build(),
++                    NodeBuilder::new("user")
++                        .attr("jid", &refused)
++                        .children([NodeBuilder::new("error")
++                            .attr("code", "404")
++                            .attr("text", "item-not-found")
++                            .build()])
++                        .build(),
++                ])
++                .build()])
++            .build();
++        let entries = IdentityKeysSpec::new(vec![ok.clone(), refused.clone()])
++            .parse_response(&response.as_node_ref())
++            .unwrap();
++        assert_eq!(
++            entries,
++            vec![
++                IdentityKeyEntry {
++                    jid: ok,
++                    identity: Ok([7; 32]),
++                },
++                IdentityKeyEntry {
++                    jid: refused,
++                    identity: Err(IdentityKeyUserError::Server {
++                        code: 404,
++                        text: "item-not-found".into(),
++                    }),
++                },
++            ]
++        );
++    }
++
++    #[test]
++    fn identity_keys_spec_keeps_a_malformed_identity_to_its_user() {
++        let short: Jid = "100000000000001@lid".parse().unwrap();
++        let ok: Jid = "100000000000002@lid".parse().unwrap();
++        let response = NodeBuilder::new("iq")
++            .attr("type", "result")
++            .children([NodeBuilder::new("list")
++                .children([
++                    NodeBuilder::new("user")
++                        .attr("jid", &short)
++                        .children([NodeBuilder::new("identity").bytes(vec![7; 31]).build()])
++                        .build(),
++                    NodeBuilder::new("user").build(),
++                    NodeBuilder::new("user")
++                        .attr("jid", &ok)
++                        .children([NodeBuilder::new("identity").bytes(vec![9; 32]).build()])
++                        .build(),
++                ])
++                .build()])
++            .build();
++        let entries = IdentityKeysSpec::new(vec![short.clone(), ok.clone()])
++            .parse_response(&response.as_node_ref())
++            .unwrap();
++        let identity = |jid: &Jid| {
++            entries
++                .iter()
++                .find(|entry| entry.jid == *jid)
++                .map(|entry| entry.identity.clone())
++        };
++        assert_eq!(identity(&short), Some(Err(IdentityKeyUserError::Malformed)));
++        assert_eq!(identity(&ok), Some(Ok([9; 32])));
++    }
++
++    #[test]
++    fn identity_key_error_text_is_not_a_log_payload() {
++        let error = IdentityKeyUserError::Server {
++            code: 500,
++            text: "secret detail from the server".into(),
++        };
++        for shown in [error.to_string(), format!("{error:?}")] {
++            assert!(shown.contains("500"), "{shown}");
++            assert!(!shown.contains("secret detail"), "{shown}");
++        }
++        assert!(
++            matches!(&error, IdentityKeyUserError::Server { text, .. } if text == "secret detail from the server")
++        );
++    }
++
++    #[test]
++    fn identity_key_refusals_exclude_throttling_and_server_faults() {
++        let server = |code| IdentityKeyUserError::Server {
++            code,
++            text: String::new(),
++        };
++        assert!(IdentityKeyUserError::Malformed.is_refusal());
++        for code in [400, 403, 404, 406] {
++            assert!(server(code).is_refusal(), "{code}");
++        }
++        for code in [0, 429, 500, 503] {
++            assert!(!server(code).is_refusal(), "{code}");
++        }
++    }
++
+     #[test]
+     fn test_prekey_count_spec_build_iq() {
+         let spec = PreKeyCountSpec::new();
