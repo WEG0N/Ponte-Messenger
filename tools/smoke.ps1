@@ -19,13 +19,19 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ("ponte-smoke-" + [guid]::NewGuid()
 New-Item -ItemType Directory -Force $work | Out-Null
 $out = Join-Path $work 'smoke.json'
 $run = Join-Path $work 'run'
+# O WebView2 do teste fica numa pasta própria (e quente entre rodadas): sem ela, ele usava a do Ponte instalado do
+# usuário (%LOCALAPPDATA%\dev.ponte.desktop\EBWebView), gravava ali o localStorage do motor simulado e, com o app do
+# usuário aberto, disputava a pasta com ele (1ª pintura de 11 s).
+$webview = Join-Path (Split-Path -Parent $PSScriptRoot) 'target\webview-teste'
 if ($Warmup) {
   & (Join-Path $PSScriptRoot 'measure-tree.ps1') -Exe $Exe -OutDir (Join-Path $work 'warmup') -IntervalMs 1000 -Env @{
     PONTE_DATA_DIR = (Join-Path $work 'warmup-data'); PONTE_SMOKE_OUT = (Join-Path $work 'warmup.json'); PONTE_ENGINE = $Engine
+    WEBVIEW2_USER_DATA_FOLDER = $webview
   } | Out-Null
 }
 & (Join-Path $PSScriptRoot 'measure-tree.ps1') -Exe $Exe -OutDir $run -IntervalMs 1000 -Env @{
   PONTE_DATA_DIR = (Join-Path $work 'data'); PONTE_SMOKE_OUT = $out; PONTE_ENGINE = $Engine
+  WEBVIEW2_USER_DATA_FOLDER = $webview
 } | Out-Null
 
 if (-not (Test-Path $out)) { throw "o app não sinalizou a 1ª pintura (sem $out)" }

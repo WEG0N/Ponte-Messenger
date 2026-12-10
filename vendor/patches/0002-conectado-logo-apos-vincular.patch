@@ -1,8 +1,8 @@
 diff --git a/src/client/node_io.rs b/src/client/node_io.rs
-index ba2ad286..700055e5 100644
+index 7632d58e..c3863cb7 100644
 --- a/src/client/node_io.rs
 +++ b/src/client/node_io.rs
-@@ -1819,6 +1819,41 @@ impl Client {
+@@ -1831,6 +1831,41 @@ impl Client {
              // The server sends <ib><offline count="X"/></ib> after we exit passive mode.
              #[cfg(feature = "bench-harness")]
              _startup_task.finish_before_offline();

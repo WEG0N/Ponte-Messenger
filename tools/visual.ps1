@@ -104,6 +104,8 @@ foreach ($look in $Looks) {
   $psi.EnvironmentVariables['PONTE_DATA_DIR'] = $data
   $psi.EnvironmentVariables['PONTE_APPEARANCE'] = $look
   $psi.EnvironmentVariables['PONTE_SNAPSHOT_DIR'] = $out
+  # Pasta própria do WebView2, fora da do Ponte instalado do usuário (ver tools/smoke.ps1).
+  $psi.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER'] = Join-Path (Split-Path -Parent $PSScriptRoot) 'target\webview-teste'
   $p = [Diagnostics.Process]::Start($psi)
   if (-not $p.WaitForExit(90000)) {
     $p.Kill()

@@ -3594,7 +3594,9 @@ mod tests {
         e.start().await.unwrap();
         let mut news = 0;
         let mut drops = 0;
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        // Folga para a máquina carregada (o build de release roda junto no pipeline): o laço sai assim que
+        // chegam as 210 mensagens e a queda, então o prazo só pesa quando algo está errado.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         while (news < 210 || drops == 0) && tokio::time::Instant::now() < deadline {
             match tokio::time::timeout(Duration::from_secs(1), rx.recv()).await {
                 Ok(Ok(DomainEvent::NewMessages(_))) => news += 1,

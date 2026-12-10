@@ -3,6 +3,34 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.16
+
+Biblioteca do WhatsApp atualizada, com correções em chamadas e na conexão.
+
+- **Biblioteca do WhatsApp em dia:** o Ponte passa a usar a versão de 10 de dezembro da biblioteca que fala com o
+  WhatsApp, com 73 mudanças desde a anterior. A correção dos envios a grupos da 0.1.15 agora vem dela.
+- **Chamadas recebidas:** a chamada continua tocando no Ponte quando outro aparelho seu a recusa, e uma chamada que
+  já acabou não toca mais ao reconectar.
+- **Chamadas feitas:** quem recebe vê desde o início se o seu microfone está desligado.
+- **Vídeo:** a orientação da imagem não pula mais entre quadros, e o vídeo em chamadas de grupo começa sem a troca de
+  sinais das chamadas a dois.
+- **Ao reconectar:** as mensagens que chegaram com o Ponte fechado são baixadas num ritmo que não sobrecarrega a
+  conexão.
+
+<!-- en -->
+
+WhatsApp library updated, with fixes to calls and to the connection.
+
+- **WhatsApp library up to date:** Ponte now uses the December 10 version of the library that talks to WhatsApp, with
+  73 changes since the previous one. The group send fix from 0.1.15 now comes from it.
+- **Incoming calls:** a call keeps ringing in Ponte when another of your devices declines it, and a call that already
+  ended no longer rings on reconnect.
+- **Outgoing calls:** the other person sees from the start whether your microphone is off.
+- **Video:** the picture's orientation no longer jumps between frames, and video in group calls starts without the
+  handshake one-to-one calls use.
+- **On reconnect:** messages that arrived while Ponte was closed are downloaded at a pace that doesn't overload the
+  connection.
+
 ## 0.1.15
 
 Envios em grupo voltando a funcionar: fotos, reações e votos em enquete.
