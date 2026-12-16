@@ -3,6 +3,43 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.17
+
+Biblioteca do WhatsApp atualizada de novo, com envios a grupos e conexão mais firmes.
+
+- **Biblioteca do WhatsApp em dia:** o Ponte passa a usar a versão de 16 de dezembro da biblioteca que fala com o
+  WhatsApp, com 138 mudanças desde a 0.1.16.
+- **Grupos:** um participante que o servidor recusa pelo número volta a receber pelo outro identificador dele, um
+  aparelho com endereço errado não trava mais o envio para o resto do grupo, e a lista de participantes se recupera
+  sozinha quando fica corrompida.
+- **Conexão:** o Ponte não fica mais preso a uma conexão morta que parecia ativa, e quando o servidor pede para ir
+  mais devagar ele reconecta em vez de insistir.
+- **Fotos e arquivos:** quando o servidor de mídia pede para esperar, o Ponte espera em vez de tentar outros
+  servidores em sequência.
+- **Chamadas:** a qualidade se ajusta melhor à rede durante a chamada, e chamadas em grupo conectam por mais
+  servidores.
+- **Privacidade:** as confirmações de leitura seguem a sua configuração também em status e listas de transmissão, e
+  uma mudança nessa configuração feita no celular vale no Ponte na hora.
+- **Base do aplicativo:** Tauri 2.13.
+
+<!-- en -->
+
+WhatsApp library updated again, with steadier group sends and connection.
+
+- **WhatsApp library up to date:** Ponte now uses the December 16 version of the library that talks to WhatsApp,
+  with 138 changes since 0.1.16.
+- **Groups:** a participant the server refuses by phone number is reached again through their other identifier, a
+  wrongly addressed device no longer blocks the send to the rest of the group, and the participant list recovers on
+  its own when it gets corrupted.
+- **Connection:** Ponte no longer gets stuck on a dead connection that looked alive, and when the server asks it to
+  slow down it reconnects instead of insisting.
+- **Photos and files:** when the media server asks to wait, Ponte waits instead of trying other servers one after
+  another.
+- **Calls:** quality adapts better to the network during the call, and group calls connect through more servers.
+- **Privacy:** read receipts follow your setting in status and broadcast lists too, and a change to that setting made
+  on the phone applies in Ponte right away.
+- **App foundation:** Tauri 2.13.
+
 ## 0.1.16
 
 Biblioteca do WhatsApp atualizada, com correções em chamadas e na conexão.

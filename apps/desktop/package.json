@@ -2,7 +2,7 @@
   "name": "ponte-desktop",
   "private": true,
   "license": "MIT",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,17 +12,17 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource/noto-color-emoji": "5.3.2",
-    "@tauri-apps/api": "2.12.5",
+    "@fontsource/noto-color-emoji": "5.3.4",
+    "@tauri-apps/api": "2.13.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-virtuoso": "4.18.24"
+    "react-virtuoso": "4.18.26"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4",
-    "@tauri-apps/cli": "2.12.6",
+    "@tauri-apps/cli": "2.13.1",
     "@testing-library/react": "^16",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "5.2.0",
     "emojibase-data": "18.0.0",

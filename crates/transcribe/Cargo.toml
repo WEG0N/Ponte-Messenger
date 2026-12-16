@@ -15,7 +15,8 @@ thiserror.workspace = true
 sha2.workspace = true
 hex.workspace = true
 # Mesmas opções da biblioteca do WhatsApp (sem dependências novas).
-ureq = { version = "3.3", default-features = false, features = ["rustls"] }
+# Até a 3.5: a partir da 3.6 o recurso "rustls" troca o ring pelo aws-lc-rs (C + CMake/NASM no build).
+ureq = { version = ">=3.3, <3.6", default-features = false, features = ["rustls"] }
 
 [lints]
 workspace = true

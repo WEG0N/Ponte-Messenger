@@ -191,6 +191,9 @@ async fn vet(url: &reqwest::Url) -> Result<(String, SocketAddr), String> {
 pub async fn fetch(url: &str) -> Result<Option<LinkCard>, String> {
     let original = ponte_core_domain::card::web_url(url).ok_or("link inválido")?;
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // O rustls 0.23.49 marcou o ring como obsoleto por não ter troca de chaves pós-quântica; o Ponte e a
+        // biblioteca do WhatsApp continuam no ring (o aws-lc-rs exige C, CMake e NASM no build).
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     let deadline = tokio::time::Instant::now() + TIMEOUT;
