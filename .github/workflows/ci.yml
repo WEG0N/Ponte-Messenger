@@ -64,6 +64,11 @@ jobs:
           New-Item -ItemType Directory -Force apps/desktop/dist | Out-Null
           cargo clippy --workspace --all-targets -- -D warnings
 
+      # Vitest 5 e jsdom 31 pedem Node 22.22+ ou 24.15+; o mesmo Node 24 usado localmente.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Frontend (dependências, tipos, testes)
         working-directory: apps/desktop
         run: |
