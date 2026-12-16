@@ -3,7 +3,7 @@
 // Uso (de apps/desktop): node ../../tools/i18n-extract.cjs [--check]
 const fs = require("fs");
 const path = require("path");
-const ts = require(path.resolve("node_modules/typescript"));
+const ts = require(path.resolve("node_modules/typescript-api")) // TS 6: o TypeScript 7 não tem mais esta API em JS;
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

@@ -12,7 +12,7 @@
 // Uso (de apps/desktop): node ../../tools/i18n-codemod.cjs [--dry] arquivos…
 const fs = require("fs");
 const path = require("path");
-const ts = require(path.resolve("node_modules/typescript"));
+const ts = require(path.resolve("node_modules/typescript-api")) // TS 6: o TypeScript 7 não tem mais esta API em JS;
 
 const TEXT_ATTRS = new Set(["aria-label", "title", "placeholder", "alt", "label", "hint", "actionLabel", "none", "text", "confirmLabel"]);
 const TEXT_PROPS = new Set(["label", "title", "text", "hint", "none", "placeholder"]);
