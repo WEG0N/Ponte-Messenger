@@ -13,6 +13,10 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_TARGET_DIR: C:\t
   PONTE_LOG: warn
+  # Sem informação de depuração nem compilação incremental: são a maior parte do target e, somadas ao cache
+  # restaurado, encheram o disco do runner na 0.1.17 (os error 112). O CI não usa nenhuma das duas.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
   # libclang para gerar as definições do whisper.cpp: no runner, o LLVM que já vem instalado (localmente é o pacote
   # extraído em tools/libclang, fora do repositório; a variável daqui vence a do .cargo/config.toml).
   LIBCLANG_PATH: C:\Program Files\LLVM\bin
@@ -41,8 +45,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\t
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'vendor/WHATSAPP_RUST_REV', 'rust-toolchain.toml') }}
-          restore-keys: cargo-${{ runner.os }}-
+          # v2: começa um cache novo, sem os artefatos com debuginfo do anterior (~6 GB comprimidos).
+          key: cargo-v2-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'vendor/WHATSAPP_RUST_REV', 'rust-toolchain.toml') }}
+          restore-keys: cargo-v2-${{ runner.os }}-
 
       - name: Licenças e avisos de segurança (cargo-deny)
         shell: pwsh
@@ -82,3 +87,8 @@ jobs:
         shell: pwsh
         # Com aquecimento: a máquina do CI é nova a cada vez, e a 1ª abertura do WebView2 nela levou 4,6 s.
         run: ./tools/smoke.ps1 -Exe "$env:CARGO_TARGET_DIR\release\ponte.exe" -Warmup
+
+      - name: Espaço em disco no fim
+        if: always()
+        shell: pwsh
+        run: Get-PSDrive C, D -ErrorAction SilentlyContinue | Format-Table Name, @{n='Livre (GB)';e={[math]::Round($_.Free/1GB,1)}}, @{n='Usado (GB)';e={[math]::Round($_.Used/1GB,1)}}
