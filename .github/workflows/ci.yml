@@ -11,7 +11,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_TARGET_DIR: C:\t
+  # No D: do runner (~220 GB livres); o C: termina com ~15 GB livres mesmo sem debuginfo.
+  CARGO_TARGET_DIR: D:\t
   PONTE_LOG: warn
   # Sem informação de depuração nem compilação incremental: são a maior parte do target e, somadas ao cache
   # restaurado, encheram o disco do runner na 0.1.17 (os error 112). O CI não usa nenhuma das duas.
@@ -44,7 +45,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            C:\t
+            D:\t
           # v2: começa um cache novo, sem os artefatos com debuginfo do anterior (~6 GB comprimidos).
           key: cargo-v2-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'vendor/WHATSAPP_RUST_REV', 'rust-toolchain.toml') }}
           restore-keys: cargo-v2-${{ runner.os }}-
