@@ -27,6 +27,8 @@ function QrPanel({ deviceName }: { deviceName: string }) {
 
   useEffect(() => {
     void commands.currentPairingQr().then((q) => q && setQr(q));
+    // A tela pode ter sido recarregada depois do aviso de QR esgotado: sem isto ela ficava em "Gerando o QR…".
+    void commands.pairingQrExhausted().then((x) => x && setExhausted(true));
     const a = events.pairingQrEvent.listen((e) => {
       setExhausted(false);
       setQr(e.payload as PairingQr);

@@ -3,8 +3,8 @@
 //!
 //! Comandos são assíncronos: rodam no runtime do Tokio, nunca na thread principal da janela.
 
-use ponte_core_domain::ConnectionState;
 use ponte_core_domain::chat::{Activity, ChatAction, MessageAction, MessageKind, Quote, SyncFact};
+use ponte_core_domain::{ConnectionState, DomainEvent};
 use ponte_sync::{ChatFilter, ChatList, ContactView, MessageView};
 use ponte_wa_adapter::{EngineError, ReadMark, WaEngine, now_ms};
 use serde::{Deserialize, Serialize};
@@ -115,10 +115,21 @@ async fn current_pairing_qr(core: State<'_, Core>) -> Result<Option<PairingQr>, 
     Ok(core.last_qr.lock().map_err(|e| e.to_string())?.clone())
 }
 
+/// Se os QR da vinculação acabaram sem ser lidos (a tela pode ter sido recarregada depois do aviso).
+#[tauri::command]
+#[specta::specta]
+async fn pairing_qr_exhausted(core: State<'_, Core>) -> Result<bool, String> {
+    Ok(core.qr_exhausted.load(std::sync::atomic::Ordering::Acquire))
+}
+
 /// Vinculação por número (A02): devolve o código de 8 caracteres para digitar no celular.
 #[tauri::command]
 #[specta::specta]
-async fn request_pair_code(core: State<'_, Core>, phone: String) -> Result<String, String> {
+async fn request_pair_code(
+    app: AppHandle,
+    core: State<'_, Core>,
+    phone: String,
+) -> Result<String, String> {
     let engine = core
         .session
         .read()
@@ -126,6 +137,36 @@ async fn request_pair_code(core: State<'_, Core>, phone: String) -> Result<Strin
         .engine
         .clone()
         .ok_or("nenhum motor ativo")?;
+    if core.qr_exhausted.load(std::sync::atomic::Ordering::Acquire) {
+        // Quando os QR acabam, a biblioteca encerra a conexão; sem ela o pedido de código não chega ao servidor.
+        // Reconecta e espera o primeiro QR (sinal de que a conexão de vinculação está de pé).
+        let _ = engine.stop().await;
+        let mut rx = engine.subscribe();
+        crate::start_engine(&app, engine.clone())
+            .await
+            .map_err(|e| e.to_string())?;
+        let ready = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+            loop {
+                if !core.qr_exhausted.load(std::sync::atomic::Ordering::Acquire)
+                    && core.last_qr.lock().map(|q| q.is_some()).unwrap_or(false)
+                {
+                    break true;
+                }
+                match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+                    Ok(Ok(DomainEvent::PairingQr { .. })) => break true,
+                    Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) => break false,
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .unwrap_or(false);
+        if !ready {
+            return Err(
+                "não foi possível conectar ao WhatsApp para pedir o código; tente de novo".into(),
+            );
+        }
+    }
     let code = engine
         .request_pair_code(&phone)
         .await
@@ -1769,6 +1810,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .commands(tauri_specta::collect_commands![
             app_status,
             current_pairing_qr,
+            pairing_qr_exhausted,
             request_pair_code,
             restart_engine,
             logout,

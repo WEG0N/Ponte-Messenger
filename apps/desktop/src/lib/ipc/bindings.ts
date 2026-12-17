@@ -11,6 +11,8 @@ export const commands = {
 	appStatus: (options?: InvokeOptions) => __TAURI_INVOKE<AppStatus_Serialize>("app_status", undefined, options),
 	/**  QR atual, se houver (a janela pode ter sido recriada a partir da bandeja no meio da vinculação). */
 	currentPairingQr: (options?: InvokeOptions) => __TAURI_INVOKE<PairingQr | null>("current_pairing_qr", undefined, options),
+	/**  Se os QR da vinculação acabaram sem ser lidos (a tela pode ter sido recarregada depois do aviso). */
+	pairingQrExhausted: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("pairing_qr_exhausted", undefined, options),
 	/**  Vinculação por número (A02): devolve o código de 8 caracteres para digitar no celular. */
 	requestPairCode: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("request_pair_code", { phone }, options),
 	/**  Reinicia o motor: novo ciclo de QR (A01) ou "usar aqui" depois de sessão substituída (A06). */

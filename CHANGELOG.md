@@ -5,15 +5,25 @@ Cada seção vira as notas da versão publicada e o texto que o atualizador most
 
 ## 0.1.18
 
-Manutenção: ferramentas que montam a interface atualizadas.
+Vinculação por QR code e por número funcionando de novo.
 
+- **QR code e código por número:** na 0.1.17, o Ponte levava cerca de meio minuto para conseguir abrir a conexão
+  com o WhatsApp, e o QR demorava ou nem aparecia. Quando os QR acabavam sem ser lidos e a tela era aberta de novo,
+  ela ficava parada em "Gerando o QR…" em vez de oferecer um novo, e o pedido de código por número não chegava ao
+  WhatsApp. Agora a conexão abre na hora, a tela mostra "Gerar novo QR" quando os QR acabam, e o código por número
+  reconecta sozinho antes de ser pedido.
 - **Por dentro:** as ferramentas usadas para montar e testar a interface do Ponte foram atualizadas para as versões
   mais novas (Vite 8, Vitest 5 e TypeScript 7). Nada muda no uso; a interface é a mesma da 0.1.17.
 
 <!-- en -->
 
-Maintenance: the tools that build the interface were updated.
+Linking by QR code and by phone number works again.
 
+- **QR code and phone number code:** in 0.1.17, Ponte took about half a minute to open the connection to WhatsApp,
+  and the QR code was slow to appear or didn't appear at all. When the QR codes ran out unread and the screen was
+  opened again, it stayed on "Generating the QR code…" instead of offering a new one, and the phone number code request
+  didn't reach WhatsApp. Now the connection opens right away, the screen shows "Generate a new QR code" when the codes run
+  out, and the phone number code reconnects on its own before being requested.
 - **Under the hood:** the tools used to build and test Ponte's interface were updated to their newest versions
   (Vite 8, Vitest 5 and TypeScript 7). Nothing changes in use; the interface is the same as in 0.1.17.
 

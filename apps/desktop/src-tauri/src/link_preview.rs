@@ -187,15 +187,20 @@ async fn vet(url: &reqwest::Url) -> Result<(String, SocketAddr), String> {
     Ok((host, addrs[0]))
 }
 
-/// Busca a página e lê a prévia; `None` quando não há o que mostrar.
-pub async fn fetch(url: &str) -> Result<Option<LinkCard>, String> {
-    let original = ponte_core_domain::card::web_url(url).ok_or("link inválido")?;
+/// Instala o ring como provedor de criptografia do rustls para o processo, se ainda não houver um.
+/// O rustls 0.23.49 marcou o ring como obsoleto por não ter troca de chaves pós-quântica; o Ponte e a biblioteca do
+/// WhatsApp continuam nele (o aws-lc-rs exige C, CMake e NASM no build).
+pub fn install_tls_provider() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
-        // O rustls 0.23.49 marcou o ring como obsoleto por não ter troca de chaves pós-quântica; o Ponte e a
-        // biblioteca do WhatsApp continuam no ring (o aws-lc-rs exige C, CMake e NASM no build).
         #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
+}
+
+/// Busca a página e lê a prévia; `None` quando não há o que mostrar.
+pub async fn fetch(url: &str) -> Result<Option<LinkCard>, String> {
+    let original = ponte_core_domain::card::web_url(url).ok_or("link inválido")?;
+    install_tls_provider();
     let deadline = tokio::time::Instant::now() + TIMEOUT;
     let mut current = reqwest::Url::parse(&original).map_err(|_| "link inválido".to_owned())?;
     for _ in 0..=MAX_REDIRECTS {

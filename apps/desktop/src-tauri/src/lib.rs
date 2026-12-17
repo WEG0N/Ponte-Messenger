@@ -75,6 +75,8 @@ pub struct Core {
     pub session: tokio::sync::RwLock<session::Session>,
     pub engine_kind: EngineKind,
     pub last_qr: Mutex<Option<PairingQr>>,
+    /// Os QR desta vinculação acabaram e a biblioteca encerrou a conexão; volta a `false` com o próximo QR.
+    pub qr_exhausted: std::sync::atomic::AtomicBool,
     /// Há um aviso "conversas mudaram" agendado (agrupamento de rajadas).
     pub chats_dirty: std::sync::atomic::AtomicBool,
     /// Acorda a fila de saída na hora (mensagem nova).
@@ -104,6 +106,9 @@ fn data_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn boot_core(app: &AppHandle) -> Core {
+    // Um provedor de criptografia do rustls para o processo todo, antes de qualquer conexão: na 0.1.17 a conexão
+    // com o WhatsApp falhou por ~30 s com "No rustls crypto provider configured" até outra parte instalar um.
+    link_preview::install_tls_provider();
     let dir = data_dir(app);
     let _ = std::fs::create_dir_all(&dir);
     applock::init(&dir);
@@ -122,6 +127,7 @@ fn boot_core(app: &AppHandle) -> Core {
         session: tokio::sync::RwLock::new(s),
         engine_kind,
         last_qr: Mutex::new(None),
+        qr_exhausted: std::sync::atomic::AtomicBool::new(false),
         chats_dirty: std::sync::atomic::AtomicBool::new(false),
         outbox_wake: Arc::new(tokio::sync::Notify::new()),
         outbox_task: Mutex::new(None),
@@ -219,6 +225,10 @@ async fn start_engine_inner(
                 } => {
                     // Só a validade vai para o log; o conteúdo do QR é segredo.
                     tracing::info!(valid_for_secs, "QR de vinculação recebido");
+                    handle
+                        .state::<Core>()
+                        .qr_exhausted
+                        .store(false, std::sync::atomic::Ordering::Release);
                     match qr_svg(code.expose()) {
                         Ok(svg) => {
                             let qr = PairingQr {
@@ -236,6 +246,11 @@ async fn start_engine_inner(
                     }
                 }
                 DomainEvent::PairingQrExhausted => {
+                    tracing::info!("QR de vinculação esgotado; espera \"Gerar novo QR\"");
+                    handle
+                        .state::<Core>()
+                        .qr_exhausted
+                        .store(true, std::sync::atomic::Ordering::Release);
                     *handle
                         .state::<Core>()
                         .last_qr

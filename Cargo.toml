@@ -31,6 +31,10 @@ whatsapp-rust = { path = "vendor/whatsapp-rust", default-features = false, featu
     "tokio-runtime",
     "ureq-client",
     "tokio-native",
+    # Criptografia do TLS da conexão (WebSocket) e do HTTP de mídia. Desde 56b20548 ela vem num recurso próprio,
+    # ligado só no padrão da biblioteca; sem ele a conexão falhava com "No rustls crypto provider configured" até
+    # outra parte do app instalar um provedor (0.1.17: QR atrasado ou ausente).
+    "ring",
     # Chamadas (Fase 10): sinalização, relay, SRTP e codecs (MLow e Opus) da biblioteca.
     "voip",
 ] }

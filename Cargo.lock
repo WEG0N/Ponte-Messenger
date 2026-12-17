@@ -7091,6 +7091,7 @@ dependencies = [
  "http",
  "httparse",
  "rand 0.10.5",
+ "ring",
  "rustls-pki-types",
  "sha1_smol",
  "simdutf8",
