@@ -3,6 +3,20 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.18
+
+Manutenção: ferramentas que montam a interface atualizadas.
+
+- **Por dentro:** as ferramentas usadas para montar e testar a interface do Ponte foram atualizadas para as versões
+  mais novas (Vite 8, Vitest 5 e TypeScript 7). Nada muda no uso; a interface é a mesma da 0.1.17.
+
+<!-- en -->
+
+Maintenance: the tools that build the interface were updated.
+
+- **Under the hood:** the tools used to build and test Ponte's interface were updated to their newest versions
+  (Vite 8, Vitest 5 and TypeScript 7). Nothing changes in use; the interface is the same as in 0.1.17.
+
 ## 0.1.17
 
 Biblioteca do WhatsApp atualizada de novo, com envios a grupos e conexão mais firmes.
