@@ -1,5 +1,5 @@
 diff --git a/wacore/src/voip/engine.rs b/wacore/src/voip/engine.rs
-index d64a79f1..558de6a9 100644
+index 5db4dd48..35d04d3e 100644
 --- a/wacore/src/voip/engine.rs
 +++ b/wacore/src/voip/engine.rs
 @@ -24,7 +24,7 @@ use super::audio::{
@@ -9,9 +9,9 @@ index d64a79f1..558de6a9 100644
 -use super::group_audio::ParticipantAudioMixer;
 +use super::group_audio::{ParticipantAudioMixer, SpeakerTracker};
  use super::group_media::{
-     GroupAudioReject, GroupEpochApply, GroupMediaError, GroupMediaRegistry, GroupMediaStream,
-     GroupRosterApply, group_device_is_local,
-@@ -1186,6 +1186,8 @@ struct GroupEngineState {
+     GroupAudioRejectInternal, GroupEpochApply, GroupMediaError, GroupMediaRegistry,
+     GroupMediaStream, GroupRosterApply, group_device_is_local,
+@@ -1187,6 +1187,8 @@ struct GroupEngineState {
      reaction_last_seen: HashMap<String, ReactionWatermark>,
      pending_reactions: VecDeque<PendingReaction>,
      mixer: ParticipantAudioMixer,
@@ -20,7 +20,7 @@ index d64a79f1..558de6a9 100644
      video_orientations: HashMap<Jid, u8>,
      audio_reception: HashMap<String, RtpReceptionStats>,
      video_reception: HashMap<String, RtpReceptionStats>,
-@@ -1619,6 +1621,7 @@ impl CallEngine {
+@@ -1620,6 +1622,7 @@ impl CallEngine {
              reaction_last_seen: HashMap::new(),
              pending_reactions: VecDeque::new(),
              mixer: ParticipantAudioMixer::new(),
@@ -28,7 +28,7 @@ index d64a79f1..558de6a9 100644
              video_orientations: HashMap::new(),
              audio_reception: HashMap::new(),
              video_reception: HashMap::new(),
-@@ -2818,6 +2821,14 @@ impl CallEngine {
+@@ -2840,6 +2843,14 @@ impl CallEngine {
          }
          self.poll_audio_health(now);
          self.retransmit_group_reactions(now);
@@ -43,7 +43,7 @@ index d64a79f1..558de6a9 100644
      }
  
      /// Media counters for this call. Additive for the call's life; sample twice for a rate.
-@@ -4453,6 +4464,7 @@ impl CallEngine {
+@@ -4494,6 +4505,7 @@ impl CallEngine {
                          self.media_stats.audio_frames_concealed.saturating_add(1);
                  }
              }
@@ -51,7 +51,7 @@ index d64a79f1..558de6a9 100644
              group.mixer.push(&participant_id, &pcm);
              // Not a `return`: without the built-in codec nothing follows, and clippy denies the
              // dead one. The MLOW branch below is the whole remainder either way.
-@@ -4508,6 +4520,7 @@ impl CallEngine {
+@@ -4549,6 +4561,7 @@ impl CallEngine {
                      group.mixer.reset(&participant.participant_id);
                      pcm.clear();
                  }

@@ -77,8 +77,10 @@ pub struct Core {
     pub last_qr: Mutex<Option<PairingQr>>,
     /// Os QR desta vinculação acabaram e a biblioteca encerrou a conexão; volta a `false` com o próximo QR.
     pub qr_exhausted: std::sync::atomic::AtomicBool,
-    /// Há um aviso "conversas mudaram" agendado (agrupamento de rajadas).
-    pub chats_dirty: std::sync::atomic::AtomicBool,
+    /// Mudanças em conversas ainda não avisadas à interface; acima de zero, há um aviso marcado.
+    pub chats_dirty: std::sync::atomic::AtomicU32,
+    /// Espera atual (ms) antes de avisar a interface; cresce só em rajadas ([`group_delay`]).
+    pub chats_delay: std::sync::atomic::AtomicU32,
     /// Acorda a fila de saída na hora (mensagem nova).
     pub outbox_wake: Arc<tokio::sync::Notify>,
     /// Laço da fila de saída do motor atual (um só por vez).
@@ -128,7 +130,8 @@ fn boot_core(app: &AppHandle) -> Core {
         engine_kind,
         last_qr: Mutex::new(None),
         qr_exhausted: std::sync::atomic::AtomicBool::new(false),
-        chats_dirty: std::sync::atomic::AtomicBool::new(false),
+        chats_dirty: std::sync::atomic::AtomicU32::new(0),
+        chats_delay: std::sync::atomic::AtomicU32::new(GROUP_MIN_MS),
         outbox_wake: Arc::new(tokio::sync::Notify::new()),
         outbox_task: Mutex::new(None),
         voice: Mutex::new(None),
@@ -173,18 +176,43 @@ async fn start_engine_inner(
     let mut rx = engine.subscribe();
     engine.start().await?;
     start_outbox(&handle, engine.clone()).await;
+    // Avisos do Windows num trabalho à parte: cada um consulta o banco e o sistema, e numa rajada isso atrasava o
+    // estado da conexão e as chamadas. O que chega enquanto um lote é mostrado vira um aviso só por conversa.
+    let (news, mut news_rx) =
+        tokio::sync::mpsc::unbounded_channel::<Vec<ponte_core_domain::NewMessage>>();
+    let h = handle.clone();
     tauri::async_runtime::spawn(async move {
+        let mut lists = Vec::new();
+        while news_rx.recv_many(&mut lists, 1_024).await > 0 {
+            notify_new(&h, lists.drain(..).flatten().collect()).await;
+        }
+    });
+    // Fraca: o encaminhador termina quando o motor deixa de existir.
+    let current = Arc::downgrade(&engine);
+    drop(engine);
+    tauri::async_runtime::spawn(async move {
+        let mut shown: Option<ConnectionState> = None;
         loop {
             let ev = match rx.recv().await {
                 Ok(ev) => ev,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                     tracing::warn!(perdidos = n, "eventos atrasados");
-                    continue;
+                    // O que se perdeu pode ser a mudança de estado: confere com o motor e recarrega as conversas.
+                    chats_changed(&handle);
+                    match current.upgrade().map(|e| e.state()) {
+                        Some(s) if shown.as_ref() != Some(&s) => DomainEvent::ConnectionChanged(s),
+                        _ => continue,
+                    }
                 }
                 Err(_) => break,
             };
             match ev {
                 DomainEvent::ConnectionChanged(s) => {
+                    // Já mostrado ao conferir o estado depois de um atraso.
+                    if shown.as_ref() == Some(&s) {
+                        continue;
+                    }
+                    shown = Some(s.clone());
                     tracing::info!(estado = ?s, "conexão mudou");
                     let core = handle.state::<Core>();
                     if !matches!(s, ConnectionState::Pairing | ConnectionState::NotLinked) {
@@ -209,10 +237,13 @@ async fn start_engine_inner(
                             .get_webview_window("main")
                             .and_then(|w| w.is_focused().ok())
                             .unwrap_or(false);
-                        let e = handle.state::<Core>().session.read().await.engine.clone();
-                        if let Some(e) = e {
-                            let _ = e.set_presence(focused).await;
-                        }
+                        let h = handle.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let e = h.state::<Core>().session.read().await.engine.clone();
+                            if let Some(e) = e {
+                                let _ = e.set_presence(focused).await;
+                            }
+                        });
                     }
                     if s == ConnectionState::LoggedOut {
                         wipe_and_restart(&handle).await;
@@ -261,26 +292,7 @@ async fn start_engine_inner(
                 DomainEvent::PairingCodeFailed { retry_in_secs } => {
                     let _ = PairingCodeFailedEvent { retry_in_secs }.emit(&handle);
                 }
-                DomainEvent::ChatsChanged => {
-                    // Agrupa rajadas (histórico chega em muitos blocos): no máximo um aviso a cada 150 ms.
-                    let core = handle.state::<Core>();
-                    if !core
-                        .chats_dirty
-                        .swap(true, std::sync::atomic::Ordering::AcqRel)
-                    {
-                        let h = handle.clone();
-                        tauri::async_runtime::spawn(async move {
-                            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-                            h.state::<Core>()
-                                .chats_dirty
-                                .store(false, std::sync::atomic::Ordering::Release);
-                            let _ = ChatsChangedEvent.emit(&h);
-                            update_badge(&h).await;
-                            // Mídias apagadas na conversa saem do disco.
-                            media::sweep_trash(&h.state::<Core>()).await;
-                        });
-                    }
-                }
+                DomainEvent::ChatsChanged => chats_changed(&handle),
                 DomainEvent::HistorySyncProgress { percent } => {
                     let _ = HistorySyncProgressEvent { percent }.emit(&handle);
                 }
@@ -296,7 +308,9 @@ async fn start_engine_inner(
                     }
                     .emit(&handle);
                 }
-                DomainEvent::NewMessages(list) => notify_new(&handle, list).await,
+                DomainEvent::NewMessages(list) => {
+                    let _ = news.send(list);
+                }
                 DomainEvent::IncomingCall {
                     call_id,
                     from,
@@ -413,6 +427,44 @@ async fn start_engine_inner(
         }
     });
     Ok(())
+}
+
+/// Menor e maior espera (ms) entre dois avisos de "conversas mudaram" à interface.
+const GROUP_MIN_MS: u32 = 150;
+const GROUP_MAX_MS: u32 = 1_000;
+
+/// Espera do próximo aviso, dado o anterior e quantas mudanças ele juntou. No uso normal fica em 150 ms; numa rajada
+/// (a sincronização ao conectar) cresce até 1 s, para a interface não reler as conversas sete vezes por segundo.
+fn group_delay(prev_ms: u32, changes: u32) -> u32 {
+    if changes >= 5 {
+        (prev_ms * 2).min(GROUP_MAX_MS)
+    } else {
+        GROUP_MIN_MS
+    }
+}
+
+/// Avisa a interface que conversas mudaram, juntando as mudanças próximas.
+fn chats_changed(app: &AppHandle) {
+    use std::sync::atomic::Ordering::AcqRel;
+    let core = app.state::<Core>();
+    if core.chats_dirty.fetch_add(1, AcqRel) > 0 {
+        return; // já há um aviso marcado
+    }
+    let delay = core.chats_delay.load(std::sync::atomic::Ordering::Acquire);
+    let h = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(delay.into())).await;
+        let core = h.state::<Core>();
+        let changes = core.chats_dirty.swap(0, AcqRel);
+        core.chats_delay.store(
+            group_delay(delay, changes),
+            std::sync::atomic::Ordering::Release,
+        );
+        let _ = ChatsChangedEvent.emit(&h);
+        update_badge(&h).await;
+        // Mídias apagadas na conversa saem do disco.
+        media::sweep_trash(&core).await;
+    });
 }
 
 /// (Re)inicia o laço da fila de saída para o motor atual. O anterior, se houver, é encerrado: dois laços
@@ -951,4 +1003,17 @@ pub(crate) fn uptime_ms() -> u128 {
         .get()
         .map(|t| t.elapsed().as_millis())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod group_tests {
+    #[test]
+    fn chat_reloads_slow_down_only_in_bursts() {
+        assert_eq!(super::group_delay(150, 1), 150);
+        assert_eq!(super::group_delay(150, 30), 300);
+        assert_eq!(super::group_delay(600, 30), 1_000);
+        assert_eq!(super::group_delay(1_000, 30), 1_000);
+        // Acabou a rajada: volta na hora.
+        assert_eq!(super::group_delay(1_000, 2), 150);
+    }
 }

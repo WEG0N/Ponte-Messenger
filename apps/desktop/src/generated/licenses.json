@@ -14,21 +14,9 @@
 },
 {
 "name": "aead",
-"version": "0.5.2",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/RustCrypto/traits"
-},
-{
-"name": "aead",
 "version": "0.6.1",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/traits"
-},
-{
-"name": "aes",
-"version": "0.8.4",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/RustCrypto/block-ciphers"
 },
 {
 "name": "aes",
@@ -104,19 +92,7 @@
 },
 {
 "name": "asn1-rs",
-"version": "0.6.2",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/rusticata/asn1-rs.git"
-},
-{
-"name": "asn1-rs",
 "version": "0.7.2",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/rusticata/asn1-rs.git"
-},
-{
-"name": "asn1-rs-derive",
-"version": "0.5.1",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/rusticata/asn1-rs.git"
 },
@@ -218,12 +194,6 @@
 },
 {
 "name": "bitflags",
-"version": "1.3.2",
-"license": "MIT/Apache-2.0",
-"url": "https://github.com/bitflags/bitflags"
-},
-{
-"name": "bitflags",
 "version": "2.13.2",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/bitflags/bitflags"
@@ -242,7 +212,7 @@
 },
 {
 "name": "block-buffer",
-"version": "0.12.2",
+"version": "0.12.3",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/utils"
 },
@@ -254,13 +224,13 @@
 },
 {
 "name": "bon",
-"version": "3.10.3",
+"version": "3.11.0",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/elastio/bon"
 },
 {
 "name": "bon-macros",
-"version": "3.10.3",
+"version": "3.11.0",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/elastio/bon"
 },
@@ -380,9 +350,9 @@
 },
 {
 "name": "ccm",
-"version": "0.5.0",
+"version": "0.6.1",
 "license": "Apache-2.0 OR MIT",
-"url": "https://github.com/RustCrypto/AEADs/tree/master/ccm"
+"url": "https://github.com/RustCrypto/AEADs"
 },
 {
 "name": "cfb",
@@ -404,13 +374,7 @@
 },
 {
 "name": "cipher",
-"version": "0.4.4",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/RustCrypto/traits"
-},
-{
-"name": "cipher",
-"version": "0.5.2",
+"version": "0.5.3",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/traits"
 },
@@ -553,12 +517,6 @@
 "url": "https://github.com/RustCrypto/block-modes"
 },
 {
-"name": "ctr",
-"version": "0.9.2",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/RustCrypto/block-modes"
-},
-{
 "name": "ctutils",
 "version": "0.4.9",
 "license": "Apache-2.0 OR MIT",
@@ -628,12 +586,6 @@
 "name": "der-parser",
 "version": "10.0.0",
 "license": "MIT OR Apache-2.0",
-"url": "https://github.com/rusticata/der-parser.git"
-},
-{
-"name": "der-parser",
-"version": "9.0.0",
-"license": "MIT/Apache-2.0",
 "url": "https://github.com/rusticata/der-parser.git"
 },
 {
@@ -740,7 +692,7 @@
 },
 {
 "name": "dom_query",
-"version": "0.30.0",
+"version": "0.30.1",
 "license": "MIT",
 "url": "https://github.com/niklak/dom_query"
 },
@@ -1244,19 +1196,13 @@
 },
 {
 "name": "inout",
-"version": "0.1.4",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/RustCrypto/utils"
-},
-{
-"name": "inout",
 "version": "0.2.6",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/utils"
 },
 {
 "name": "inventory",
-"version": "0.3.26",
+"version": "0.3.27",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/dtolnay/inventory"
 },
@@ -1334,7 +1280,7 @@
 },
 {
 "name": "libc",
-"version": "0.2.191",
+"version": "0.2.192",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/rust-lang/libc"
 },
@@ -1448,7 +1394,7 @@
 },
 {
 "name": "md-5",
-"version": "0.10.6",
+"version": "0.11.0",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/hashes"
 },
@@ -1544,7 +1490,7 @@
 },
 {
 "name": "muda",
-"version": "0.22.2",
+"version": "0.22.3",
 "license": "Apache-2.0 OR MIT",
 "url": "https://github.com/tauri-apps/muda"
 },
@@ -1652,12 +1598,6 @@
 },
 {
 "name": "oid-registry",
-"version": "0.7.1",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/rusticata/oid-registry.git"
-},
-{
-"name": "oid-registry",
 "version": "0.8.1",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/rusticata/oid-registry.git"
@@ -1748,12 +1688,6 @@
 },
 {
 "name": "pem",
-"version": "3.0.6",
-"license": "MIT",
-"url": "https://github.com/jcreekmore/pem-rs.git"
-},
-{
-"name": "pem",
 "version": "4.0.1",
 "license": "MIT",
 "url": "https://github.com/jcreekmore/pem-rs.git"
@@ -1796,7 +1730,7 @@
 },
 {
 "name": "plist",
-"version": "1.10.5",
+"version": "1.11.0",
 "license": "MIT",
 "url": "https://github.com/ebarnard/rust-plist/"
 },
@@ -2102,31 +2036,31 @@
 },
 {
 "name": "rtc-crypto",
-"version": "0.21.4",
+"version": "0.21.5",
 "license": "MIT/Apache-2.0",
 "url": "https://github.com/webrtc-rs/rtc"
 },
 {
 "name": "rtc-datachannel",
-"version": "0.21.4",
+"version": "0.21.5",
 "license": "MIT/Apache-2.0",
 "url": "https://github.com/webrtc-rs/rtc"
 },
 {
 "name": "rtc-dtls",
-"version": "0.21.4",
+"version": "0.21.5",
 "license": "MIT/Apache-2.0",
 "url": "https://github.com/webrtc-rs/rtc"
 },
 {
 "name": "rtc-sctp",
-"version": "0.21.4",
+"version": "0.21.5",
 "license": "MIT/Apache-2.0",
 "url": "https://github.com/webrtc-rs/rtc"
 },
 {
 "name": "rtc-shared",
-"version": "0.21.4",
+"version": "0.21.5",
 "license": "MIT/Apache-2.0",
 "url": "https://github.com/webrtc-rs/rtc"
 },
@@ -2336,12 +2270,6 @@
 },
 {
 "name": "sha1",
-"version": "0.10.7",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/RustCrypto/hashes"
-},
-{
-"name": "sha1",
 "version": "0.11.0",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/RustCrypto/hashes"
@@ -2408,7 +2336,7 @@
 },
 {
 "name": "smallvec",
-"version": "1.16.6",
+"version": "1.16.7",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/smallvec/smallvec"
 },
@@ -2642,19 +2570,7 @@
 },
 {
 "name": "thiserror",
-"version": "1.0.69",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/dtolnay/thiserror"
-},
-{
-"name": "thiserror",
 "version": "2.0.21",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/dtolnay/thiserror"
-},
-{
-"name": "thiserror-impl",
-"version": "1.0.69",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/dtolnay/thiserror"
 },
@@ -2708,7 +2624,7 @@
 },
 {
 "name": "tokio",
-"version": "1.54.2",
+"version": "1.55.0",
 "license": "MIT",
 "url": "https://github.com/tokio-rs/tokio"
 },
@@ -2750,7 +2666,7 @@
 },
 {
 "name": "toml_edit",
-"version": "0.25.21+spec-1.1.0",
+"version": "0.25.22+spec-1.1.0",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/toml-rs/toml"
 },
@@ -2828,49 +2744,49 @@
 },
 {
 "name": "tract-core",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
 {
 "name": "tract-data",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
 {
 "name": "tract-extra",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
 {
 "name": "tract-hir",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
 {
 "name": "tract-linalg",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
 {
 "name": "tract-nnef",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
 {
 "name": "tract-onnx",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
 {
 "name": "tract-onnx-opl",
-"version": "0.23.11",
+"version": "0.23.12",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/sonos/tract"
 },
@@ -2996,37 +2912,37 @@
 },
 {
 "name": "wacore",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "wacore-appstate",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "wacore-binary",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "wacore-derive",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "wacore-libsignal",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT AND BSD-3-Clause",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "wacore-noise",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
@@ -3037,6 +2953,12 @@
 "url": "https://github.com/BurntSushi/walkdir"
 },
 {
+"name": "walkdir",
+"version": "3.1.1",
+"license": "Unlicense OR MIT",
+"url": "https://github.com/BurntSushi/walkdir"
+},
+{
 "name": "want",
 "version": "0.3.2",
 "license": "MIT",
@@ -3044,7 +2966,7 @@
 },
 {
 "name": "waproto",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT AND Apache-2.0",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
@@ -3086,25 +3008,25 @@
 },
 {
 "name": "whatsapp-rust",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "whatsapp-rust-sqlite-storage",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "whatsapp-rust-tokio-transport",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
 {
 "name": "whatsapp-rust-ureq-http-client",
-"version": "0.8.0",
+"version": "0.9.0",
 "license": "MIT",
 "url": "https://github.com/oxidezap/whatsapp-rust"
 },
@@ -3266,12 +3188,6 @@
 },
 {
 "name": "x509-parser",
-"version": "0.16.0",
-"license": "MIT OR Apache-2.0",
-"url": "https://github.com/rusticata/x509-parser.git"
-},
-{
-"name": "x509-parser",
 "version": "0.18.1",
 "license": "MIT OR Apache-2.0",
 "url": "https://github.com/rusticata/x509-parser.git"
@@ -3350,7 +3266,7 @@
 },
 {
 "name": "zip",
-"version": "9.9.0",
+"version": "9.10.0",
 "license": "MIT",
 "url": "https://github.com/zip-rs/zip2"
 },
@@ -3394,7 +3310,7 @@
 },
 {
 "name": "react-virtuoso",
-"version": "4.18.26",
+"version": "4.18.27",
 "license": "MIT",
 "url": "git+https://github.com/petyosi/react-virtuoso.git"
 },

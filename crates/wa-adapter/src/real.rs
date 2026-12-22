@@ -21,6 +21,7 @@ use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::prelude::{Bot, BotHandle, Client, Event, InboundMessage, Jid};
 use whatsapp_rust::types::durability_hook::{HistorySyncCaptureHook, InboundDurabilityHook};
 
+use crate::inbox::{self, InboxHandle};
 use crate::{
     EngineError, MemberRefused, MsgRef, ReadMark, SyncSink, WaEngine, convert,
     fact_for_message_action, facts_for_action, map, normalize_phone, now_ms, protocol_db,
@@ -29,7 +30,9 @@ use ponte_core_domain::group::{GroupAction, GroupInfo, GroupMember, GroupRole};
 
 /// Mensagens enviadas por este motor aguardando a confirmação do servidor: id → conversa.
 /// O ACK do servidor traz só o id; a conversa vem daqui.
-type Inflight = Arc<Mutex<HashMap<String, String>>>;
+pub(crate) type Inflight = Arc<Mutex<HashMap<String, String>>>;
+
+pub(crate) type SharedState = Arc<Mutex<ConnectionState>>;
 
 /// Nome do dispositivo mostrado no celular.
 pub const DEVICE_NAME: &str = "Ponte Messenger";
@@ -37,6 +40,7 @@ pub const DEVICE_NAME: &str = "Ponte Messenger";
 struct Running {
     handle: BotHandle,
     client: Arc<Client>,
+    inbox: InboxHandle,
 }
 
 pub struct WhatsAppRustEngine {
@@ -44,7 +48,7 @@ pub struct WhatsAppRustEngine {
     key: Arc<MasterKey>,
     sink: Arc<dyn SyncSink>,
     tx: broadcast::Sender<DomainEvent>,
-    state: Arc<Mutex<ConnectionState>>,
+    state: SharedState,
     running: tokio::sync::Mutex<Option<Running>>,
     inflight: Inflight,
     calls: CallsState,
@@ -52,7 +56,7 @@ pub struct WhatsAppRustEngine {
 
 /// Chamadas: ofertas tocando, chamadas em andamento e o que se sabe de cada uma (para o histórico).
 #[derive(Default)]
-struct Calls {
+pub(crate) struct Calls {
     offers: HashMap<String, Box<whatsapp_rust::wacore::types::call::IncomingCall>>,
     live: HashMap<String, Arc<whatsapp_rust::voip::CallHandle>>,
     meta: HashMap<String, CallMeta>,
@@ -110,7 +114,7 @@ struct CallMeta {
     failed: bool,
 }
 
-type CallsState = Arc<Mutex<Calls>>;
+pub(crate) type CallsState = Arc<Mutex<Calls>>;
 
 fn lock_calls(c: &CallsState) -> std::sync::MutexGuard<'_, Calls> {
     c.lock().unwrap_or_else(|p| p.into_inner())
@@ -597,7 +601,7 @@ fn call_error(e: whatsapp_rust::CallError) -> EngineError {
 
 impl WhatsAppRustEngine {
     pub fn new(protocol_db: PathBuf, key: Arc<MasterKey>, sink: Arc<dyn SyncSink>) -> Self {
-        let (tx, _) = broadcast::channel(256);
+        let (tx, _) = broadcast::channel(1_024);
         Self {
             protocol_db,
             key,
@@ -671,10 +675,6 @@ impl WaEngine for WhatsAppRustEngine {
             },
         );
 
-        let (state, tx) = (self.state.clone(), self.tx.clone());
-        let sink = self.sink.clone();
-        let inflight = self.inflight.clone();
-        let calls = self.calls.clone();
         let durability = Arc::new(Durability {
             sink: self.sink.clone(),
             tx: self.tx.clone(),
@@ -687,32 +687,26 @@ impl WaEngine for WhatsAppRustEngine {
             .with_device_props(device_props())
             .with_inbound_durability_hook_arc(durability)
             .with_history_sync_capture_hook_arc(keeper)
-            .on_event(move |ev, client| {
-                let m = map::map(&ev);
-                if let Some(s) = m.state {
-                    Self::set(&state, &tx, s);
-                }
-                if let Some(e) = m.event {
-                    let _ = tx.send(e);
-                }
-                on_call_event(&ev, &calls, &sink, &tx);
-                on_account_event(&ev, &client, &tx);
-                let (sink, tx, inflight) = (sink.clone(), tx.clone(), inflight.clone());
-                async move {
-                    if matches!(*ev, Event::Connected(_)) {
-                        // Blocos de histórico que ficaram guardados sem aplicar (o app caiu antes).
-                        let (client, sink, tx) = (client.clone(), sink.clone(), tx.clone());
-                        tokio::spawn(async move { replay_kept_history(&client, sink, tx).await });
-                    }
-                    on_sync_event(&ev, &client, sink, tx, &inflight).await
-                }
-            })
             .build()
             .await
             .map_err(|e| EngineError::Engine(e.to_string()))?;
         let client = bot.client();
+        let inbox = inbox::attach(
+            &client,
+            inbox::Ctx {
+                state: self.state.clone(),
+                tx: self.tx.clone(),
+                sink: self.sink.clone(),
+                inflight: self.inflight.clone(),
+                calls: self.calls.clone(),
+            },
+        );
         let handle = bot.spawn();
-        *running = Some(Running { handle, client });
+        *running = Some(Running {
+            handle,
+            client,
+            inbox,
+        });
         Ok(())
     }
 
@@ -724,6 +718,7 @@ impl WaEngine for WhatsAppRustEngine {
             .take()
             .ok_or(EngineError::NotRunning)?;
         let _report = r.handle.shutdown().await;
+        r.inbox.close().await;
         let cur = self.state();
         if !matches!(cur, ConnectionState::LoggedOut | ConnectionState::NotLinked) {
             Self::set(
@@ -3379,13 +3374,17 @@ impl WaEngine for WhatsAppRustEngine {
             .ok_or(EngineError::NotRunning)?;
         let _report = r.client.logout().await;
         let _ = r.handle.shutdown().await;
+        r.inbox.close().await;
         Self::set(&self.state, &self.tx, ConnectionState::LoggedOut);
         Ok(())
     }
 }
 
 /// Grava fatos fora do runtime assíncrono.
-async fn apply_blocking(sink: Arc<dyn SyncSink>, facts: Vec<SyncFact>) -> Result<(), EngineError> {
+pub(crate) async fn apply_blocking(
+    sink: Arc<dyn SyncSink>,
+    facts: Vec<SyncFact>,
+) -> Result<(), EngineError> {
     if facts.is_empty() {
         return Ok(());
     }
@@ -4183,7 +4182,11 @@ async fn replay_kept_history(
 /// Resolve os JIDs `@lid` dos fatos para o número, quando o mapeamento é conhecido (pelo histórico ou pela
 /// biblioteca): a mesma pessoa vira uma conversa só. Os mapeamentos também viram fatos, para juntar ao número o
 /// que já estava gravado pelo LID.
-async fn canonicalize(client: &Client, facts: &mut Vec<SyncFact>, known: HashMap<String, String>) {
+pub(crate) async fn canonicalize(
+    client: &Client,
+    facts: &mut Vec<SyncFact>,
+    known: HashMap<String, String>,
+) {
     let mut map = known;
     for lid in convert::lid_jids(facts) {
         if map.contains_key(&lid) {
@@ -4232,47 +4235,75 @@ fn activity_event(u: &whatsapp_rust::types::events::ChatPresenceUpdate) -> Optio
     })
 }
 
-/// Histórico, app-state, recibos e confirmações do servidor: aplicados assim que chegam; a interface é avisada
-/// com `ChatsChanged`.
-async fn on_sync_event(
-    ev: &Event,
-    client: &Client,
-    sink: Arc<dyn SyncSink>,
-    tx: broadcast::Sender<DomainEvent>,
-    inflight: &Inflight,
-) {
-    let mut known = HashMap::new();
-    let mut kept: Option<String> = None;
-    let mut facts = match ev {
-        Event::HistorySync(h) => {
-            if let Some(p) = h.progress() {
-                let _ = tx.send(DomainEvent::HistorySyncProgress { percent: p });
-            }
-            kept = Some(history_key(h.compressed_bytes()));
-            let h = (**h).clone();
-            let decoded = tokio::task::spawn_blocking(move || {
-                h.get()
-                    .map(|h| (convert::history_facts(h), convert::history_lid_map(h)))
-            })
-            .await;
-            match decoded {
-                Ok(Some((f, m))) => {
-                    known = m;
-                    f
-                }
-                Ok(None) => {
-                    tracing::warn!("bloco de histórico ilegível ignorado");
-                    if let Some(k) = kept {
-                        let _ = tokio::task::spawn_blocking(move || sink.drop_history(&k)).await;
-                    }
-                    return;
-                }
-                Err(e) => {
-                    tracing::error!(erro = %e, "falha ao decodificar histórico");
-                    return;
-                }
+/// Estado da conexão, vinculação, chamadas, "digitando…" e preferências. Roda em ordem e nunca espera.
+pub(crate) fn on_control_event(ev: &Event, client: &Arc<Client>, ctx: &inbox::Ctx) {
+    let m = map::map(ev);
+    if let Some(s) = m.state {
+        WhatsAppRustEngine::set(&ctx.state, &ctx.tx, s);
+    }
+    if let Some(e) = m.event {
+        let _ = ctx.tx.send(e);
+    }
+    on_call_event(ev, &ctx.calls, &ctx.sink, &ctx.tx);
+    on_account_event(ev, client, &ctx.tx);
+    match ev {
+        Event::ChatPresence(u) => {
+            if let Some(e) = activity_event(u) {
+                let _ = ctx.tx.send(e);
             }
         }
+        Event::Connected(_) => {
+            // Blocos de histórico que ficaram guardados sem aplicar (o app caiu antes).
+            let (client, sink, tx) = (client.clone(), ctx.sink.clone(), ctx.tx.clone());
+            tokio::spawn(async move { replay_kept_history(&client, sink, tx).await });
+        }
+        _ => {}
+    }
+}
+
+/// Decodifica e grava um bloco de histórico.
+pub(crate) async fn apply_history(
+    h: &whatsapp_rust::types::events::LazyHistorySync,
+    client: &Client,
+    sink: Arc<dyn SyncSink>,
+    tx: &broadcast::Sender<DomainEvent>,
+) {
+    if let Some(p) = h.progress() {
+        let _ = tx.send(DomainEvent::HistorySyncProgress { percent: p });
+    }
+    let kept = history_key(h.compressed_bytes());
+    let h = h.clone();
+    let decoded = tokio::task::spawn_blocking(move || {
+        h.get()
+            .map(|h| (convert::history_facts(h), convert::history_lid_map(h)))
+    })
+    .await;
+    match decoded {
+        Ok(Some((mut facts, known))) => {
+            if !facts.is_empty() {
+                canonicalize(client, &mut facts, known).await;
+                let n = facts.len();
+                if let Err(e) = apply_blocking(sink.clone(), facts).await {
+                    // Continua guardado: aplicado na próxima conexão.
+                    tracing::error!(erro = %e, "falha ao aplicar bloco de histórico");
+                    return;
+                }
+                tracing::debug!(fatos = n, "bloco de histórico aplicado");
+                let _ = tx.send(DomainEvent::ChatsChanged);
+            }
+        }
+        Ok(None) => tracing::warn!("bloco de histórico ilegível ignorado"),
+        Err(e) => {
+            tracing::error!(erro = %e, "falha ao decodificar histórico");
+            return;
+        }
+    }
+    let _ = tokio::task::spawn_blocking(move || sink.drop_history(&kept)).await;
+}
+
+/// O que um evento muda no banco local (recibos, grupos, confirmações do servidor e mudanças da conta).
+pub(crate) async fn event_facts(ev: &Event, client: &Client, inflight: &Inflight) -> Vec<SyncFact> {
+    match ev {
         Event::Receipt(r) => convert::receipt_facts(r),
         Event::UndecryptableMessage(u) => convert::undecryptable_facts(u),
         Event::GroupUpdate(u) => convert::group_update_facts(u, now_ms()),
@@ -4294,12 +4325,6 @@ async fn on_sync_event(
                 }
                 (None, _) => vec![],
             }
-        }
-        Event::ChatPresence(u) => {
-            if let Some(e) = activity_event(u) {
-                let _ = tx.send(e);
-            }
-            return;
         }
         Event::CallLogSync(c) => call_log_fact(
             client,
@@ -4325,21 +4350,6 @@ async fn on_sync_event(
             .collect()
         }
         other => convert::app_state_facts(other),
-    };
-    if facts.is_empty() {
-        return;
-    }
-    canonicalize(client, &mut facts, known).await;
-    let n = facts.len();
-    match apply_blocking(sink.clone(), facts).await {
-        Ok(()) => {
-            tracing::debug!(fatos = n, "sincronização aplicada");
-            if let Some(k) = kept {
-                let _ = tokio::task::spawn_blocking(move || sink.drop_history(&k)).await;
-            }
-            let _ = tx.send(DomainEvent::ChatsChanged);
-        }
-        Err(e) => tracing::error!(erro = %e, "falha ao aplicar sincronização"),
     }
 }
 

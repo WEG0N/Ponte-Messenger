@@ -4,6 +4,7 @@
 //! Implementações: [`real::WhatsAppRustEngine`] (produção) e `ponte-wa-engine-sim` (testes, ADR 0009).
 
 mod convert;
+mod inbox;
 pub use convert::STICKER_AUDIO_SUFFIX;
 mod map;
 pub mod protocol_db;

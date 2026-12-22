@@ -3,6 +3,43 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.19
+
+Fim do "Conectando" que não saía, e sincronização mais leve ao abrir.
+
+- **Preso em "Conectando":** ao abrir com muita coisa acumulada, o Ponte às vezes ficava em "Conectando" até ser
+  reaberto, e as mensagens enviadas ficavam no relógio. Uma rajada de confirmações de leitura enchia uma fila interna,
+  e o aviso de que a conexão estava pronta se perdia. Agora nenhum desses avisos é descartado, e o de conexão passa
+  na frente.
+- **Confirmações e histórico:** pela mesma causa, algumas confirmações de entrega e leitura podiam sumir, e partes do
+  histórico só apareciam na abertura seguinte. Agora tudo é aplicado, em ordem.
+- **Sincronização mais leve:** as confirmações são gravadas em lotes, a lista de conversas é relida menos vezes
+  durante a rajada e as notificações não seguram mais o resto. Mensagens da mesma conversa que chegam juntas viram um
+  aviso só.
+- **Banco local:** corrigida uma falha rara de "banco ocupado" quando o Ponte renovava uma conexão no meio de uma
+  gravação.
+- **Biblioteca do WhatsApp em dia:** versão de 22 de dezembro, com 51 mudanças desde a 0.1.18. Mensagens reenviadas
+  para os seus outros aparelhos chegam no formato certo, a sincronização da conta continua mesmo quando uma parte vem
+  com defeito, e as chamadas conferem melhor os dados que recebem.
+
+<!-- en -->
+
+No more getting stuck on "Connecting", and lighter syncing on startup.
+
+- **Stuck on "Connecting":** when opened with a lot queued up, Ponte sometimes stayed on "Connecting" until it was
+  reopened, and sent messages stayed on the clock icon. A burst of read receipts filled an internal queue, and the
+  notice that the connection was ready got lost. Now none of these notices are dropped, and the connection one goes
+  first.
+- **Receipts and history:** for the same reason, some delivery and read receipts could go missing, and parts of the
+  history only showed up the next time Ponte was opened. Now everything is applied, in order.
+- **Lighter syncing:** receipts are saved in batches, the chat list is reloaded fewer times during the burst, and
+  notifications no longer hold up everything else. Messages from the same chat that arrive together become a single
+  notification.
+- **Local database:** fixed a rare "database busy" failure when Ponte renewed a connection in the middle of a write.
+- **WhatsApp library up to date:** December 22 version, with 51 changes since 0.1.18. Messages resent to your other
+  devices arrive in the right format, account syncing continues even when one part comes in damaged, and calls check
+  the data they receive more carefully.
+
 ## 0.1.18
 
 Vinculação por QR code e por número funcionando de novo.

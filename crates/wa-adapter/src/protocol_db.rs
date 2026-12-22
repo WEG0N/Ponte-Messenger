@@ -32,6 +32,9 @@ pub async fn open(path: &Path, key: &MasterKey) -> Result<SqliteDatabase, Engine
         }
     }
     let cfg = SqliteDatabaseConfig::default().with_connection_init(move |conn| {
+        // A biblioteca só configura a espera depois deste gancho, e a leitura abaixo já pode achar o banco ocupado
+        // ("database is locked" quando o pool renova uma conexão no meio de uma gravação).
+        conn.batch_execute("PRAGMA busy_timeout = 15000;")?;
         conn.batch_execute(QUIET)?;
         conn.batch_execute(&pragma)?;
         conn.batch_execute("SELECT count(*) FROM sqlite_master;")?;

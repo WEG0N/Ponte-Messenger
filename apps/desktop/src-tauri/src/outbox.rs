@@ -57,11 +57,28 @@ pub async fn run(
         tokio::select! {
             () = wake.notified() => {}
             () = tokio::time::sleep(wait) => {}
-            ev = rx.recv() => match ev {
-                Ok(DomainEvent::ConnectionChanged(ConnectionState::LoggedOut)) => break,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                _ => {} // reconexão e demais eventos: verifica a fila de novo
+            // Só a conexão interessa: numa sincronização chegam centenas de outros eventos, e olhar a fila a cada um
+            // disputaria o banco com a gravação das mensagens.
+            s = connection_change(&mut rx) => match s {
+                Some(ConnectionState::LoggedOut) | None => break,
+                Some(_) => {}
             },
+        }
+    }
+}
+
+/// Espera a conexão mudar; `None` quando o canal fecha. Se eventos se perderam, devolve o último estado como
+/// "conectando", para a fila ser conferida de novo (o estado de verdade é lido do motor).
+async fn connection_change(
+    rx: &mut tokio::sync::broadcast::Receiver<DomainEvent>,
+) -> Option<ConnectionState> {
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        match rx.recv().await {
+            Ok(DomainEvent::ConnectionChanged(s)) => return Some(s),
+            Ok(_) => {}
+            Err(RecvError::Lagged(_)) => return Some(ConnectionState::Connecting),
+            Err(RecvError::Closed) => return None,
         }
     }
 }
