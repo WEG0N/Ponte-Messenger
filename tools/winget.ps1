@@ -74,14 +74,18 @@ PackageLocale: pt-BR
 Publisher: WEG0N
 PublisherUrl: https://github.com/WEG0N
 PublisherSupportUrl: https://github.com/$repo/issues
+PrivacyUrl: https://github.com/$repo/blob/v$Version/README.md#privacidade-e-seguran%C3%A7a
 PackageName: Ponte Messenger
 PackageUrl: https://github.com/$repo
 License: AGPL-3.0
-LicenseUrl: https://github.com/$repo/blob/main/NOTICE
+LicenseUrl: https://github.com/$repo/blob/v$Version/LICENSES/AGPL-3.0.txt
 ShortDescription: Cliente desktop independente para WhatsApp no Windows, leve e nativo.
 Description: |-
   O Ponte Messenger conecta ao WhatsApp como um aparelho conectado, igual ao WhatsApp Web, com bandeja, avisos com
   resposta direta, atalhos e janelas separadas. Não é um produto oficial do WhatsApp nem da Meta.
+
+  Atenção: o Ponte é um cliente não oficial. Os termos de uso do WhatsApp não preveem clientes de terceiros, e
+  existe o risco de a conta ser restringida. Use por sua conta e risco.
 Moniker: ponte
 Tags:
   - chat
@@ -104,6 +108,9 @@ ShortDescription: Independent, lightweight native desktop client for WhatsApp on
 Description: |-
   Ponte Messenger links to WhatsApp as a companion device, like WhatsApp Web, with tray, notifications you can reply
   to, shortcuts and separate windows. It is not an official WhatsApp or Meta product.
+
+  Warning: this is an unofficial client. WhatsApp's terms of service do not provide for third-party clients, and
+  using it may put your account at risk of restriction. Use at your own risk.
 ReleaseNotesUrl: https://github.com/$repo/releases/tag/v$Version
 ManifestType: locale
 ManifestVersion: $schema

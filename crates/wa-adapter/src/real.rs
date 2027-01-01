@@ -979,9 +979,9 @@ impl WaEngine for WhatsAppRustEngine {
         Ok(MediaRef {
             kind,
             direct_path: r.direct_path,
-            media_key: r.media_key.to_vec(),
-            file_enc_sha256: r.file_enc_sha256.to_vec(),
-            file_sha256: r.file_sha256.to_vec(),
+            media_key: r.media_key.as_bytes().to_vec(),
+            file_enc_sha256: r.file_enc_sha256.as_bytes().to_vec(),
+            file_sha256: r.file_sha256.as_bytes().to_vec(),
             file_length: r.file_length,
             mimetype: None,
             file_name: None,
@@ -991,7 +991,7 @@ impl WaEngine for WhatsAppRustEngine {
             thumbnail: None,
             waveform: None,
             url: Some(r.url),
-            sidecar: r.streaming_sidecar,
+            sidecar: r.streaming_sidecar.map(|s| s.into_vec()),
             key_timestamp: Some(r.media_key_timestamp),
         })
     }
@@ -1072,8 +1072,7 @@ impl WaEngine for WhatsAppRustEngine {
         media_key: &[u8],
     ) -> Result<Option<String>, EngineError> {
         use whatsapp_rust::features::MediaReuploadRequest;
-        let key: &[u8; 32] = media_key
-            .try_into()
+        let key = whatsapp_rust::MediaKey::try_from(media_key)
             .map_err(|_| EngineError::Rejected("chave da mídia inválida".into()))?;
         let jid: Jid = chat.parse().map_err(|_| EngineError::InvalidChat)?;
         let participant: Option<Jid> = sender.and_then(|s| s.parse().ok());
@@ -1086,7 +1085,7 @@ impl WaEngine for WhatsAppRustEngine {
             .media_reupload()
             .request(&MediaReuploadRequest {
                 target,
-                media_key: key,
+                media_key: &key,
             })
             .await
             .map_err(|e| EngineError::Engine(e.to_string()))?;
@@ -1174,6 +1173,8 @@ impl WaEngine for WhatsAppRustEngine {
             .flatten()
             .ok_or_else(|| EngineError::Rejected("evento não encontrado".into()))?;
         let creator = poll_creator_jid(&client, &creator)?;
+        let secret = whatsapp_rust::MessageSecret::try_from(secret)
+            .map_err(|_| EngineError::Rejected("evento não encontrado".into()))?;
         client
             .events()
             .respond_raw(jid, id, &creator, &secret, kind, None)
@@ -2203,7 +2204,7 @@ impl WaEngine for WhatsAppRustEngine {
             &own,
             &serialized_key(&local),
             &peer_id,
-            &serialized_key(&remote),
+            &serialized_key(remote.as_bytes()),
         )))
     }
 
@@ -2348,9 +2349,9 @@ impl WaEngine for WhatsAppRustEngine {
             .into_iter()
             .map(|s| crate::CommunityGroup {
                 jid: s.id.to_non_ad_string(),
-                name: s.subject,
+                announcements: s.is_default_sub_group(),
                 members: s.participant_count,
-                announcements: s.is_default_sub_group,
+                name: s.subject,
             })
             .collect();
         v.sort_by_key(|g| !g.announcements);
@@ -3221,9 +3222,11 @@ impl WaEngine for WhatsAppRustEngine {
             return Err(EngineError::Rejected("opção da enquete inválida".into()));
         }
         let creator = poll_creator_jid(&client, &p.creator)?;
+        let secret = whatsapp_rust::MessageSecret::try_from(p.secret.as_slice())
+            .map_err(|_| EngineError::Rejected("enquete não encontrada".into()))?;
         client
             .polls()
-            .vote_raw(&jid, poll_id, &creator, &p.secret, options)
+            .vote_raw(&jid, poll_id, &creator, &secret, options)
             .await
             .map_err(poll_error)?;
         apply_blocking(
@@ -3313,7 +3316,7 @@ impl WaEngine for WhatsAppRustEngine {
         let client = self.online().await?;
         let p = client.profile();
         match jpeg {
-            Some(j) => p.set_profile_picture(j).await.map(|_| ()),
+            Some(j) => p.set_profile_picture(j.into()).await.map(|_| ()),
             None => p.remove_profile_picture().await.map(|_| ()),
         }
         .map_err(|e| EngineError::Engine(e.to_string()))
@@ -3327,7 +3330,7 @@ impl WaEngine for WhatsAppRustEngine {
         let client = self.online().await?;
         let groups = client.groups();
         match jpeg {
-            Some(j) => groups.set_profile_picture(&g, j).await.map(|_| ()),
+            Some(j) => groups.set_profile_picture(&g, j.into()).await.map(|_| ()),
             None => groups.remove_profile_picture(&g).await.map(|_| ()),
         }
         .map_err(group_error)
@@ -4019,9 +4022,10 @@ async fn poll_vote_fact(
     let p = poll_secret_of(sink, &chat, &poll_id).await?;
     let creator = poll_creator_jid(client, &p.creator).ok()?;
     let voter = info.source.sender.to_non_ad();
+    let secret = whatsapp_rust::MessageSecret::try_from(p.secret.as_slice()).ok()?;
     let hashes = match client
         .polls()
-        .decrypt_vote_raw(ct, &p.secret, &poll_id, &creator, &voter)
+        .decrypt_vote_raw(ct, &secret, &poll_id, &creator, &voter)
         .await
     {
         Ok(h) => h,
@@ -4067,6 +4071,7 @@ async fn event_response_fact(
         .ok()??;
     let creator = poll_creator_jid(client, &creator).ok()?;
     let responder = info.source.sender.to_non_ad();
+    let secret = whatsapp_rust::MessageSecret::try_from(secret).ok()?;
     let r = match wacore::event::decrypt_event_response_with_secret(
         enc.enc_payload.as_deref()?,
         enc.enc_iv.as_deref()?,
@@ -4104,7 +4109,7 @@ fn send_error(e: whatsapp_rust::SendError) -> EngineError {
     use whatsapp_rust::SendError as E;
     match e {
         E::NotLoggedIn => EngineError::Offline,
-        E::InvalidRequest(m) => EngineError::Rejected(m),
+        E::InvalidRequest(m) => EngineError::Rejected(m.to_string()),
         E::MessageRef(m) => EngineError::Rejected(m.to_string()),
         other => EngineError::Engine(other.to_string()),
     }

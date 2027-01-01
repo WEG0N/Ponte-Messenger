@@ -1,8 +1,8 @@
 diff --git a/wacore/src/voip/engine.rs b/wacore/src/voip/engine.rs
-index 5db4dd48..35d04d3e 100644
+index 592d274..e9e7189 100644
 --- a/wacore/src/voip/engine.rs
 +++ b/wacore/src/voip/engine.rs
-@@ -24,7 +24,7 @@ use super::audio::{
+@@ -25,7 +25,7 @@ use super::audio::{
  };
  use super::codec_probe::InboundCodecProbe;
  use super::demux::{RelayPacketKind, classify_relay_packet, unwrap_group_forwarding_packet};
@@ -11,7 +11,7 @@ index 5db4dd48..35d04d3e 100644
  use super::group_media::{
      GroupAudioRejectInternal, GroupEpochApply, GroupMediaError, GroupMediaRegistry,
      GroupMediaStream, GroupRosterApply, group_device_is_local,
-@@ -1187,6 +1187,8 @@ struct GroupEngineState {
+@@ -1204,6 +1204,8 @@ struct GroupEngineState {
      reaction_last_seen: HashMap<String, ReactionWatermark>,
      pending_reactions: VecDeque<PendingReaction>,
      mixer: ParticipantAudioMixer,
@@ -20,15 +20,15 @@ index 5db4dd48..35d04d3e 100644
      video_orientations: HashMap<Jid, u8>,
      audio_reception: HashMap<String, RtpReceptionStats>,
      video_reception: HashMap<String, RtpReceptionStats>,
-@@ -1620,6 +1622,7 @@ impl CallEngine {
-             reaction_last_seen: HashMap::new(),
-             pending_reactions: VecDeque::new(),
+@@ -1704,6 +1706,7 @@ impl CallEngine {
+             reaction_last_seen,
+             pending_reactions: carried_pending,
              mixer: ParticipantAudioMixer::new(),
 +            speakers: SpeakerTracker::default(),
              video_orientations: HashMap::new(),
              audio_reception: HashMap::new(),
              video_reception: HashMap::new(),
-@@ -2840,6 +2843,14 @@ impl CallEngine {
+@@ -2996,6 +2999,14 @@ impl CallEngine {
          }
          self.poll_audio_health(now);
          self.retransmit_group_reactions(now);
@@ -43,7 +43,7 @@ index 5db4dd48..35d04d3e 100644
      }
  
      /// Media counters for this call. Additive for the call's life; sample twice for a rate.
-@@ -4494,6 +4505,7 @@ impl CallEngine {
+@@ -4725,6 +4736,7 @@ impl CallEngine {
                          self.media_stats.audio_frames_concealed.saturating_add(1);
                  }
              }
@@ -51,7 +51,7 @@ index 5db4dd48..35d04d3e 100644
              group.mixer.push(&participant_id, &pcm);
              // Not a `return`: without the built-in codec nothing follows, and clippy denies the
              // dead one. The MLOW branch below is the whole remainder either way.
-@@ -4549,6 +4561,7 @@ impl CallEngine {
+@@ -4780,6 +4792,7 @@ impl CallEngine {
                      group.mixer.reset(&participant.participant_id);
                      pcm.clear();
                  }
@@ -60,7 +60,7 @@ index 5db4dd48..35d04d3e 100644
              }
          }
 diff --git a/wacore/src/voip/group_audio.rs b/wacore/src/voip/group_audio.rs
-index 8a44235c..04077def 100644
+index 8a44235..04077de 100644
 --- a/wacore/src/voip/group_audio.rs
 +++ b/wacore/src/voip/group_audio.rs
 @@ -202,10 +202,165 @@ impl ParticipantAudioFramer {
@@ -230,7 +230,7 @@ index 8a44235c..04077def 100644
      fn prefill_and_single_participant_are_bit_exact() {
          let mut mixer = ParticipantAudioMixer::new();
 diff --git a/wacore/src/voip_control/events.rs b/wacore/src/voip_control/events.rs
-index 2bf97a78..3595b528 100644
+index 2bf97a7..3595b52 100644
 --- a/wacore/src/voip_control/events.rs
 +++ b/wacore/src/voip_control/events.rs
 @@ -87,6 +87,9 @@ pub enum CallEvent {

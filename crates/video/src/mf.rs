@@ -127,6 +127,18 @@ impl Encoder {
         unsafe {
             let mft: IMFTransform =
                 CoCreateInstance(&CLSID_MSH264EncoderMFT, None, CLSCTX_INPROC_SERVER)?;
+            // Antes dos tipos de mídia: no Windows 11 o codificador ignora a baixa latência ligada depois deles e segura
+            // 12 quadros (0,8 s a 15 fps).
+            let codec: Option<ICodecAPI> = mft.cast().ok();
+            if let Some(c) = &codec {
+                let _ = c.SetValue(&CODECAPI_AVLowLatencyMode, &VARIANT::from(true));
+                let _ = c.SetValue(&CODECAPI_AVEncMPVGOPSize, &VARIANT::from(gop));
+                let _ = c.SetValue(
+                    &CODECAPI_AVEncCommonRateControlMode,
+                    &VARIANT::from(eAVEncCommonRateControlMode_CBR.0 as u32),
+                );
+                let _ = c.SetValue(&CODECAPI_AVEncMPVDefaultBPictureCount, &VARIANT::from(0u32));
+            }
             let out = video_type(&MFVideoFormat_H264, w, h, fps)?;
             out.SetUINT32(&MF_MT_AVG_BITRATE, kbps * 1000)?;
             out.SetUINT32(&MF_MT_MPEG2_LEVEL, eAVEncH264VLevel3_1.0 as u32)?;
@@ -141,16 +153,6 @@ impl Encoder {
             }
             let inp = video_type(&MFVideoFormat_NV12, w, h, fps)?;
             mft.SetInputType(0, &inp, 0)?;
-            let codec: Option<ICodecAPI> = mft.cast().ok();
-            if let Some(c) = &codec {
-                let _ = c.SetValue(&CODECAPI_AVLowLatencyMode, &VARIANT::from(true));
-                let _ = c.SetValue(&CODECAPI_AVEncMPVGOPSize, &VARIANT::from(gop));
-                let _ = c.SetValue(
-                    &CODECAPI_AVEncCommonRateControlMode,
-                    &VARIANT::from(eAVEncCommonRateControlMode_CBR.0 as u32),
-                );
-                let _ = c.SetValue(&CODECAPI_AVEncMPVDefaultBPictureCount, &VARIANT::from(0u32));
-            }
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
             Ok(Self {

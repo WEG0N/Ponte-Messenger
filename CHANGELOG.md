@@ -3,6 +3,30 @@
 Cada seção vira as notas da versão publicada e o texto que o atualizador mostra (`tools/release.ps1`). Depois de
 `<!-- en -->`, a mesma seção em inglês, mostrada com a interface em inglês.
 
+## 0.1.20
+
+Vídeo sem atraso nas chamadas no Windows 11, e biblioteca do WhatsApp em dia.
+
+- **Vídeo atrasado no Windows 11:** nas chamadas de vídeo, a sua imagem podia sair quase um segundo atrasada. O
+  codificador do Windows segurava 12 quadros antes de mandar o primeiro, porque o modo de baixa latência era ligado
+  tarde demais. Agora cada quadro sai na hora.
+- **Biblioteca do WhatsApp em dia:** versão de 31 de dezembro, com 121 mudanças desde a 0.1.19. As leituras e
+  confirmações não se perdem mais depois de muito tempo sem conexão, os reenvios em grupos acham os aparelhos certos, e
+  votos em enquetes e respostas a eventos reconhecem melhor quem criou.
+- **Por dentro:** componentes menores atualizados.
+
+<!-- en -->
+
+No more video delay in calls on Windows 11, and the WhatsApp library is up to date.
+
+- **Delayed video on Windows 11:** in video calls, your picture could go out almost a second late. The Windows encoder
+  held 12 frames before sending the first one, because low-latency mode was turned on too late. Now each frame goes
+  out right away.
+- **WhatsApp library up to date:** December 31 version, with 121 changes since 0.1.19. Read state and receipts are no
+  longer lost after a long time offline, resends in groups find the right devices, and poll votes and event replies
+  are better at recognizing who created them.
+- **Under the hood:** smaller components updated.
+
 ## 0.1.19
 
 Fim do "Conectando" que não saía, e sincronização mais leve ao abrir.
